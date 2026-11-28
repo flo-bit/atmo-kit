@@ -29,6 +29,7 @@
 	} from './editor/types';
 	import { buildEventRecord, buildThumbnailMedia, renderPresetThumbnail } from './editor/save';
 	import { LocationValidationError } from './editor/location';
+	import { EventSaveError } from './editor/adapter';
 	import { DEFAULT_PRESET, hashSeed } from './thumbnails/designs';
 	import type { EditorAdapter, EditorViewer } from './editor/adapter';
 
@@ -339,7 +340,7 @@
 		} catch (e) {
 			console.error(`Failed to ${isNew ? 'create' : 'save'} event:`, e);
 			error =
-				e instanceof LocationValidationError
+				e instanceof LocationValidationError || e instanceof EventSaveError
 					? e.message
 					: `Failed to ${isNew ? 'create' : 'save'} event. Please try again.`;
 		} finally {

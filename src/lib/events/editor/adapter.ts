@@ -30,6 +30,18 @@ export type EditorViewer = {
 	avatar?: string;
 };
 
+/**
+ * Thrown by an adapter's `putRecord` or `uploadBlob` to have the editor show `message` beside its
+ * save button, such as a refusal the host app can explain. Any other error shows the editor's own
+ * generic line. What was typed stays in the form either way.
+ */
+export class EventSaveError extends Error {
+	constructor(message: string, options?: ErrorOptions) {
+		super(message, options);
+		this.name = 'EventSaveError';
+	}
+}
+
 export type EditorAdapter = {
 	/** The host's routes for profiles, events and editing; see `EventUrls` for the defaults. */
 	urls?: EventUrls;
@@ -50,6 +62,7 @@ export type EditorAdapter = {
 		 */
 		visibility?: boolean;
 	};
+	/** Throw an `EventSaveError` to show its message beside the save button. */
 	putRecord(opts: {
 		collection: string;
 		rkey: string;

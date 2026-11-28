@@ -1,0 +1,47 @@
+import { describe, expect, it } from 'vitest';
+import { page } from 'vitest/browser';
+import { render } from 'vitest-browser-svelte';
+import EventEditor from '../../lib/events/EventEditor.svelte';
+import { EventSaveError } from '../../lib/events-data.js';
+import { createAdapter, event, viewer } from './fixtures.js';
+import './theme.css';
+
+const save = () => page.getByRole('button', { name: 'Save Changes', exact: true });
+
+describe('a failed save in the editor', () => {
+	it('shows the words of an EventSaveError beside the button, and keeps the form', async () => {
+		const adapter = createAdapter();
+		const reason = 'You can no longer post here. Ask an admin for a role that can post events.';
+		adapter.putRecord.mockRejectedValueOnce(new EventSaveError(reason));
+		render(EventEditor, {
+			eventData: event,
+			actorDid: event.did,
+			rkey: event.rkey,
+			adapter,
+			viewer
+		});
+		await save().click();
+		await expect.element(page.getByText(reason)).toBeVisible();
+		expect(page.getByText('Failed to save event. Please try again.').query()).toBeNull();
+		expect(adapter.onSaved).not.toHaveBeenCalled();
+		await expect
+			.element(page.getByRole('textbox', { name: 'Event name' }))
+			.toHaveTextContent(event.name);
+		await expect.element(save()).toBeEnabled();
+	});
+
+	it('words any other failure its own way', async () => {
+		const adapter = createAdapter();
+		adapter.putRecord.mockRejectedValueOnce(new Error('HTTP 500 from somewhere'));
+		render(EventEditor, {
+			eventData: event,
+			actorDid: event.did,
+			rkey: event.rkey,
+			adapter,
+			viewer
+		});
+		await save().click();
+		await expect.element(page.getByText('Failed to save event. Please try again.')).toBeVisible();
+		expect(page.getByText('HTTP 500 from somewhere').query()).toBeNull();
+	});
+});
