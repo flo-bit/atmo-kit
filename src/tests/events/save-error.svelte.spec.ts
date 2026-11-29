@@ -10,15 +10,15 @@ const save = () => page.getByRole('button', { name: 'Save Changes', exact: true 
 const publish = () => page.getByRole('button', { name: 'Publish Event', exact: true });
 const reason = 'You can no longer post here. Ask an admin for a role that can post events.';
 
-/** A new event, filled in enough to publish. */
-function renderNew(adapter: ReturnType<typeof createAdapter>) {
+/** A new event, filled in enough to publish, with the cover image its host chose if given. */
+function renderNew(adapter: ReturnType<typeof createAdapter>, thumbnailFile?: File) {
 	render(EventEditor, {
 		eventData: null,
 		actorDid: event.did,
 		rkey: event.rkey,
 		adapter,
 		viewer,
-		prefill: { name: 'A quiet dinner', startsAt: '2099-10-24T18:30:00.000Z' }
+		prefill: { name: 'A quiet dinner', startsAt: '2099-10-24T18:30:00.000Z', thumbnailFile }
 	});
 }
 
@@ -65,5 +65,25 @@ describe('a failed save in the editor', () => {
 		await publish().click();
 		await expect.element(page.getByText(reason)).toBeVisible();
 		expect(adapter.putRecord).not.toHaveBeenCalled();
+	});
+
+	it('shows why the image its host chose was refused, and keeps what was typed', async () => {
+		const adapter = createAdapter();
+		adapter.uploadBlob.mockRejectedValueOnce(new EventSaveError(reason));
+		const cover = new File(
+			[
+				'<svg xmlns="http://www.w3.org/2000/svg" width="10" height="20"><rect width="10" height="20" /></svg>'
+			],
+			'cover.svg',
+			{ type: 'image/svg+xml' }
+		);
+		renderNew(adapter, cover);
+		const title = page.getByRole('textbox', { name: 'Event name', exact: true });
+		await title.click();
+		await title.fill('A quiet dinner upstairs');
+		await publish().click();
+		await expect.element(page.getByText(reason)).toBeVisible();
+		expect(adapter.putRecord).not.toHaveBeenCalled();
+		await expect.element(title).toHaveTextContent('A quiet dinner upstairs');
 	});
 });
