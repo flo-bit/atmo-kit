@@ -340,8 +340,9 @@
 			adapter.onSaved({ uri: result.uri, rkey, isNew });
 		} catch (e) {
 			console.error(`Failed to ${isNew ? 'create' : 'save'} event:`, e);
+			// A blank reason would show nothing, so it gets the editor's own line.
 			error =
-				e instanceof LocationValidationError || isEventSaveError(e)
+				e instanceof LocationValidationError || (isEventSaveError(e) && e.message.trim())
 					? e.message
 					: `Failed to ${isNew ? 'create' : 'save'} event. Please try again.`;
 		} finally {

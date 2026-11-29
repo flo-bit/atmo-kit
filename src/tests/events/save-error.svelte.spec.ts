@@ -58,6 +58,21 @@ describe('a failed save in the editor', () => {
 		expect(page.getByText('HTTP 500 from somewhere').query()).toBeNull();
 	});
 
+	it('words an EventSaveError with a blank message its own way', async () => {
+		const adapter = createAdapter();
+		adapter.putRecord.mockRejectedValueOnce(new EventSaveError(' \n '));
+		render(EventEditor, {
+			eventData: event,
+			actorDid: event.did,
+			rkey: event.rkey,
+			adapter,
+			viewer
+		});
+		await save().click();
+		await expect.element(page.getByText('Failed to save event. Please try again.')).toBeVisible();
+		expect(adapter.onSaved).not.toHaveBeenCalled();
+	});
+
 	it('does not create the event when the adapter refuses its default cover', async () => {
 		const adapter = createAdapter();
 		adapter.uploadBlob.mockRejectedValueOnce(new EventSaveError(reason));

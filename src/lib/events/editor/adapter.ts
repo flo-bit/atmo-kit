@@ -32,8 +32,8 @@ export type EditorViewer = {
 
 /**
  * Thrown by an adapter's `putRecord` or `uploadBlob` to have the editor show `message` beside its
- * save button, such as a refusal the host app can explain. Any other error shows the editor's own
- * generic line. What was typed stays in the form either way.
+ * save button, such as a refusal the host app can explain. Any other error, or a blank `message`,
+ * shows the editor's own generic line. What was typed stays in the form either way.
  */
 export class EventSaveError extends Error {
 	constructor(message: string, options?: ErrorOptions) {
