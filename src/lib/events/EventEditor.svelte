@@ -29,7 +29,7 @@
 	} from './editor/types';
 	import { buildEventRecord, buildThumbnailMedia, renderPresetThumbnail } from './editor/save';
 	import { LocationValidationError } from './editor/location';
-	import { EventSaveError } from './editor/adapter';
+	import { isEventSaveError } from './editor/adapter';
 	import { DEFAULT_PRESET, hashSeed } from './thumbnails/designs';
 	import type { EditorAdapter, EditorViewer } from './editor/adapter';
 
@@ -297,7 +297,7 @@
 							try {
 								return (await adapter.uploadBlob(blob)) as unknown as Record<string, unknown>;
 							} catch (e) {
-								if (!defaultCover || e instanceof EventSaveError) throw e;
+								if (!defaultCover || isEventSaveError(e)) throw e;
 								console.warn('Generated cover not uploaded; saving the event without it:', e);
 								return null;
 							}
@@ -341,7 +341,7 @@
 		} catch (e) {
 			console.error(`Failed to ${isNew ? 'create' : 'save'} event:`, e);
 			error =
-				e instanceof LocationValidationError || e instanceof EventSaveError
+				e instanceof LocationValidationError || isEventSaveError(e)
 					? e.message
 					: `Failed to ${isNew ? 'create' : 'save'} event. Please try again.`;
 		} finally {

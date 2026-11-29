@@ -42,6 +42,14 @@ export class EventSaveError extends Error {
 	}
 }
 
+/**
+ * Also true for an `EventSaveError` from another copy of the kit, such as one a bundler gave the
+ * app's own imports, which `instanceof` doesn't recognise.
+ */
+export function isEventSaveError(e: unknown): e is EventSaveError {
+	return e instanceof EventSaveError || (e instanceof Error && e.name === 'EventSaveError');
+}
+
 export type EditorAdapter = {
 	/** The host's routes for profiles, events and editing; see `EventUrls` for the defaults. */
 	urls?: EventUrls;

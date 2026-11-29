@@ -86,4 +86,16 @@ describe('a failed save in the editor', () => {
 		expect(adapter.putRecord).not.toHaveBeenCalled();
 		await expect.element(title).toHaveTextContent('A quiet dinner upstairs');
 	});
+
+	it('knows an EventSaveError from another copy of the kit', async () => {
+		// The same class loaded twice, as a bundler can do; `instanceof` tells the two apart.
+		class OtherCopyEventSaveError extends Error {
+			name = 'EventSaveError';
+		}
+		const adapter = createAdapter();
+		adapter.putRecord.mockRejectedValueOnce(new OtherCopyEventSaveError(reason));
+		renderNew(adapter);
+		await publish().click();
+		await expect.element(page.getByText(reason)).toBeVisible();
+	});
 });
