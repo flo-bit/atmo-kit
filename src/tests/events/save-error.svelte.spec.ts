@@ -7,11 +7,24 @@ import { createAdapter, event, viewer } from './fixtures.js';
 import './theme.css';
 
 const save = () => page.getByRole('button', { name: 'Save Changes', exact: true });
+const publish = () => page.getByRole('button', { name: 'Publish Event', exact: true });
+const reason = 'You can no longer post here. Ask an admin for a role that can post events.';
+
+/** A new event, filled in enough to publish. */
+function renderNew(adapter: ReturnType<typeof createAdapter>) {
+	render(EventEditor, {
+		eventData: null,
+		actorDid: event.did,
+		rkey: event.rkey,
+		adapter,
+		viewer,
+		prefill: { name: 'A quiet dinner', startsAt: '2099-10-24T18:30:00.000Z' }
+	});
+}
 
 describe('a failed save in the editor', () => {
 	it('shows the words of an EventSaveError beside the button, and keeps the form', async () => {
 		const adapter = createAdapter();
-		const reason = 'You can no longer post here. Ask an admin for a role that can post events.';
 		adapter.putRecord.mockRejectedValueOnce(new EventSaveError(reason));
 		render(EventEditor, {
 			eventData: event,
@@ -43,5 +56,14 @@ describe('a failed save in the editor', () => {
 		await save().click();
 		await expect.element(page.getByText('Failed to save event. Please try again.')).toBeVisible();
 		expect(page.getByText('HTTP 500 from somewhere').query()).toBeNull();
+	});
+
+	it('does not create the event when the adapter refuses its default cover', async () => {
+		const adapter = createAdapter();
+		adapter.uploadBlob.mockRejectedValueOnce(new EventSaveError(reason));
+		renderNew(adapter);
+		await publish().click();
+		await expect.element(page.getByText(reason)).toBeVisible();
+		expect(adapter.putRecord).not.toHaveBeenCalled();
 	});
 });

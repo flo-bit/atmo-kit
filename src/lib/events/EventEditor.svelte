@@ -278,6 +278,7 @@
 			// The default cover a new event gets without asking isn't worth losing the event over, so
 			// if it doesn't upload the event is saved without it. A cover the host chose, a preset as
 			// much as an image, fails the save instead, so it is never left out without their knowing.
+			// An EventSaveError fails the save whatever the cover: the adapter refused it on purpose.
 			const defaultCover =
 				isNew &&
 				!coverChosen &&
@@ -296,7 +297,7 @@
 							try {
 								return (await adapter.uploadBlob(blob)) as unknown as Record<string, unknown>;
 							} catch (e) {
-								if (!defaultCover) throw e;
+								if (!defaultCover || e instanceof EventSaveError) throw e;
 								console.warn('Generated cover not uploaded; saving the event without it:', e);
 								return null;
 							}
