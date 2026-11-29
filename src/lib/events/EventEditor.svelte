@@ -530,7 +530,7 @@
 						</div>
 
 						{#if error}
-							<p class="mb-4 text-sm text-red-600 dark:text-red-400">{error}</p>
+							<p role="alert" class="mb-4 text-sm text-red-600 dark:text-red-400">{error}</p>
 						{/if}
 
 						<Button type="submit" disabled={submitting || !name.trim() || !startsAt || !endsAt}>
