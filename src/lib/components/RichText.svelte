@@ -29,7 +29,7 @@
 	import LinkEmbed from './LinkEmbed.svelte';
 	import { cn } from '../utils.js';
 	import { safeHttpUrl } from '../urls.js';
-	import type { SizedImage } from '../media.js';
+	import { sizedImage, type SizedImage } from '../media.js';
 
 	export type RichTextProps = RichTextLinkOptions & {
 		/** From `parseRichText`, usually on the server. Takes precedence over `text`. */
@@ -136,42 +136,12 @@
 			? `text-align: ${value}`
 			: undefined;
 	}
-	// An app's own address is a path on its origin or HTTP(S), never a script.
-	const safeSrc = (value: string) =>
-		(value.startsWith('/') && !value.startsWith('//')) || value.startsWith('blob:')
-			? value
-			: safeHttpUrl(value);
-	const dimension = (value: unknown) =>
-		typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : undefined;
-
 	function image(node: Node): SizedImage | undefined {
 		const url = string(node.url);
-		const resolved = safeHttpUrl(url) ?? (url ? imageSrc?.(url) : undefined);
-		if (!resolved) return undefined;
-		if (typeof resolved === 'string') {
-			const source = safeSrc(resolved);
-			return source ? { src: source } : undefined;
-		}
-		const source = typeof resolved.src === 'string' ? safeSrc(resolved.src) : undefined;
-		if (!source) return undefined;
-		const width = dimension(resolved.width);
-		const height = dimension(resolved.height);
-		const candidates =
-			typeof resolved.srcset === 'string'
-				? resolved.srcset
-						.split(',')
-						.map((candidate) => candidate.trim().split(/\s+/))
-						.filter(([address, size]) => address && safeSrc(address) && /^\d+w$/.test(size ?? ''))
-						.map((parts) => parts.slice(0, 2).join(' '))
-						.join(', ')
-				: '';
-		return {
-			src: source,
-			...(width && height ? { width, height } : {}),
-			...(candidates ? { srcset: candidates, sizes: resolved.sizes } : {}),
-			loading: resolved.loading,
-			fetchpriority: resolved.fetchpriority
-		};
+		// An app's own address is a path on its origin or HTTP(S), never a script.
+		return sizedImage(safeHttpUrl(url) ?? (url ? imageSrc?.(url) : undefined), {
+			loading: 'lazy'
+		});
 	}
 
 	function href(node: Node): string | undefined {
@@ -331,11 +301,14 @@
 					<img
 						src={source.src}
 						srcset={source.srcset}
-						sizes={source.srcset ? (source.sizes ?? '100vw') : undefined}
+						sizes={source.sizes}
 						width={source.width}
 						height={source.height}
+						style:--atmo-image-ratio={source.width && source.height
+							? source.width / source.height
+							: undefined}
 						alt={string(node.alt)}
-						loading={source.loading ?? 'lazy'}
+						loading={source.loading}
 						fetchpriority={source.fetchpriority}
 						decoding="async"
 						referrerpolicy="no-referrer"

@@ -105,6 +105,11 @@ Parse on the server and pass the document on, as with any `RichText`:
 - `content`: `parseArticleText(article.text)`.
 - `imageSrc`: where a `cid:` image loads from. Return `undefined` for images the record does
   not hold.
+- `cover`, and what `imageSrc` returns, may be a `SizedImage` instead of an address:
+  `{ src, srcset?, sizes?, width?, height?, loading?, fetchpriority? }`. With `width` and
+  `height` the image's space is kept while it loads, and a tall image is narrowed to stay
+  within the window without stretching. `srcset` takes width descriptors (`1000w`); unsafe or
+  malformed candidates are dropped. Text images load lazily unless `fetchpriority` is `high`.
 - `code`, `math`: optional markup rendered by the app, by `articleCodeKey(value, lang)` and
   `articleMathKey(value, display)`. It is inserted as is, so only pass the output of a
   highlighter or formula renderer, which escape their input. highlight.js class names are

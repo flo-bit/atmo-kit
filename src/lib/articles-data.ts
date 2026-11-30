@@ -14,6 +14,7 @@ export { readPastedArticle, type PastedArticle } from './articles/paste.js';
 export { prepareArticleImage } from './articles/images.js';
 export { formatArticleDate } from './articles/dates.js';
 export { articleClass, articleEditorClass } from './articles/styles.js';
+export type { SizedImage } from './media.js';
 export {
 	accentColors,
 	baseColors,

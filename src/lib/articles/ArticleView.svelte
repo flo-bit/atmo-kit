@@ -9,7 +9,7 @@
 	import ArticleCodeBlock from './ArticleCodeBlock.svelte';
 	import { formatArticleDate } from './dates.js';
 	import { articleCodeKey, articleMathKey } from './markdown.js';
-	import type { SizedImage } from '../media.js';
+	import { sizedImage, type SizedImage } from '../media.js';
 	import type { ArticleSummary } from './records.js';
 	import { articleClass } from './styles.js';
 
@@ -70,14 +70,9 @@
 	} = $props();
 
 	let authorHref = $derived(safeLinkHref(author?.href));
+	// A plain address is shown as before; a `SizedImage` is checked like the text's images.
 	let coverImage = $derived<SizedImage | undefined>(
-		typeof cover === 'string'
-			? cover
-				? { src: cover }
-				: undefined
-			: cover?.src
-				? cover
-				: undefined
+		typeof cover === 'string' ? (cover ? { src: cover } : undefined) : sizedImage(cover)
 	);
 </script>
 
@@ -85,7 +80,7 @@
 	{#if coverImage}<img
 			src={coverImage.src}
 			srcset={coverImage.srcset}
-			sizes={coverImage.srcset ? (coverImage.sizes ?? '100vw') : undefined}
+			sizes={coverImage.sizes}
 			width={coverImage.width}
 			height={coverImage.height}
 			alt=""

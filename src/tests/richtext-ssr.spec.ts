@@ -263,3 +263,34 @@ describe('rich text SSR security', () => {
 		}
 	);
 });
+
+describe('sized images on the server', () => {
+	it('renders size, candidates and priority into the markup', () => {
+		const content = parseRichText('![A cat](cid:cat)', {
+			markdown: true,
+			article: true,
+			allowImage: (url) => url.startsWith('cid:')
+		});
+		const { body } = render(RichText, {
+			props: {
+				content,
+				imageSrc: () => ({
+					src: '/cat.webp',
+					srcset: '/cat-1000.webp 1000w, /cat-2000.webp 2000w',
+					sizes: '672px',
+					width: 1600,
+					height: 1200,
+					fetchpriority: 'high' as const
+				})
+			}
+		});
+		const img = body.match(/<img[^>]*>/)![0];
+		expect(img).toContain('srcset="/cat-1000.webp 1000w, /cat-2000.webp 2000w"');
+		expect(img).toContain('sizes="672px"');
+		expect(img).toContain('width="1600"');
+		expect(img).toContain('height="1200"');
+		expect(img).toContain('fetchpriority="high"');
+		expect(img).toContain('--atmo-image-ratio: 1.3333333333333333');
+		expect(img).not.toContain('loading=');
+	});
+});
