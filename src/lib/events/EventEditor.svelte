@@ -56,7 +56,10 @@
 		prefill?: EventEditorPrefill | null;
 		/** Where the editor loads the event's current image from; the public CDN by default. */
 		mediaUrl?: EventMediaUrl;
-		/** Who can see the event. Bind it to follow the host's choice; an existing event's record sets it. */
+		/**
+		 * Who can see the event. Bind it to follow the host's choice. An existing event's record sets
+		 * it to Public or Unlisted, unless it is `'private'`.
+		 */
 		visibility?: Visibility;
 		/** The choices the switch offers, in order. Public and Unlisted by default. */
 		visibilityOptions?: readonly Visibility[];
@@ -205,8 +208,9 @@
 		mode = eventData.mode ? stripModePrefix(eventData.mode) : 'inperson';
 		const prefs = (eventData as unknown as { preferences?: { showInDiscovery?: boolean } })
 			.preferences;
-		if (prefs && prefs.showInDiscovery === false) visibility = 'unlisted';
-		else visibility = 'public';
+		// The record only tells Public from Unlisted, so a page's 'private' stays.
+		if (visibility !== 'private')
+			visibility = prefs && prefs.showInDiscovery === false ? 'unlisted' : 'public';
 		links = eventData.uris ? eventData.uris.map((l) => ({ uri: l.uri, name: l.name || '' })) : [];
 		if (eventData.theme) eventTheme = { ...eventData.theme };
 		populateLocationFromEventData();
