@@ -6,14 +6,15 @@ import type { EditorAdapter } from '../../lib/events/editor/adapter.js';
 import { createAdapter, event, viewer } from './fixtures.js';
 import './theme.css';
 
-/** Opens the editor on an event saved as listed in discovery or not. */
+/** Opens the editor on an event saved as listed in discovery or not, or saved without the setting. */
 function editor(
 	adapter: ReturnType<typeof createAdapter>,
-	showInDiscovery: boolean,
+	showInDiscovery: boolean | undefined,
 	features: Partial<EditorAdapter['features']> = {}
 ) {
 	render(EventEditor, {
-		eventData: { ...event, preferences: { showInDiscovery } },
+		eventData:
+			showInDiscovery === undefined ? event : { ...event, preferences: { showInDiscovery } },
 		actorDid: event.did,
 		rkey: event.rkey,
 		adapter: { ...adapter, features: { ...adapter.features, ...features } },
@@ -57,5 +58,11 @@ describe('recurring copies of an event', () => {
 			{ showInDiscovery: false },
 			{ showInDiscovery: false }
 		]);
+	});
+
+	it('leave the setting out when the event has none and the editor offers no visibility choice', async () => {
+		const adapter = createAdapter();
+		editor(adapter, undefined, { visibility: false });
+		expect(await repeatTwice(adapter)).toEqual([undefined, undefined]);
 	});
 });
