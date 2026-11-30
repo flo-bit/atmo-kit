@@ -8,3 +8,4 @@ export { default as ArticleCodeBlock } from './articles/ArticleCodeBlock.svelte'
 export { default as PublicationIcon } from './articles/PublicationIcon.svelte';
 export { articleLinkEmbed } from './articles/article-link-embed.js';
 export type { ArticleLinkEmbedRef, LinkedArticle } from './articles/article-link-embed.js';
+export type { SizedImage } from './media.js';

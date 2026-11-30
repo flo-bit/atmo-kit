@@ -29,6 +29,7 @@
 	import LinkEmbed from './LinkEmbed.svelte';
 	import { cn } from '../utils.js';
 	import { safeHttpUrl } from '../urls.js';
+	import type { SizedImage } from '../media.js';
 
 	export type RichTextProps = RichTextLinkOptions & {
 		/** From `parseRichText`, usually on the server. Takes precedence over `text`. */
@@ -58,8 +59,10 @@
 		/**
 		 * The address to load an article's image from, for destinations that are not HTTP(S),
 		 * e.g. an app's own scheme for uploaded files. Other images are shown as their description.
+		 * Return a `SizedImage` to give the image its size (no layout shift when it loads), a
+		 * `srcset` and how it loads.
 		 */
-		imageSrc?: (url: string) => string | undefined;
+		imageSrc?: (url: string) => string | SizedImage | undefined;
 		/** Renders a code block in place of the plain `<pre>`, e.g. with highlighting. */
 		codeBlock?: Snippet<[value: string, lang: string | undefined]>;
 		/**
@@ -133,14 +136,42 @@
 			? `text-align: ${value}`
 			: undefined;
 	}
-	function src(node: Node): string | undefined {
+	// An app's own address is a path on its origin or HTTP(S), never a script.
+	const safeSrc = (value: string) =>
+		(value.startsWith('/') && !value.startsWith('//')) || value.startsWith('blob:')
+			? value
+			: safeHttpUrl(value);
+	const dimension = (value: unknown) =>
+		typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : undefined;
+
+	function image(node: Node): SizedImage | undefined {
 		const url = string(node.url);
 		const resolved = safeHttpUrl(url) ?? (url ? imageSrc?.(url) : undefined);
-		// An app's own address is a path on its origin or HTTP(S), never a script.
 		if (!resolved) return undefined;
-		return (resolved.startsWith('/') && !resolved.startsWith('//')) || resolved.startsWith('blob:')
-			? resolved
-			: safeHttpUrl(resolved);
+		if (typeof resolved === 'string') {
+			const source = safeSrc(resolved);
+			return source ? { src: source } : undefined;
+		}
+		const source = typeof resolved.src === 'string' ? safeSrc(resolved.src) : undefined;
+		if (!source) return undefined;
+		const width = dimension(resolved.width);
+		const height = dimension(resolved.height);
+		const candidates =
+			typeof resolved.srcset === 'string'
+				? resolved.srcset
+						.split(',')
+						.map((candidate) => candidate.trim().split(/\s+/))
+						.filter(([address, size]) => address && safeSrc(address) && /^\d+w$/.test(size ?? ''))
+						.map((parts) => parts.slice(0, 2).join(' '))
+						.join(', ')
+				: '';
+		return {
+			src: source,
+			...(width && height ? { width, height } : {}),
+			...(candidates ? { srcset: candidates, sizes: resolved.sizes } : {}),
+			loading: resolved.loading,
+			fetchpriority: resolved.fetchpriority
+		};
 	}
 
 	function href(node: Node): string | undefined {
@@ -293,17 +324,22 @@
 				class="border-base-300 dark:border-[color-mix(in_srgb,var(--base-800)_80%,var(--base-950))]"
 			/>
 		{:else if node.type === 'image'}
-			{@const source = src(node)}
+			{@const source = image(node)}
 			{@const caption = string(node.title).trim()}
 			{#if source}
 				<figure>
 					<img
-						src={source}
+						src={source.src}
+						srcset={source.srcset}
+						sizes={source.srcset ? (source.sizes ?? '100vw') : undefined}
+						width={source.width}
+						height={source.height}
 						alt={string(node.alt)}
-						loading="lazy"
+						loading={source.loading ?? 'lazy'}
+						fetchpriority={source.fetchpriority}
 						decoding="async"
 						referrerpolicy="no-referrer"
-						class="mx-auto max-w-full rounded-md"
+						class="mx-auto h-auto max-w-full rounded-md"
 					/>
 					{#if caption}
 						<figcaption class="mt-2 text-center text-sm text-base-600 dark:text-base-400">

@@ -9,6 +9,7 @@
 	import ArticleCodeBlock from './ArticleCodeBlock.svelte';
 	import { formatArticleDate } from './dates.js';
 	import { articleCodeKey, articleMathKey } from './markdown.js';
+	import type { SizedImage } from '../media.js';
 	import type { ArticleSummary } from './records.js';
 	import { articleClass } from './styles.js';
 
@@ -35,11 +36,14 @@
 		content?: RichTextDocument;
 		/** Shown under the title: a description the author wrote. */
 		subtitle?: string;
-		/** Address of the cover image. */
-		cover?: string;
+		/**
+		 * The cover image: its address, or a `SizedImage` with its size (space is kept while it
+		 * loads), a `srcset` and its priority.
+		 */
+		cover?: string | SizedImage;
 		author?: { name: string; avatar?: string; href?: string };
-		/** The address to load an uploaded image (`cid:` destination) from. */
-		imageSrc?: (url: string) => string | undefined;
+		/** The address to load an uploaded image (`cid:` destination) from, or a `SizedImage`. */
+		imageSrc?: (url: string) => string | SizedImage | undefined;
 		/**
 		 * Highlighted markup of code blocks by `articleCodeKey`, inserted as is: only pass a
 		 * highlighter's output. Blocks without an entry are shown plain.
@@ -66,13 +70,28 @@
 	} = $props();
 
 	let authorHref = $derived(safeLinkHref(author?.href));
+	let coverImage = $derived<SizedImage | undefined>(
+		typeof cover === 'string'
+			? cover
+				? { src: cover }
+				: undefined
+			: cover?.src
+				? cover
+				: undefined
+	);
 </script>
 
 <article class={cn('w-full', className)}>
-	{#if cover}<img
-			src={cover}
+	{#if coverImage}<img
+			src={coverImage.src}
+			srcset={coverImage.srcset}
+			sizes={coverImage.srcset ? (coverImage.sizes ?? '100vw') : undefined}
+			width={coverImage.width}
+			height={coverImage.height}
 			alt=""
-			class="mb-8 max-h-[90dvh] w-full rounded-xl object-cover"
+			loading={coverImage.loading}
+			fetchpriority={coverImage.fetchpriority}
+			class="mb-8 h-auto max-h-[90dvh] w-full rounded-xl object-cover"
 		/>{/if}
 	{#if header}{@render header()}{/if}
 	<h1
