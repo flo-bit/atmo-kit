@@ -25,7 +25,8 @@
 		type EventEditorPrefill,
 		type EventLocation,
 		type EventMode,
-		type Visibility
+		type Visibility,
+		type VisibilityOption
 	} from './editor/types';
 	import { buildEventRecord, buildThumbnailMedia, renderPresetThumbnail } from './editor/save';
 	import { LocationValidationError } from './editor/location';
@@ -61,8 +62,11 @@
 		 * it to Public or Unlisted, unless it is `'private'`.
 		 */
 		visibility?: Visibility;
-		/** The choices the switch offers, in order. Public and Unlisted by default. */
-		visibilityOptions?: readonly Visibility[];
+		/**
+		 * The choices the switch offers, in order. Public and Unlisted by default. A string keeps the
+		 * kit's words; an option can reword a choice or show it as unavailable, with the reason.
+		 */
+		visibilityOptions?: readonly (Visibility | VisibilityOption)[];
 		/** Asked before the choice changes; returning false keeps the current one. */
 		confirmVisibility?: (next: Visibility) => boolean | Promise<boolean>;
 	} = $props();
@@ -140,8 +144,35 @@
 		unlisted: 'Unlisted',
 		private: 'Private'
 	};
+	const VISIBILITY_DESCRIPTIONS: Record<Visibility, string> = {
+		public: 'Anyone can view and it appears in discovery.',
+		unlisted: 'Public to anyone with the link, but hidden from discovery.',
+		private: 'Only people you invite can see it.'
+	};
+	let switchOptions = $derived(
+		visibilityOptions.map((option) => {
+			const { value, label, description, unavailable }: VisibilityOption =
+				typeof option === 'string' ? { value: option } : option;
+			return {
+				value,
+				label: label ?? VISIBILITY_LABELS[value],
+				description: description ?? VISIBILITY_DESCRIPTIONS[value],
+				unavailable: unavailable || undefined
+			};
+		})
+	);
+	let visibilityDescription = $derived(
+		switchOptions.find((option) => option.value === visibility)?.description ??
+			VISIBILITY_DESCRIPTIONS[visibility]
+	);
+	// Each reason shows once, even when several choices share it.
+	let unavailableReasons = $derived([
+		...new Set(switchOptions.flatMap((option) => (option.unavailable ? [option.unavailable] : [])))
+	]);
+	const uid = $props.id();
 	async function chooseVisibility(next: Visibility) {
 		if (next === visibility) return;
+		if (switchOptions.find((option) => option.value === next)?.unavailable) return;
 		if (confirmVisibility && !(await confirmVisibility(next))) return;
 		visibility = next;
 	}
@@ -466,19 +497,29 @@
 									class="w-fit"
 									size="xs"
 								>
-									{#each visibilityOptions as option (option)}
-										<ToggleGroupItem value={option}>{VISIBILITY_LABELS[option]}</ToggleGroupItem>
+									{#each switchOptions as option (option.value)}
+										<ToggleGroupItem
+											value={option.value}
+											disabled={!!option.unavailable}
+											aria-describedby={option.unavailable
+												? `${uid}-unavailable-${unavailableReasons.indexOf(option.unavailable)}`
+												: undefined}
+										>
+											{option.label}
+										</ToggleGroupItem>
 									{/each}
 								</ToggleGroup>
 								<div class="mt-1.5 text-xs text-base-600 dark:text-base-400">
-									{#if visibility === 'public'}
-										Anyone can view and it appears in discovery.
-									{:else if visibility === 'unlisted'}
-										Public to anyone with the link, but hidden from discovery.
-									{:else}
-										Only people you invite can see it.
-									{/if}
+									{visibilityDescription}
 								</div>
+								{#each unavailableReasons as reason, i (reason)}
+									<p
+										id={`${uid}-unavailable-${i}`}
+										class="mt-1 text-xs text-base-600 dark:text-base-400"
+									>
+										{reason}
+									</p>
+								{/each}
 							</div>
 						{/if}
 
