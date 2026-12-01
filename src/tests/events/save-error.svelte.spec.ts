@@ -73,6 +73,27 @@ describe('a failed save in the editor', () => {
 		expect(adapter.onSaved).not.toHaveBeenCalled();
 	});
 
+	it('shows an EventSaveError on one line, cut short when it is long', async () => {
+		const adapter = createAdapter();
+		adapter.putRecord.mockRejectedValueOnce(
+			new EventSaveError(`  You can no longer\n\n post here.   ${'x'.repeat(400)}`)
+		);
+		render(EventEditor, {
+			eventData: event,
+			actorDid: event.did,
+			rkey: event.rkey,
+			adapter,
+			viewer
+		});
+		await save().click();
+		const alert = page.getByRole('alert');
+		await expect.element(alert).toBeVisible();
+		const text = alert.element().textContent!.trim();
+		expect(text.startsWith('You can no longer post here. x')).toBe(true);
+		expect(text.endsWith('…')).toBe(true);
+		expect(text.length).toBe(300);
+	});
+
 	it('does not create the event when the adapter refuses its default cover', async () => {
 		const adapter = createAdapter();
 		adapter.uploadBlob.mockRejectedValueOnce(new EventSaveError(reason));

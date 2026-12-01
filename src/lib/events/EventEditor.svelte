@@ -340,11 +340,14 @@
 			adapter.onSaved({ uri: result.uri, rkey, isNew });
 		} catch (e) {
 			console.error(`Failed to ${isNew ? 'create' : 'save'} event:`, e);
-			// A blank reason would show nothing, so it gets the editor's own line.
+			// One line and not too long. A blank reason would show nothing, so it gets the editor's own line.
+			const reason = isEventSaveError(e) ? e.message.replace(/\s+/g, ' ').trim() : '';
 			error =
-				e instanceof LocationValidationError || (isEventSaveError(e) && e.message.trim())
+				e instanceof LocationValidationError
 					? e.message
-					: `Failed to ${isNew ? 'create' : 'save'} event. Please try again.`;
+					: reason.length > 300
+						? `${reason.slice(0, 299).trimEnd()}…`
+						: reason || `Failed to ${isNew ? 'create' : 'save'} event. Please try again.`;
 		} finally {
 			submitting = false;
 		}
@@ -531,7 +534,9 @@
 						</div>
 
 						{#if error}
-							<p role="alert" class="mb-4 text-sm text-red-600 dark:text-red-400">{error}</p>
+							<p role="alert" class="mb-4 text-sm wrap-break-word text-red-600 dark:text-red-400">
+								{error}
+							</p>
 						{/if}
 
 						<Button type="submit" disabled={submitting || !name.trim() || !startsAt || !endsAt}>

@@ -55,7 +55,7 @@ When a new event is created with the default cover the editor gives it, and the 
 
 Apps implement `EditorAdapter` for authentication prompts, repository IO, uploads, save/delete navigation, and optional linked-record transport/indexing notifications. Keep sessions, Cloudflare bindings, app routes, server endpoints, caching and moderation in the app. The editor/view never imports a consumer's app state. See `EventViewData` and `EditorAdapter` in the public types for the data and callback contracts.
 
-To tell the person why a save was refused, for example that they may no longer post events there, the adapter's `putRecord` or `uploadBlob` throws `EventSaveError` from `events-data`. The editor stops the save and shows the message beside the save button as written, so word it for that person: what happened, and what they can do about it. Other errors, and an `EventSaveError` with a blank message, get the editor's own message.
+To tell the person why a save was refused, for example that they may no longer post events there, the adapter's `putRecord` or `uploadBlob` throws `EventSaveError` from `events-data`. The editor stops the save and shows the message beside the save button, so word it for that person: what happened, and what they can do about it. Never pass raw upstream or server error text into it; write the message yourself. The editor puts it on one line and cuts it at about 300 characters. Other errors, and an `EventSaveError` with a blank message, get the editor's own message.
 
 An app that only shows events as cards, or event links as cards in its own text, imports from `@atmo-dev/kit/events/card` instead. That entry has `EventCard`, `eventLinkEmbed` and `loadAtmoRsvpEvent` and none of the map or player code, so it needs no optional peers:
 

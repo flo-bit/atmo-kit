@@ -47,7 +47,10 @@ export class EventSaveError extends Error {
  * app's own imports, which `instanceof` doesn't recognise.
  */
 export function isEventSaveError(e: unknown): e is EventSaveError {
-	return e instanceof EventSaveError || (e instanceof Error && e.name === 'EventSaveError');
+	return (
+		(e instanceof EventSaveError || (e instanceof Error && e.name === 'EventSaveError')) &&
+		typeof e.message === 'string'
+	);
 }
 
 export type EditorAdapter = {
@@ -82,6 +85,7 @@ export type EditorAdapter = {
 		record: Record<string, unknown>;
 	}): Promise<{ uri: string; cid?: string }>;
 	deleteRecord(opts: { collection: string; rkey: string }): Promise<void>;
+	/** Throw an `EventSaveError` to show its message beside the save button. */
 	uploadBlob(blob: Blob): Promise<EditorBlobRef>;
 	getRecord(opts: {
 		did: string;
