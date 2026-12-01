@@ -1,5 +1,20 @@
 # @atmo-dev/kit
 
+## 0.24.0
+
+### Minor Changes
+
+- 20f07c5: `EventEditor`: an adapter can now say why a save failed. Throw the new `EventSaveError` (from `@atmo-dev/kit/events-data`) from `putRecord` or `uploadBlob`, and the editor stops the save and shows its message beside the save button in place of "Failed to create event. Please try again.", or that line if the message is blank. That includes a new event's default cover, whose failed upload otherwise saves the event without it. Other errors are shown as before.
+- 8ee404b: `EventEditor`: a page can now reword the visibility switch and show a choice as unavailable. `visibilityOptions` also takes options, `{ value, label, description, unavailable }`, for the kit's three choices: `label` and `description` replace a choice's name and the line under the switch, for example "Members only" for a private event that a group's members can see, and choices left without them keep the kit's words. A choice with `unavailable` is shown but can't be picked, with that reason under the switch. The choices and how they save are unchanged. `EventVisibilityOption` is exported from `events-data`. Plain strings and the default Public / Unlisted switch work as before.
+- dc94103: Add an optional `icon` prop to `Avatar` for the picture-less fallback (still a single person by default), and an optional `kind: 'person' | 'group'` on `HostProfile` so "Hosted by" can show a group icon for a group host without a picture.
+
+### Patch Changes
+
+- 593d690: `EventView`: when someone other than the host opens an event they just created for that host (such as a group), the "Event created" share text names the host, by its display name or else its handle: `<host name> is hosting "<event>"!`. With no name for the host, it is only the event's name and link. A host sharing their own event still gets `I'm hosting "<event>"!`.
+- 20f07c5: `EventEditor`'s error line is announced by screen readers when it appears, such as when a save fails, as the kit's other error lines already are.
+- 8ee404b: `EventEditor`: for an existing event, the editor keeps a `visibility` of `'private'` instead of setting it to `'public'` or `'unlisted'` from the record, which can't tell Private from Unlisted. A page editing a private event sets `visibility` to `'private'`, before or after the editor mounts.
+- 81a2ecb: `EventEditor`: copies made with "Add recurring events" get the event's discovery setting (`preferences.showInDiscovery`), so a copy of an Unlisted event is Unlisted too. They were written without one, so they were read back as Public.
+
 ## 0.23.0
 
 ### Minor Changes
