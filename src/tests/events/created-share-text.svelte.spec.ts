@@ -81,6 +81,33 @@ describe('"Event created" share text', () => {
 		);
 	});
 
+	it('names the host by its handle when its display name is only spaces', async () => {
+		createdPage({ did: groupDid, handle: 'walks.example.com', displayName: ' \n ' }, manualSharer);
+		expect(await intentText()).toMatch(
+			/^walks\.example\.com is hosting "Small web, big ideas"!\n\n/
+		);
+	});
+
+	it('puts a display name on one line and cuts a long one short', async () => {
+		createdPage(
+			{
+				did: groupDid,
+				handle: 'walks.example.com',
+				displayName: `Walking\n  Club ${'x'.repeat(100)}`
+			},
+			manualSharer
+		);
+		const text = await intentText();
+		const name = text.slice(0, text.indexOf(' is hosting'));
+		expect(name).toMatch(/^Walking Club x+…$/);
+		expect(name.length).toBe(64);
+	});
+
+	it("shares only the event's name when the host's handle is invalid", async () => {
+		createdPage({ did: groupDid, handle: 'handle.invalid' }, manualSharer);
+		expect(await intentText()).toMatch(/^Small web, big ideas\n\nhttp/);
+	});
+
 	it("shares only the event's name and link when there is no host profile", async () => {
 		createdPage(null, manualSharer);
 		expect(await intentText()).toMatch(/^Small web, big ideas\n\nhttp/);

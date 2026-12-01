@@ -197,8 +197,11 @@
 			shareModalTitle = 'Event created!';
 			// Someone posting for another account (such as a group) names that host,
 			// by its handle when it has no display name, and says only the event's
-			// name when there is no name for the host.
-			const hostName = hostProfile?.displayName || hostProfile?.handle;
+			// name when there is no name for the host. The name is put on one line and cut short.
+			const displayName = (hostProfile?.displayName ?? '').replace(/\s+/g, ' ').trim();
+			const handle = (hostProfile?.handle ?? '').trim();
+			const fullName = displayName || (handle === 'handle.invalid' ? '' : handle);
+			const hostName = fullName.length > 64 ? `${fullName.slice(0, 63).trimEnd()}…` : fullName;
 			const caption = isHost
 				? `I'm hosting "${eventData.name}"!`
 				: hostName
