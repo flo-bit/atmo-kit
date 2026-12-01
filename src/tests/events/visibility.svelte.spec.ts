@@ -115,6 +115,60 @@ describe('the editor visibility switch', () => {
 		await expect.element(choice('Private')).toHaveAttribute('aria-checked', 'true');
 	});
 
+	it("won't publish while the chosen visibility is one the host can't pick", async () => {
+		const reason = "Your role in this group doesn't let you post public events.";
+		const adapter = createAdapter();
+		render(VisibilityFixture, {
+			adapter,
+			viewer,
+			visibilityOptions: [{ value: 'public', unavailable: reason }, 'unlisted']
+		});
+		await page.getByRole('button', { name: 'Publish Event', exact: true }).click();
+		await expect.element(page.getByText(reason, { exact: true }).last()).toBeVisible();
+		expect(page.getByText(reason).elements()).toHaveLength(2);
+		expect(adapter.putRecord).not.toHaveBeenCalled();
+		await choice('Unlisted').click();
+		expect(await publishedPreferences(adapter)).toEqual({ showInDiscovery: false });
+	});
+
+	it("doesn't pick a choice that became unavailable while the page was asking", async () => {
+		let answer: (ok: boolean) => void = () => {};
+		const confirmVisibility = vi.fn(() => new Promise<boolean>((resolve) => (answer = resolve)));
+		const props = {
+			adapter: createAdapter(),
+			viewer,
+			visibilityOptions: ['public', 'unlisted', 'private'] as const,
+			confirmVisibility
+		};
+		const screen = render(VisibilityFixture, props);
+		await choice('Private').click();
+		await expect.poll(() => confirmVisibility.mock.calls.length).toBe(1);
+		await screen.rerender({
+			...props,
+			visibilityOptions: ['public', 'unlisted', { value: 'private', unavailable: 'Not now.' }]
+		});
+		answer(true);
+		await expect.element(choice('Private')).toBeDisabled();
+		await expect.element(chosen()).toHaveTextContent('public');
+	});
+
+	it("keeps the kit's words for a blank label, line or reason", async () => {
+		render(VisibilityFixture, {
+			adapter: createAdapter(),
+			viewer,
+			visibilityOptions: [
+				{ value: 'public', label: ' ', description: '  ', unavailable: ' \n ' },
+				{ value: 'unlisted', label: '' }
+			]
+		});
+		await expect.element(choice('Public')).toBeEnabled();
+		await expect.element(choice('Public')).toHaveAttribute('aria-checked', 'true');
+		await expect.element(choice('Unlisted')).toBeVisible();
+		await expect
+			.element(page.getByText('Anyone can view and it appears in discovery.'))
+			.toBeVisible();
+	});
+
 	it('keeps the current choice when the page declines the change', async () => {
 		const confirmVisibility = vi.fn<(next: Visibility) => boolean>(() => false);
 		render(VisibilityFixture, {

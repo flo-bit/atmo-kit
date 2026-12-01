@@ -155,9 +155,9 @@
 				typeof option === 'string' ? { value: option } : option;
 			return {
 				value,
-				label: label ?? VISIBILITY_LABELS[value],
-				description: description ?? VISIBILITY_DESCRIPTIONS[value],
-				unavailable: unavailable || undefined
+				label: label?.trim() || VISIBILITY_LABELS[value],
+				description: description?.trim() || VISIBILITY_DESCRIPTIONS[value],
+				unavailable: unavailable?.trim() || undefined
 			};
 		})
 	);
@@ -170,10 +170,14 @@
 		...new Set(switchOptions.flatMap((option) => (option.unavailable ? [option.unavailable] : [])))
 	]);
 	const uid = $props.id();
+	const unavailableReason = (value: Visibility) =>
+		switchOptions.find((option) => option.value === value)?.unavailable;
 	async function chooseVisibility(next: Visibility) {
 		if (next === visibility) return;
-		if (switchOptions.find((option) => option.value === next)?.unavailable) return;
+		if (unavailableReason(next)) return;
 		if (confirmVisibility && !(await confirmVisibility(next))) return;
+		// The choice may have become unavailable while the page was asking.
+		if (unavailableReason(next)) return;
 		visibility = next;
 	}
 	let submitting = $state(false);
@@ -290,6 +294,9 @@
 		if (parseDateTime(endsAt).compare(parseDateTime(startsAt)) <= 0)
 			return void (error = 'End time must be after the start time.');
 		if (!viewer.isLoggedIn || !viewer.did) return void (error = 'You must be logged in.');
+		// A choice the host can't pick can still be the current one, such as the default Public.
+		const refused = showVisibility ? unavailableReason(visibility) : undefined;
+		if (refused) return void (error = refused);
 
 		submitting = true;
 
