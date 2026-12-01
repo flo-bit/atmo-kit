@@ -85,6 +85,57 @@ describe('ArticleView', () => {
 		expect(page.getByRole('button', { name: 'Copy code' }).elements()).toHaveLength(2);
 	});
 
+	it('gives sized images and the cover their size, candidates and priority', async () => {
+		const { container } = await render(ArticleView, {
+			article,
+			cover: {
+				src: '/cover-2000.webp',
+				srcset: '/cover-1000.webp 1000w, /cover-2000.webp 2000w',
+				sizes: '672px',
+				width: 1600,
+				height: 900,
+				fetchpriority: 'high'
+			},
+			content: parseArticleText(`![A cat](cid:${cid})\n\n![A dog](cid:dog)`),
+			imageSrc: (url: string) =>
+				url === `cid:${cid}`
+					? {
+							src: '/cat-2000.webp',
+							// Unsafe and malformed candidates are dropped.
+							srcset:
+								'/cat-1000.webp 1000w, javascript:alert(1) 1w, /cat.webp 2x, /cat-2000.webp 2000w',
+							width: 800,
+							height: 600
+						}
+					: url === 'cid:dog'
+						? { src: 'javascript:alert(1)', width: 1, height: 1 }
+						: undefined
+		});
+		const cover = container.querySelector('article > img')!;
+		expect(cover.getAttribute('src')).toBe('/cover-2000.webp');
+		expect(cover.getAttribute('srcset')).toBe('/cover-1000.webp 1000w, /cover-2000.webp 2000w');
+		expect(cover.getAttribute('sizes')).toBe('672px');
+		expect([cover.getAttribute('width'), cover.getAttribute('height')]).toEqual(['1600', '900']);
+		expect(cover.getAttribute('fetchpriority')).toBe('high');
+		const cat = container.querySelector('figure > img')!;
+		expect(cat.getAttribute('alt')).toBe('A cat');
+		expect(cat.getAttribute('srcset')).toBe('/cat-1000.webp 1000w, /cat-2000.webp 2000w');
+		expect(cat.getAttribute('sizes')).toBe('100vw');
+		expect([cat.getAttribute('width'), cat.getAttribute('height')]).toEqual(['800', '600']);
+		expect(cat.getAttribute('loading')).toBe('lazy');
+		// An unsafe address is not shown; its description is.
+		expect(container.querySelectorAll('figure > img')).toHaveLength(1);
+		await expect.element(page.getByText('A dog')).toBeVisible();
+	});
+
+	it('keeps a plain cover address as before', async () => {
+		const { container } = await render(ArticleView, { article, cover: '/c.png' });
+		const cover = container.querySelector('article > img')!;
+		expect(cover.getAttribute('src')).toBe('/c.png');
+		for (const name of ['srcset', 'sizes', 'width', 'height', 'loading', 'fetchpriority'])
+			expect(cover.hasAttribute(name)).toBe(false);
+	});
+
 	it('shows its text when the app also passes markup that renders nothing', async () => {
 		const shown = await render(ArticleViewFixture, { text: 'The text.' });
 		await expect.element(page.getByText('The text.')).toBeVisible();

@@ -31,7 +31,7 @@ export { default as PhotoLightbox } from './components/PhotoLightbox.svelte';
 export type { PhotoLightboxProps } from './components/PhotoLightbox.svelte';
 export { default as PhotoGrid } from './components/PhotoGrid.svelte';
 export type { PhotoGridProps } from './components/PhotoGrid.svelte';
-export type { Photo } from './media.js';
+export type { Photo, SizedImage } from './media.js';
 export { default as GrainAlbumPicker } from './components/GrainAlbumPicker.svelte';
 export type { GrainAlbumPickerProps } from './components/GrainAlbumPicker.svelte';
 export { default as GrainAlbumView } from './components/GrainAlbumView.svelte';
