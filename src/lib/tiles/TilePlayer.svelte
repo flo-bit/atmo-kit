@@ -98,7 +98,11 @@
 	let handle = $derived(known?.handle && known.handle !== 'handle.invalid' ? known.handle : '');
 	let byline = $derived(handle ? `@${handle}` : pointer.did);
 	let profile = $derived(known?.href && /^\/(?!\/)/.test(known.href) ? known.href : undefined);
-	let name = $derived(title?.trim() || 'Mini-app');
+	// The card's words and picture are the poster's, who need not be the tile's author. Once
+	// the tile has loaded it goes by the name in its own manifest.
+	let heading = $derived(title?.trim() || 'Mini-app');
+	let tileName = $state('');
+	let name = $derived(tileName || 'this mini-app');
 
 	let phase = $state<'idle' | 'note' | 'running'>('idle');
 	let loading = $state(false);
@@ -161,6 +165,10 @@
 		void start();
 	}
 
+	/** A manifest's name is its author's writing: one line of plain text, and not too long. */
+	const manifestName = (value: unknown) =>
+		typeof value === 'string' ? value.replace(/\s+/g, ' ').trim().slice(0, 60) : '';
+
 	const inlineLimits = () =>
 		tileLimits({
 			width: box?.clientWidth ?? 0,
@@ -183,6 +191,7 @@
 		phase = 'running';
 		loading = true;
 		changed = false;
+		tileName = '';
 		collapsible = false;
 		mode = 'inline';
 		// Others make room before this one takes any.
@@ -222,7 +231,8 @@
 		const sizing = tile.manifest?.sizing;
 		const first = tileStartSize(sizing, place.clientWidth, limitsNow());
 		const frame = tile.renderContent(first.height, { refuse: kit.refusable });
-		frame.title = name;
+		tileName = manifestName(tile.manifest?.name);
+		frame.title = tileName || 'Mini-app';
 		place.append(frame);
 
 		let asked: number | undefined;
@@ -443,11 +453,16 @@
 
 <svelte:window {onpopstate} />
 
-{#snippet credit()}
+{#snippet credit(lead: string, named = '')}
 	<span class="flex min-w-12 items-center gap-1.5">
 		<Icon img={Blocks} size={14} class="shrink-0" />
+		{#if named}<span
+				data-tile-name
+				class="min-w-0 shrink-[9] truncate font-medium text-base-950 dark:text-base-50"
+				>{named}</span
+			><span aria-hidden="true">·</span>{/if}
 		<span class="min-w-0 truncate"
-			>Mini-app by
+			>{lead}
 			{#if profile}<a
 					href={profile}
 					data-tile-author
@@ -465,7 +480,7 @@
 			bind:this={shell}
 			open
 			onclose={() => modal && stop()}
-			aria-label="{name}, a mini-app by {byline}"
+			aria-label={tileName ? `${tileName}, a mini-app by ${byline}` : `Mini-app by ${byline}`}
 			oncancel={(event) => {
 				event.preventDefault();
 				stop();
@@ -492,7 +507,7 @@
 				style:top={mode === 'inline' ? (typeof top === 'number' ? `${top}px` : top) : undefined}
 			>
 				<span class="flex min-w-0 flex-1 items-center gap-2">
-					{@render credit()}
+					{@render credit('Mini-app by', tileName)}
 					{#if changed}<span class="min-w-0 shrink-[99] truncate">· changed since posted</span>{/if}
 				</span>
 				{#if mode === 'fullscreen'}
@@ -581,7 +596,8 @@
 						bind:this={playButton}
 						type="button"
 						disabled={!playable}
-						aria-label="Play {name}, a mini-app by {byline}"
+						aria-label="Play mini-app by {byline}"
+						aria-describedby="{uid}-heading"
 						onclick={play}
 						class={cn(
 							'group relative block w-full cursor-pointer overflow-hidden disabled:cursor-default',
@@ -608,13 +624,17 @@
 					</button>
 				{/if}
 				<div class="flex flex-col gap-1 px-4 py-3">
-					<span class="line-clamp-2 text-[15px] leading-snug font-semibold wrap-anywhere"
-						>{name}</span
+					<span
+						id="{uid}-heading"
+						class="line-clamp-2 text-[15px] leading-snug font-semibold wrap-anywhere"
+						>{heading}</span
 					>
 					{#if description}<span class={cn('line-clamp-2 text-sm leading-snug', muted)}
 							>{description}</span
 						>{/if}
-					<span class={cn('mt-0.5 text-xs', muted)}>{@render credit()}</span>
+					<span class={cn('mt-1.5 border-t pt-2 text-xs', line, muted)}
+						>{@render credit('Runs a mini-app by')}</span
+					>
 					{#if problem || (!playable && reason)}
 						<span role={problem ? 'alert' : undefined} class={cn('text-sm', muted)}
 							>{problem ?? reason}</span

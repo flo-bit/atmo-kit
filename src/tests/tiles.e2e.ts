@@ -333,3 +333,32 @@ test.describe('a tile over the page, with the keyboard inside it', () => {
 		expect(await backsToLeave(page)).toBe(1);
 	});
 });
+
+test.describe('whose words are whose', () => {
+	test('the card shows the post’s title; the running tile goes by its own name', async ({
+		page
+	}) => {
+		await open(page);
+		// Before it runs: the poster's title, and a credit that is about what Play runs.
+		await expect(
+			page.getByText('A post’s own title').or(page.getByText("A post's own title"))
+		).toBeVisible();
+		await expect(page.locator('[data-tile]')).toContainText(
+			'Runs a mini-app by @robin.example.com'
+		);
+		await expect(
+			page.getByRole('button', { name: 'Play mini-app by @robin.example.com' })
+		).toBeVisible();
+		await play(page);
+		// Running: the manifest's name, not the post's title, in the bar and the labels.
+		const bar = page.locator('[data-tile] dialog > header');
+		await expect(bar.locator('[data-tile-name]')).toHaveText('Fixture tile');
+		await expect(bar).toContainText('Mini-app by @robin.example.com');
+		await expect(page.locator('[data-tile] dialog')).toHaveAttribute(
+			'aria-label',
+			'Fixture tile, a mini-app by @robin.example.com'
+		);
+		await expect(page.locator('[data-tile] iframe')).toHaveAttribute('title', 'Fixture tile');
+		await expect(page.locator('[data-tile] dialog')).not.toContainText('own title');
+	});
+});

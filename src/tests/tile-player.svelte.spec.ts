@@ -57,9 +57,12 @@ describe('TilePlayer', () => {
 		await expect
 			.element(page.getByRole('link', { name: '@robin.example.com' }))
 			.toHaveAttribute('href', '/profile/robin.example.com');
-		await expect
-			.element(page.getByRole('button', { name: 'Play Pong, a mini-app by @robin.example.com' }))
-			.toBeEnabled();
+		// The button says whose code it runs; the post's title is only its description.
+		const play = page.getByRole('button', { name: 'Play mini-app by @robin.example.com' });
+		await expect.element(play).toBeEnabled();
+		await expect.element(play).toHaveAccessibleDescription('Pong');
+		// The credit is about what Play runs, set apart from the poster's words.
+		await expect.element(page.getByText('Runs a mini-app by')).toBeVisible();
 		expect(container.querySelector('iframe')).toBeNull();
 		expect(calls.load).toBe(0);
 	});
@@ -89,7 +92,7 @@ describe('TilePlayer', () => {
 			playable: false,
 			reason: 'Blocked account'
 		});
-		await expect.element(page.getByRole('button', { name: /^Play Pong/ })).toBeDisabled();
+		await expect.element(page.getByRole('button', { name: /^Play mini-app by/ })).toBeDisabled();
 		await expect.element(page.getByText('Blocked account')).toBeVisible();
 		expect(calls.load).toBe(0);
 	});
@@ -109,7 +112,7 @@ describe('TilePlayer', () => {
 		expect(document.querySelector('button[aria-label^="Play"]')).toBeNull();
 		expect(document.querySelector('img')).toBeNull();
 		await page.getByRole('button', { name: 'Show' }).click();
-		await expect.element(page.getByRole('button', { name: /^Play Pong/ })).toBeEnabled();
+		await expect.element(page.getByRole('button', { name: /^Play mini-app by/ })).toBeEnabled();
 		expect(calls.load).toBe(0);
 	});
 
@@ -123,7 +126,7 @@ describe('TilePlayer', () => {
 			support: { supported: true, contained: false }
 		};
 		await render(TilePlayer, props);
-		await page.getByRole('button', { name: /^Play Pong/ }).click();
+		await page.getByRole('button', { name: /^Play mini-app by/ }).click();
 		await expect.element(page.getByText(/does not fully isolate mini-apps/)).toBeVisible();
 		expect(calls.load).toBe(0);
 		// The note has the keyboard and is announced, with its text as its description.
@@ -134,22 +137,22 @@ describe('TilePlayer', () => {
 			.toHaveAccessibleDescription(/does not fully isolate mini-apps.*@robin\.example\.com/);
 		await page.getByRole('button', { name: 'Cancel' }).click();
 		// Cancel puts the keyboard back on Play.
-		await expect.element(page.getByRole('button', { name: /^Play Pong/ })).toHaveFocus();
+		await expect.element(page.getByRole('button', { name: /^Play mini-app by/ })).toHaveFocus();
 		expect(calls.notice).toBe(0);
 		// Escape cancels as well.
-		await page.getByRole('button', { name: /^Play Pong/ }).click();
+		await page.getByRole('button', { name: /^Play mini-app by/ }).click();
 		await expect.element(note).toHaveFocus();
 		await userEvent.keyboard('{Escape}');
-		await expect.element(page.getByRole('button', { name: /^Play Pong/ })).toHaveFocus();
+		await expect.element(page.getByRole('button', { name: /^Play mini-app by/ })).toHaveFocus();
 		expect(calls.load).toBe(0);
 
-		await page.getByRole('button', { name: /^Play Pong/ }).click();
+		await page.getByRole('button', { name: /^Play mini-app by/ }).click();
 		await page.getByRole('button', { name: 'Run anyway' }).click();
 		await expect.poll(() => calls.load).toBe(1);
 		expect(calls.notice).toBe(1);
 		// The second time there is no note.
 		await expect.element(page.getByText('This mini-app no longer exists.')).toBeVisible();
-		await page.getByRole('button', { name: /^Play Pong/ }).click();
+		await page.getByRole('button', { name: /^Play mini-app by/ }).click();
 		await expect.poll(() => calls.load).toBe(2);
 	});
 
@@ -162,7 +165,7 @@ describe('TilePlayer', () => {
 			title: 'Pong',
 			support: { supported: false, contained: false }
 		});
-		await page.getByRole('button', { name: /^Play Pong/ }).click();
+		await page.getByRole('button', { name: /^Play mini-app by/ }).click();
 		await expect
 			.element(page.getByRole('alert'))
 			.toHaveTextContent('This browser is too old to run mini-apps.');
@@ -176,10 +179,10 @@ describe('TilePlayer', () => {
 		host.load = () => new Promise(() => {});
 		const props = { pointer, author, host, support: contained, title: 'Pong' };
 		const { container, rerender } = await render(TilePlayer, props);
-		await page.getByRole('button', { name: /^Play Pong/ }).click();
+		await page.getByRole('button', { name: /^Play mini-app by/ }).click();
 		await expect.element(page.getByRole('button', { name: 'Stop mini-app' })).toBeVisible();
 		await rerender({ ...props, playable: false, reason: 'Blocked account' });
-		await expect.element(page.getByRole('button', { name: /^Play Pong/ })).toBeDisabled();
+		await expect.element(page.getByRole('button', { name: /^Play mini-app by/ })).toBeDisabled();
 		await expect.element(page.getByText('Blocked account')).toBeVisible();
 		expect(container.querySelector('dialog')).toBeNull();
 		expect(calls.end).toBeGreaterThanOrEqual(1);
@@ -194,7 +197,7 @@ describe('TilePlayer', () => {
 			support: contained,
 			title: 'Pong'
 		});
-		await page.getByRole('button', { name: /^Play Pong/ }).click();
+		await page.getByRole('button', { name: /^Play mini-app by/ }).click();
 		await expect
 			.element(page.getByRole('alert'))
 			.toHaveTextContent('This mini-app is broken and cannot run.');
@@ -202,6 +205,6 @@ describe('TilePlayer', () => {
 		expect(container.querySelector('dialog')).toBeNull();
 		expect(calls.begin).toBe(1);
 		expect(calls.end).toBeGreaterThanOrEqual(1);
-		await expect.element(page.getByRole('button', { name: /^Play Pong/ })).toHaveFocus();
+		await expect.element(page.getByRole('button', { name: /^Play mini-app by/ })).toHaveFocus();
 	});
 });
