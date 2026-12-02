@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { page } from 'vitest/browser';
+import { page, userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-svelte';
 import '../routes/layout.css';
 import TilePlayer from '../lib/tiles/TilePlayer.svelte';
@@ -126,9 +126,22 @@ describe('TilePlayer', () => {
 		await page.getByRole('button', { name: /^Play Pong/ }).click();
 		await expect.element(page.getByText(/does not fully isolate mini-apps/)).toBeVisible();
 		expect(calls.load).toBe(0);
+		// The note has the keyboard and is announced, with its text as its description.
+		const note = page.getByRole('alertdialog', { name: 'Before you run this mini-app' });
+		await expect.element(note).toHaveFocus();
+		await expect
+			.element(note)
+			.toHaveAccessibleDescription(/does not fully isolate mini-apps.*@robin\.example\.com/);
 		await page.getByRole('button', { name: 'Cancel' }).click();
-		await expect.element(page.getByRole('button', { name: /^Play Pong/ })).toBeVisible();
+		// Cancel puts the keyboard back on Play.
+		await expect.element(page.getByRole('button', { name: /^Play Pong/ })).toHaveFocus();
 		expect(calls.notice).toBe(0);
+		// Escape cancels as well.
+		await page.getByRole('button', { name: /^Play Pong/ }).click();
+		await expect.element(note).toHaveFocus();
+		await userEvent.keyboard('{Escape}');
+		await expect.element(page.getByRole('button', { name: /^Play Pong/ })).toHaveFocus();
+		expect(calls.load).toBe(0);
 
 		await page.getByRole('button', { name: /^Play Pong/ }).click();
 		await page.getByRole('button', { name: 'Run anyway' }).click();

@@ -119,8 +119,10 @@
 	let box = $state<HTMLDivElement>();
 	let prompts = $state<HTMLDivElement>();
 	let playButton = $state<HTMLButtonElement | null>(null);
+	let note = $state<HTMLDivElement>();
 	let stopButton = $state<HTMLButtonElement | HTMLAnchorElement | null>(null);
 
+	const uid = $props.id();
 	const key = {};
 	let attempt = 0;
 	let end: (() => void) | undefined;
@@ -141,9 +143,16 @@
 		}
 		if (!support.contained && !host.noticeSeen()) {
 			phase = 'note';
+			// The Play button is gone: the keyboard goes to the note, which is read out.
+			void tick().then(() => note?.focus({ preventScroll: true }));
 			return;
 		}
 		void start();
+	}
+
+	function cancel() {
+		phase = 'idle';
+		void tick().then(() => playButton?.focus({ preventScroll: true }));
 	}
 
 	function accept() {
@@ -525,15 +534,23 @@
 	{:else}
 		<div class={cn('overflow-hidden rounded-ui border', line)}>
 			{#if phase === 'note'}
-				<div class="flex flex-col gap-3 px-4 py-3.5 text-sm">
-					<p>
+				<div
+					bind:this={note}
+					role="alertdialog"
+					tabindex="-1"
+					aria-label="Before you run this mini-app"
+					aria-describedby="{uid}-note"
+					onkeydown={(event) => event.key === 'Escape' && cancel()}
+					class={cn('flex flex-col gap-3 px-4 py-3.5 text-sm', focus)}
+				>
+					<p id="{uid}-note">
 						This browser does not fully isolate mini-apps. This one, by <span class="font-medium"
 							>{byline}</span
 						>, could see your IP address and send out what you type into it.
 					</p>
 					<div class="flex gap-2">
 						<Button size="sm" onclick={accept}>Run anyway</Button>
-						<Button size="sm" variant="ghost" onclick={() => (phase = 'idle')}>Cancel</Button>
+						<Button size="sm" variant="ghost" onclick={cancel}>Cancel</Button>
 					</div>
 				</div>
 			{:else}
