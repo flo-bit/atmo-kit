@@ -115,6 +115,10 @@ viewer)` adds one, or removes the viewer's by deleting that reply.
   video arrives;
   `delay="smooth"` chooses HLS, which buffers a few seconds. Playback starts and stops with
   `live`. While offline the `offline` snippet covers the player.
+- After a fallback the player tries WebRTC again in the background: once HLS has played for a
+  minute, then after two, four and up to ten minutes, and when the browser comes back online.
+  It switches only once video arrives on the new session. `delay` is never changed by a
+  fallback; the menu keeps the viewer's choice ticked and says that it is not working.
 - Playback starts by itself; pass `autoplay={false}` to wait for the play button.
 - Sound: if the browser refuses to start with sound, the stream starts silently with an
   Unmute button.
@@ -218,7 +222,8 @@ the first two seconds of media once it is pointed at, focused or pressed; the pl
 those. Both use bandwidth on cards nobody opens.
 
 For other links, `warmWebRTC(whepUrl(user), keep?)` and `prefetchHls(videoPlaylist(uri), seconds?)`
-do the same. WebRTC sessions are shared by URL: `startWebRTC(..., { keep })` leaves a session
+do the same. `probeWebRTC(url, done)` opens a session without showing it and reports whether
+media arrives on it. WebRTC sessions are shared by URL: `startWebRTC(..., { keep })` leaves a session
 open that long after `destroy()` for the next player to take over.
 
 `startBroadcast(media, streamKey, onstate)` sends a camera or screen capture to the node and

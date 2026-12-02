@@ -173,6 +173,54 @@ export function warmWebRTC(url: string, keep = 15_000) {
 	releasePeer(acquirePeer(url), keep);
 }
 
+const receivedBytes = async (pc: RTCPeerConnection) => {
+	let bytes = 0;
+	(await pc.getStats()).forEach((report) => {
+		if (report.type === 'inbound-rtp') bytes += report.bytesReceived ?? 0;
+	});
+	return bytes;
+};
+
+/**
+ * Finds out whether WebRTC playback of `url` works right now, without showing anything:
+ * opens the session and resolves `true` once media arrives on it, or `false` when it is
+ * refused, fails, or stays silent for `timeout` milliseconds. A session that works is kept
+ * for `keep` milliseconds, so `startWebRTC` for the same URL takes it over. The returned
+ * function gives up early.
+ */
+export function probeWebRTC(
+	url: string,
+	done: (works: boolean) => void,
+	options: { timeout?: number; keep?: number } = {}
+): () => void {
+	if (typeof RTCPeerConnection === 'undefined') {
+		done(false);
+		return () => {};
+	}
+	const peer = acquirePeer(url);
+	const deadline = Date.now() + (options.timeout ?? 10_000);
+	let timer: ReturnType<typeof setTimeout> | undefined;
+	let settled = false;
+	const settle = (works: boolean, report = true) => {
+		if (settled) return;
+		settled = true;
+		clearTimeout(timer);
+		// One that does not work is closed, unless somebody else is playing it.
+		if (!works && peer.users === 1) closePeer(peer);
+		releasePeer(peer, works ? (options.keep ?? 15_000) : 0);
+		if (report) done(works);
+	};
+	const poll = async () => {
+		const bytes = usable(peer) ? await receivedBytes(peer.pc).catch(() => 0) : 0;
+		if (settled) return;
+		if (bytes > 0) return settle(true);
+		if (!usable(peer) || Date.now() >= deadline) return settle(false);
+		timer = setTimeout(poll, 500);
+	};
+	peer.answered.then(poll, () => settle(false));
+	return () => settle(false, false);
+}
+
 /**
  * Sub-second playback over WHEP. Reconnects by itself and gives up after `attempts` failures
  * in a row (4 by default; 1 never retries), or sooner when peers connect and no media ever
@@ -257,12 +305,8 @@ export function startWebRTC(
 		lastBytesAt = Date.now();
 		watchdog = setInterval(async () => {
 			if (peer !== current) return;
-			const reports = await connection.getStats().catch(() => undefined);
+			const bytes = await receivedBytes(connection).catch(() => 0);
 			if (peer !== current) return;
-			let bytes = 0;
-			reports?.forEach((report) => {
-				if (report.type === 'inbound-rtp') bytes += report.bytesReceived ?? 0;
-			});
 			if (bytes > lastBytes) {
 				// A negotiated peer alone does not mean any media arrived.
 				failures = 0;
@@ -624,7 +668,9 @@ export function startHls(
 		try {
 			({ default: HlsClass } = await loadHls());
 		} catch {
-			if (!destroyed) events.onfail?.();
+			// The player's own code not loading is a network problem like any other: it is
+			// fetched again, for ever for a live stream and a few times for a recording.
+			if (!destroyed) retryLoad('network', () => void load());
 			return;
 		}
 		if (destroyed) return;
