@@ -5,10 +5,10 @@ record in its author's repository, with every file a blob on the author's PDS. `
 shows a tile's card and, after a click, runs the tile in a sandboxed frame with
 [`@dasl/tile-loader`](https://www.npmjs.com/package/@dasl/tile-loader).
 
-| Import                     | Contents                                                           |
-| -------------------------- | ------------------------------------------------------------------ |
-| `@atmo-dev/kit/tiles-data` | Pointer parsing, sizing rules, the run cap, browser support. No UI |
-| `@atmo-dev/kit/tiles`      | The same, plus `TilePlayer` and `createTileHost`                   |
+| Import                     | Contents                                                                           |
+| -------------------------- | ---------------------------------------------------------------------------------- |
+| `@atmo-dev/kit/tiles-data` | Pointer parsing, sizing rules, the run cap, browser support, `loadTileCard`. No UI |
+| `@atmo-dev/kit/tiles`      | The same, plus `TilePlayer`, `createTileHost` and `tileLinkEmbed`                  |
 
 Neither is in the main entry, and the loader itself is imported only when someone first
 presses Play, so apps that never run a tile do not ship it.
@@ -79,10 +79,55 @@ running frame.
 keeps running or sounding under the next screen. See "The history" below for what a
 navigation leaves behind.
 
+## A line that is a tile
+
+`tileLinkEmbed` shows a line that is nothing but a tile's at-URI as a `TilePlayer`, in
+`RichText` and in `RichTextEditor`, loaded ahead on the server like other link embeds:
+
+```ts
+import { defaultLinkEmbeds, setLinkEmbeds } from '@atmo-dev/kit';
+import { createTileHost, tileLinkEmbed } from '@atmo-dev/kit/tiles';
+
+const host = createTileHost();
+setLinkEmbeds({
+	embeds: [
+		tileLinkEmbed({
+			host,
+			loadCard: (pointer, { fetch, signal }) => cachedTileCard(pointer, { fetch, signal }),
+			verdict: (pointer) => moderation.byDid(pointer.did),
+			authorHref: (did, handle) => `/profile/${handle ?? did}`,
+			top: 64
+		}),
+		...defaultLinkEmbeds
+	]
+});
+```
+
+| Option                                                     | Purpose                                                                                                                         |
+| ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| `loadCard(pointer, { fetch, signal })`                     | The card: `{ title?, description?, image?, author?: { did, handle? }, playable?, reason?, warning? }`, or null for no such tile |
+| `verdict(pointer, card)`                                   | `{ playable?, reason?, warning? }` by `pointer.did`. Overrides one in the card                                                  |
+| `authorHref(did, handle?)`                                 | The author line's link, a path in the app                                                                                       |
+| `host`, `presentation`, `allowFullscreen`, `chrome`, `top` | As for `TilePlayer`                                                                                                             |
+
+Only `at://<did>/ing.dasl.masl/<rkey>` matches (`parseTilePointer`): an at-URI with a handle
+stays text. Without `loadCard` the card shows "Mini-app" and the author's DID; with it, the
+line stays text until the card has loaded, and when `loadCard` resolves to null. The tile
+itself still waits for Play: the embed loads its card when shown, so `loadLinkEmbedData` loads
+cards ahead, but nothing of the tile.
+
+`loadTileCard(pointer, { fetch, signal })` from `@atmo-dev/kit/tiles-data` is a ready
+`loadCard`: it resolves the DID (`plc.directory`, or `did:web` on a public HTTPS host), reads the
+record from the author's PDS, and takes the manifest's `name`, `description`, first screenshot
+or icon (through Bluesky's image CDN; `image(did, cid)` to change that) and the handle from the
+AppView. Run it on the server and cache it: in the browser it would contact the author's
+server before anyone pressed Play. It does not moderate; pass `verdict`.
+
 ## What it guarantees
 
 - **Nothing runs without a click.** The card is a picture and text the app passed in. The
-  loader, the record and the tile's files are fetched only after Play.
+  loader, the record and the tile's files are fetched only after Play; an app that builds the
+  card from the record (`loadTileCard`) reads the record itself, on its server.
 - **The author is resolved once.** `parseTilePointer` accepts only `at://<did>/ing.dasl.masl/<rkey>`
   with a `did:plc` or a `did:web` on a bare host: no handles, no query. The DID in the pointer
   is the one the label names and the one the loader is given; the player also checks that the
@@ -95,6 +140,9 @@ navigation leaves behind.
   by @author" set apart beneath them, and its Play button is named "Play mini-app by @author".
   Once the tile has loaded, the bar, the dialog's label and the frame's title name it by the
   `name` in its own manifest (one line, 60 characters at most), never by the post's title.
+  For a line that is only a tile's at-URI there is no post around it: with `loadTileCard`
+  the card's words and picture come from the tile's own record, the author's own, and can
+  be shown as its title.
 - **A visible boundary.** A running tile sits inside a border with a bar that says "Mini-app by
   @author" (linking to `author.href`) and has a stop button. Over the page, the same bar stays
   at the top.

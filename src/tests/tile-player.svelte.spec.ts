@@ -2,7 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-svelte';
 import '../routes/layout.css';
+import RichText from '../lib/components/RichText.svelte';
+import { parseRichText } from '../lib/richtext.js';
 import TilePlayer from '../lib/tiles/TilePlayer.svelte';
+import { tileLinkEmbed } from '../lib/tiles/link-embed.js';
 import { TileHostError, type TileHost } from '../lib/tiles/host.js';
 import { parseTilePointer } from '../lib/tiles/pointer.js';
 
@@ -206,5 +209,46 @@ describe('TilePlayer', () => {
 		expect(calls.begin).toBe(1);
 		expect(calls.end).toBeGreaterThanOrEqual(1);
 		await expect.element(page.getByRole('button', { name: /^Play mini-app by/ })).toHaveFocus();
+	});
+});
+
+describe('tileLinkEmbed', () => {
+	const uri = `at://${did}/ing.dasl.masl/demo`;
+
+	it('shows an at-URI line as a card that loads nothing of the tile before Play', async () => {
+		const { host, calls } = fakeHost();
+		let cards = 0;
+		const embed = tileLinkEmbed({
+			host,
+			loadCard: async () => (
+				cards++,
+				{ title: 'Protist', author: { did, handle: 'robin.example.com' } }
+			),
+			authorHref: (_, handle) => `/profile/${handle}`
+		});
+		render(RichText, {
+			content: parseRichText(`Hi\n\n${uri}`, { markdown: true }),
+			embeds: [embed]
+		});
+		const play = page.getByRole('button', { name: 'Play mini-app by @robin.example.com' });
+		await expect.element(play).toBeVisible();
+		await expect.element(page.getByText('Protist')).toBeVisible();
+		expect(cards).toBe(1);
+		expect(calls.load).toBe(0);
+		expect(
+			performance.getEntriesByType('resource').some((entry) => entry.name.includes('webtil.es'))
+		).toBe(false);
+		await play.click();
+		await expect.poll(() => calls.load).toBe(1);
+	});
+
+	it('keeps the at-URI as text when there is no such tile', async () => {
+		const { container } = render(RichText, {
+			content: parseRichText(uri, { markdown: true }),
+			embeds: [tileLinkEmbed({ loadCard: async () => null })]
+		});
+		await expect.element(page.getByText(uri)).toBeVisible();
+		expect(container.querySelector('a')).toBeNull();
+		expect(container.querySelector('button')).toBeNull();
 	});
 });

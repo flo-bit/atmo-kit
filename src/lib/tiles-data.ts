@@ -18,3 +18,4 @@ export {
 } from './tiles/sizing.js';
 export { TileRuns } from './tiles/runs.js';
 export { tileProblem, tileSupport, type TileSupport } from './tiles/support.js';
+export { loadTileCard, type TileCard, type TileCardOptions } from './tiles/card.js';

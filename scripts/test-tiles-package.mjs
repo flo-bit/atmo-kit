@@ -51,3 +51,15 @@ test('the tile loader and lexicon are pinned to exact versions', () => {
 	for (const name of ['@dasl/tile-loader', '@dasl/tile-lexicon'])
 		assert.match(dependencies[name], /^\d+\.\d+\.\d+$/, `${name} is ${dependencies[name]}`);
 });
+
+test('at-URI embeds work on the server through the published exports', async () => {
+	const { isBareAtUri, paragraphParts } = await import('@atmo-dev/kit/richtext');
+	const { loadTileCard } = await import('@atmo-dev/kit/tiles-data');
+	const uri = 'at://did:plc:izttpdp3l6vss5crelt5kcux/ing.dasl.masl/x';
+	assert.equal(isBareAtUri(` ${uri} `), uri);
+	assert.equal(isBareAtUri(`${uri}?q`), undefined);
+	assert.equal(typeof loadTileCard, 'function');
+	const line = [{ type: 'text', value: 'a' }, { type: 'break' }, { type: 'text', value: uri }];
+	assert.equal(paragraphParts(line, (url) => url === uri)[1].embed, uri);
+	assert.equal(paragraphParts(line, () => false).length, 1);
+});
