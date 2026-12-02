@@ -362,3 +362,21 @@ test.describe('whose words are whose', () => {
 		await expect(page.locator('[data-tile] dialog')).not.toContainText('own title');
 	});
 });
+
+test.describe('a tile whose record is not the one that was posted', () => {
+	test('runs, and its bar says it was republished, which is all that is known', async ({
+		page
+	}) => {
+		await open(page, '?record=republished');
+		await play(page);
+		await expect(page.locator('[data-tile] dialog > header')).toContainText(
+			'republished since posted'
+		);
+	});
+
+	test('the posted record gets no such note', async ({ page }) => {
+		await open(page);
+		await play(page);
+		await expect(page.locator('[data-tile] dialog > header')).not.toContainText('since posted');
+	});
+});

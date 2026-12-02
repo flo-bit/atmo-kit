@@ -47,20 +47,20 @@ running frame.
 {/if}
 ```
 
-| Prop                            | Purpose                                                                                                                |
-| ------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| `pointer`                       | Which tile, from `parseTilePointer`. Its DID is the account loaded from and named                                      |
-| `title`, `description`, `image` | The card: the **post's** words and picture, which need not be the tile author's. Nothing of the tile is fetched for it |
-| `author`                        | `{ did, handle?, href? }` for the author line; ignored unless `did` is the pointer's. `href` is a path                 |
-| `playable`, `reason`            | The app's moderation verdict. `false` leaves the card without a way to start it, with `reason` under it                |
-| `warning`                       | A content warning: the picture is covered until "Show", which takes one more click before Play                         |
-| `presentation`                  | `'inline'` (default) or `'fullscreen'`: where a tile opens                                                             |
-| `allowFullscreen`               | `false` keeps every tile in place and hides the expand button                                                          |
-| `chrome`                        | Height of the app's own bars in pixels. A tile in place is at most the window's height less this                       |
-| `pin`                           | Refuse a tile whose record is not the one the pointer's CID names. Off: it runs, and its bar says so                   |
-| `host`                          | From `createTileHost`; `defaultTileHost()` unless given                                                                |
-| `support`                       | Override browser detection (`tileSupport()`), for tests                                                                |
-| `onplay`, `onstop`              | Called when a tile starts and when it stops, whatever stopped it                                                       |
+| Prop                            | Purpose                                                                                                                      |
+| ------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| `pointer`                       | Which tile, from `parseTilePointer`. Its DID is the account loaded from and named                                            |
+| `title`, `description`, `image` | The card: the **post's** words and picture, which need not be the tile author's. Nothing of the tile is fetched for it       |
+| `author`                        | `{ did, handle?, href? }` for the author line; ignored unless `did` is the pointer's. `href` is a path                       |
+| `playable`, `reason`            | The app's moderation verdict. `false` leaves the card without a way to start it, with `reason` under it                      |
+| `warning`                       | A content warning: the picture is covered until "Show", which takes one more click before Play                               |
+| `presentation`                  | `'inline'` (default) or `'fullscreen'`: where a tile opens                                                                   |
+| `allowFullscreen`               | `false` keeps every tile in place and hides the expand button                                                                |
+| `chrome`                        | Height of the app's own bars in pixels. A tile in place is at most the window's height less this                             |
+| `pin`                           | Refuse a tile whose record is not the one the pointer's CID names. Off: it runs, and its bar says "republished since posted" |
+| `host`                          | From `createTileHost`; `defaultTileHost()` unless given                                                                      |
+| `support`                       | Override browser detection (`tileSupport()`), for tests                                                                      |
+| `onplay`, `onstop`              | Called when a tile starts and when it stops, whatever stopped it                                                             |
 
 `createTileHost(options)`:
 

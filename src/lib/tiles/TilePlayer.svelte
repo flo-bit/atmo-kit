@@ -208,6 +208,8 @@
 		try {
 			const { tile, kit } = await host.load(pointer, { pinned: pin });
 			if (mine !== attempt || !shell || !box) return;
+			// The pointer names the record as it was posted. A record with another CID was
+			// published again since: with other content, or with the same.
 			changed = Boolean(pointer.cid && tile.cid && tile.cid !== pointer.cid);
 			const sizing = tile.manifest?.sizing;
 			if (presentation !== 'fullscreen') {
@@ -508,7 +510,8 @@
 			>
 				<span class="flex min-w-0 flex-1 items-center gap-2">
 					{@render credit('Mini-app by', tileName)}
-					{#if changed}<span class="min-w-0 shrink-[99] truncate">· changed since posted</span>{/if}
+					{#if changed}<span class="min-w-0 shrink-[99] truncate">· republished since posted</span
+						>{/if}
 				</span>
 				{#if mode === 'fullscreen'}
 					{#if collapsible}

@@ -14,7 +14,12 @@
 	const query = page.url.searchParams;
 	const guard = query.get('guard');
 	const host = fixtureTileHost({
-		scrollGuard: guard === 'off' ? false : guard === 'gate' ? 'gate' : 'undo'
+		scrollGuard: guard === 'off' ? false : guard === 'gate' ? 'gate' : 'undo',
+		// The record the tile is loaded from: the posted one, or one published since.
+		cid:
+			query.get('record') === 'republished'
+				? 'bafyreicm2beeameqw6kxk23k2ycbcnxl5nquiomhldr6b6l4sn4n5tmwsi'
+				: pointer.cid
 	});
 	let shown = $state(true);
 	let liked = $state(0);
