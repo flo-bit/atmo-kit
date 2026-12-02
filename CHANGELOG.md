@@ -1,5 +1,12 @@
 # @atmo-dev/kit
 
+## 0.25.0
+
+### Minor Changes
+
+- 81995a1: Link embeds: a line that is nothing but an at-URI can be shown as an embed. An embed opts in with `matchAtUri({ uri, authority, collection, rkey })`; without one such lines stay text, as before. `RichText`, `loadLinkEmbedData` and `RichTextEditor` (loading, typing, pasting, saving) all take them; `isBareAtUri` and `atUriParts` from `@atmo-dev/kit/richtext` test for one. `LinkEmbed` now shows any `url` that is not a web address as text instead of rendering nothing. `paragraphParts` and `plainTextParts` take an `{ atUri: true }` option for this; without it, and for `RichText`'s custom `embedLink`, predicates still see URLs only. A new `requests: 'app'` marks an embed whose card comes from the app: it is loaded ahead and never put behind a load button. Embed components get the app's `clickToLoad` as a prop, also in the editor. Mini-apps: `tileLinkEmbed` from `@atmo-dev/kit/tiles` shows a line that is only a tile's at-URI as a `TilePlayer`, and `loadTileCard` from `@atmo-dev/kit/tiles-data` reads a card from the tile's own record.
+- 81995a1: Mini-apps: `TilePlayer` plays DASL web tiles (`ing.dasl.masl`) from a new `@atmo-dev/kit/tiles` entry, with `@atmo-dev/kit/tiles-data` for pointer parsing, sizing and the run cap without UI. A tile starts only on a click, runs in a sandboxed frame inside a labelled boundary, in place or over the page, and stops when it leaves the view. The player's bar stays on screen while any of the tile is, a tile cannot scroll the page or leave entries in the history, and `@dasl/tile-loader` is pinned to an exact version.
+
 ## 0.24.0
 
 ### Minor Changes
