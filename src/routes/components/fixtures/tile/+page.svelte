@@ -41,6 +41,10 @@
 	});
 </script>
 
+{#if query.get('top')}
+	<!-- An app's own top bar, which stays put. -->
+	<div data-app-bar class="sticky top-0 z-30 bg-base-200" style:height="{query.get('top')}px"></div>
+{/if}
 <main class="mx-auto max-w-xl p-4">
 	<h1 class="text-lg font-semibold">Tile player fixture</h1>
 	<div style:height={query.get('above') ?? '40px'}></div>
@@ -52,6 +56,7 @@
 			description="Words the poster chose."
 			author={{ did: pointer.did, handle: 'robin.example.com', href: '/components/Button' }}
 			presentation={query.get('presentation') === 'fullscreen' ? 'fullscreen' : 'inline'}
+			top={Number(query.get('top') ?? 0)}
 			chrome={Number(query.get('chrome') ?? 0)}
 		/>
 	{/if}

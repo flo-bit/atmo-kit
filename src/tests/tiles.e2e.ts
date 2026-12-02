@@ -150,3 +150,52 @@ test.describe('the history, when a tile adds entries of its own', () => {
 		await expect(page).toHaveURL(/\/components\/Badge$/);
 	});
 });
+
+test.describe('the bar of a tile in place', () => {
+	for (const [name, viewport, top] of [
+		['a phone', { width: 390, height: 844 }, 56],
+		['a desktop', { width: 1280, height: 900 }, 0]
+	] as const) {
+		test(`stays on screen while any of the tile is, on ${name}`, async ({ page }) => {
+			await page.setViewportSize(viewport);
+			await open(page, `?above=300px${top ? `&top=${top}` : ''}`);
+			await play(page);
+			const bar = page.locator('[data-tile] dialog > header');
+			const frame = page.locator('[data-tile] iframe');
+			const measure = () =>
+				page.evaluate(() => {
+					const rect = (selector: string) =>
+						document.querySelector(selector)!.getBoundingClientRect();
+					const bar = rect('[data-tile] dialog > header');
+					const frame = rect('[data-tile] iframe');
+					const at = document.elementFromPoint(bar.left + 40, bar.top + bar.height / 2);
+					return {
+						barTop: Math.round(bar.top),
+						barBottom: Math.round(bar.bottom),
+						frameTop: Math.round(frame.top),
+						frameBottom: Math.round(frame.bottom),
+						// Nothing of the app's or the tile's lies over the bar.
+						barOnTop: !!at?.closest('[data-tile] dialog > header')
+					};
+				});
+			await expect(bar).toContainText('Mini-app by');
+			// Scroll so that the frame's top is well above the window, with most of it in view.
+			const frameTop = (await measure()).frameTop;
+			await page.mouse.wheel(0, frameTop + 150);
+			await expect.poll(async () => (await measure()).frameTop).toBeLessThan(top - 100);
+			let now = await measure();
+			expect(now.frameBottom).toBeGreaterThan(top + 100);
+			expect(now.barTop).toBe(top);
+			expect(now.barOnTop).toBe(true);
+			await expect(bar.getByRole('button', { name: 'Stop mini-app' })).toBeInViewport();
+			// Down to the last strip of the tile: the bar is still there with it.
+			await page.mouse.wheel(0, now.frameBottom - top - 50);
+			await expect.poll(async () => (await measure()).frameBottom).toBeLessThan(top + 60);
+			now = await measure();
+			expect(now.frameBottom).toBeGreaterThan(top);
+			expect(now.barBottom).toBeGreaterThan(top);
+			expect(now.barOnTop).toBe(true);
+			await expect(frame).toBeAttached();
+		});
+	}
+});

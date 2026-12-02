@@ -36,6 +36,12 @@
 		/** Height of the app's own bars, in pixels: a tile in place is capped to the window less this. */
 		chrome?: number;
 		/**
+		 * Where the bar of a tile in place stops when the page scrolls: the height of whatever the
+		 * app keeps at the top of the window, in pixels or as a CSS length. The bar stays on
+		 * screen for as long as any of the tile is.
+		 */
+		top?: number | string;
+		/**
 		 * Refuse a tile whose record is no longer the one the pointer's CID names. Off by default:
 		 * the tile runs as it is now, and its bar says that it changed.
 		 */
@@ -77,6 +83,7 @@
 		presentation = 'inline',
 		allowFullscreen = true,
 		chrome = 0,
+		top = 0,
 		pin = false,
 		host = defaultTileHost(),
 		support = tileSupport(),
@@ -440,21 +447,25 @@
 				stop();
 			}}
 			class={cn(
-				'm-0 max-h-none max-w-none overflow-hidden p-0 text-base-950 dark:text-base-50',
+				'm-0 max-h-none max-w-none p-0 text-base-950 dark:text-base-50',
 				mode === 'fullscreen'
-					? 'fixed inset-0 flex h-dvh w-dvw flex-col border-0 bg-base-50 pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] dark:bg-base-950'
-					: cn('static block w-full rounded-ui border-2 bg-transparent', line)
+					? 'fixed inset-0 flex h-dvh w-dvw flex-col overflow-hidden border-0 bg-base-50 pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] dark:bg-base-950'
+					: cn('static block w-full overflow-visible rounded-ui border-2 bg-transparent', line)
 			)}
 		>
 			<header
 				bind:this={bar}
 				class={cn(
 					'flex shrink-0 items-center gap-2 border-b pl-3 text-xs',
-					mode === 'fullscreen' ? 'py-1.5 pr-1.5 text-sm' : 'py-0.5 pr-0.5',
+					// In place the bar follows the page down: it is on screen while any of the tile is.
+					mode === 'fullscreen'
+						? 'py-1.5 pr-1.5 text-sm'
+						: 'sticky z-2 rounded-t-[inherit] py-0.5 pr-0.5',
 					line,
 					recess,
 					muted
 				)}
+				style:top={mode === 'inline' ? (typeof top === 'number' ? `${top}px` : top) : undefined}
 			>
 				<span class="flex min-w-0 flex-1 items-center gap-2">
 					{@render credit()}
@@ -478,8 +489,8 @@
 			<div
 				bind:this={box}
 				class={cn(
-					'relative min-h-0 bg-base-50 dark:bg-base-950',
-					mode === 'fullscreen' && 'flex-1 overflow-hidden'
+					'relative min-h-0 overflow-hidden bg-base-50 dark:bg-base-950',
+					mode === 'fullscreen' ? 'flex-1' : 'rounded-b-[inherit]'
 				)}
 				style:min-height={loading && mode === 'inline' ? `${reserved}px` : undefined}
 			>
