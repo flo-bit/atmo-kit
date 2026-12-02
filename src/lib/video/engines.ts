@@ -1,5 +1,6 @@
 import type Hls from 'hls.js';
 import type { HlsConfig, Loader, LoaderCallbacks, LoaderContext, LoaderStats } from 'hls.js';
+import { starvationWatch } from './starvation.js';
 
 export type Level = { index: number; label: string };
 
@@ -575,15 +576,24 @@ export function startHls(
 	let destroyed = false;
 	let hls: Hls | undefined;
 	let retry: ReturnType<typeof setTimeout> | undefined;
+	let retrying = false;
 	let misses = 0;
 	let recoveries = 0;
+	let starving: ReturnType<typeof setInterval> | undefined;
 
 	const retryLoad = (reason: 'offline' | 'network', reload: () => void) => {
 		clearTimeout(retry);
 		misses += 1;
 		if (!options.live && misses > 3) return events.onfail?.();
 		events.onwaiting?.(reason);
-		retry = setTimeout(() => !destroyed && reload(), Math.min(8000, 1500 * misses));
+		retrying = true;
+		retry = setTimeout(
+			() => {
+				retrying = false;
+				if (!destroyed) reload();
+			},
+			Math.min(8000, 1500 * misses)
+		);
 	};
 
 	const listeners = new AbortController();
@@ -638,12 +648,43 @@ export function startHls(
 				: {})
 		});
 		hls = instance;
-		instance.on(HlsClass.Events.FRAG_BUFFERED, () => (misses = 0));
+		const reload = () => {
+			instance.loadSource(url);
+			instance.startLoad();
+		};
+		let arrivedAt = Date.now();
+		// Playback that was running goes on after a restart, also where nobody calls play().
+		let resume = false;
+		if (options.live) {
+			// hls.js can stop playing for good without reporting anything fatal.
+			const watch = starvationWatch();
+			starving = setInterval(() => {
+				// A reload after a fatal error is already on its way.
+				if (retrying) return watch.reset();
+				const restart = watch.check({
+					now: Date.now(),
+					paused: video.paused,
+					readyState: video.readyState,
+					arrivedAt,
+					online: typeof navigator === 'undefined' || navigator.onLine !== false
+				});
+				if (!restart) return;
+				resume = true;
+				events.onwaiting?.('network');
+				reload();
+			}, 1000);
+		}
+		instance.on(HlsClass.Events.FRAG_BUFFERED, () => {
+			misses = 0;
+			arrivedAt = Date.now();
+		});
 		// Recovered for real once playback moves on, not merely once a fragment is buffered.
 		const progressed = () => (recoveries = 0);
 		video.addEventListener('timeupdate', progressed, { signal: listeners.signal });
 		instance.on(HlsClass.Events.MANIFEST_PARSED, () => {
 			events.onready?.();
+			if (resume) void video.play().catch(() => {});
+			resume = false;
 			const levels = instance.levels
 				.map((level, index) => ({
 					index,
@@ -663,10 +704,7 @@ export function startHls(
 				return instance.recoverMediaError();
 			}
 			// A missing playlist means the stream is not live on this node (yet).
-			retryLoad(data.response?.code && data.response.code < 500 ? 'offline' : 'network', () => {
-				instance.loadSource(url);
-				instance.startLoad();
-			});
+			retryLoad(data.response?.code && data.response.code < 500 ? 'offline' : 'network', reload);
 		});
 		instance.loadSource(url);
 		instance.attachMedia(video);
@@ -678,6 +716,7 @@ export function startHls(
 		destroy() {
 			destroyed = true;
 			clearTimeout(retry);
+			clearInterval(starving);
 			listeners.abort();
 			hls?.destroy();
 			video.removeAttribute('src');
