@@ -132,9 +132,18 @@ areas respected), with the bar on top. This is not the browser's Fullscreen API.
 4. The user can expand a tile running in place and put it back. The frame is not moved, so
    **the tile keeps running**: it is not restarted either way.
 
-Over the page: Escape, the browser's back button and the stop button close it and stop the
+Over the page: the stop button, the browser's back button and Escape close it and stop the
 tile; focus stays inside and returns to the card's Play button; the page behind does not
 scroll. The tile gets exactly the window less the bar.
+
+Escape only closes it while the keyboard is on the bar. Once the user has clicked or tabbed
+into the tile, every key goes to the tile, Escape included, and the page hears none of them.
+The ways back from there: Tab past the tile's last field or Shift+Tab before its first, which
+land on the bar and on the "Use the keyboard in …" stop (then Escape closes); and the browser's
+Back, which closes the tile at the first press even when the tile has added history entries of
+its own. A tile that keeps every key to itself, Tab and the browser's Back shortcut with them,
+leaves a keyboard-only user the browser's own controls and a pointer: no page can take keys
+back from a frame that has them.
 
 The tiles spec has no field for a preferred presentation, and Kit invents none. `sizing`
 (`width`, `height`, `min*`, `max*`, `fit`) is all a manifest says, and a designed size larger

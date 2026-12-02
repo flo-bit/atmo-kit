@@ -133,6 +133,7 @@
 	const past = tileHistory();
 	let tracked = false;
 	let entry: string | undefined;
+	let topping: ReturnType<typeof setInterval> | undefined;
 
 	function play() {
 		if (!playable || phase === 'running') return;
@@ -386,11 +387,15 @@
 		stopButton?.focus({ preventScroll: true });
 		overflow = document.documentElement.style.overflow;
 		document.documentElement.style.overflow = 'hidden';
-		// One history entry, so that the browser's back button closes it.
+		// One history entry, so that the browser's back button closes it. Kept on top of
+		// whatever the tile adds, so that Back reaches the page and not only the tile.
 		entry = past.push();
+		clearInterval(topping);
+		topping = setInterval(() => (entry = past.retop(entry)), 250);
 	}
 	function leave() {
 		if (!modal) return;
+		clearInterval(topping);
 		modal = false;
 		mode = 'inline';
 		if (shell?.isConnected) {
@@ -526,6 +531,12 @@
 					</p>
 				{/if}
 			</div>
+			{#if mode === 'fullscreen'}
+				<!-- Tab out of the tile's last field lands on the bar, not outside the page. Never
+				     holds the focus itself: it hands it to the stop button at once. -->
+				<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+				<span tabindex="0" data-tile-return onfocus={() => stopButton?.focus()}></span>
+			{/if}
 			<div
 				bind:this={prompts}
 				class="tile-prompts [--tile-accent:var(--accent-700)] [--tile-bg:var(--base-50)] [--tile-fg:var(--base-950)] [--tile-line:var(--base-300)] dark:[--tile-accent:var(--accent-300)] dark:[--tile-bg:var(--base-925)] dark:[--tile-fg:var(--base-50)] dark:[--tile-line:var(--base-800)]"

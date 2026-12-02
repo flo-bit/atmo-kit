@@ -292,3 +292,44 @@ test.describe('a tile that scrolls the page', () => {
 		await expect(like).toHaveText('Like (1)');
 	});
 });
+
+test.describe('a tile over the page, with the keyboard inside it', () => {
+	async function inside(page: Page) {
+		await open(page, '?presentation=fullscreen');
+		await play(page);
+		const field = page
+			.frameLocator('[data-tile] iframe')
+			.frameLocator('iframe')
+			.frameLocator('iframe');
+		await field.getByLabel('Tile field').click();
+		await expect.poll(() => page.evaluate(() => document.activeElement?.tagName)).toBe('IFRAME');
+	}
+
+	test('Escape there is the tile’s; Tab comes out onto the bar, where Escape closes', async ({
+		page
+	}) => {
+		await inside(page);
+		await page.keyboard.press('Escape');
+		await expect(page.locator('dialog:modal')).toBeVisible();
+		await page.keyboard.press('Tab');
+		await expect(stopButton(page)).toBeFocused();
+		await page.keyboard.press('Escape');
+		await expect(page.locator('[data-tile] iframe')).toHaveCount(0);
+		await expect(page.getByRole('button', { name: /^Play / })).toBeFocused();
+	});
+
+	test('Back closes it at the first press, whatever the tile added to the history', async ({
+		page
+	}) => {
+		await inside(page);
+		await page.evaluate(() => window.tileFixture.push(3));
+		await page.waitForTimeout(600);
+		await page.goBack();
+		await expect(page.locator('[data-tile] iframe')).toHaveCount(0);
+		await expect(page.getByRole('button', { name: /^Play / })).toBeFocused();
+		await settled(page);
+		await page.waitForTimeout(300);
+		expect(onFixture(page)).toBe(true);
+		expect(await backsToLeave(page)).toBe(1);
+	});
+});

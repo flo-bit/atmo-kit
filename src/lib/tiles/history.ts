@@ -143,6 +143,22 @@ export class TileHistory {
 	}
 
 	/**
+	 * Keeps Back within reach of the page while a tile is over it. Entries the tile added after
+	 * `id` come first when the user goes back, and a step into one of those is the tile's
+	 * alone: the page hears nothing, and Back seems dead. So when the history has grown since
+	 * `id` was pushed, another entry of the page's is put on top, and the id to go by from then
+	 * on is returned. Called now and then, since the page is not told when a frame adds one.
+	 */
+	retop(id: string | undefined): string | undefined {
+		const own = this.#own.at(-1);
+		if (!id || own?.id !== id || this.current() !== id) return id;
+		if (this.#history.length <= own.length) return id;
+		// A browser keeps only so many entries; once there, the length says nothing more.
+		if (this.#own.length >= 8) return id;
+		return this.push();
+	}
+
+	/**
 	 * Takes back the entry `id` while its tile goes on running, when that is one step: the page
 	 * is on it and nothing was added after it. Otherwise it stays until the tiles have stopped.
 	 */
