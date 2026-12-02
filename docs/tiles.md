@@ -64,14 +64,15 @@ running frame.
 
 `createTileHost(options)`:
 
-| Option                      | Default          | Purpose                                                                   |
-| --------------------------- | ---------------- | ------------------------------------------------------------------------- |
-| `loadDomain`                | `load.webtil.es` | The loading server: a host, or a full origin when not https on 443        |
-| `maxRunning`                | 2                | Tiles running at once. Starting another stops the one longest out of view |
-| `closeAfter`                | 3000 ms          | How long a running tile may be scrolled out of view                       |
-| `closeAfterHidden`          | 30000 ms         | How long one may run in a tab that is not shown                           |
-| `startDeadline`             | 20000 ms         | How long a tile gets to start before it is reported as failed             |
-| `noticeSeen`/`onNoticeSeen` | `localStorage`   | Where "this person has read the browser note" is kept                     |
+| Option                      | Default          | Purpose                                                                        |
+| --------------------------- | ---------------- | ------------------------------------------------------------------------------ |
+| `loadDomain`                | `load.webtil.es` | The loading server: a host, or a full origin when not https on 443             |
+| `maxRunning`                | 2                | Tiles running at once. Starting another stops the one longest out of view      |
+| `closeAfter`                | 3000 ms          | How long a running tile may be scrolled out of view                            |
+| `closeAfterHidden`          | 30000 ms         | How long one may run in a tab that is not shown                                |
+| `startDeadline`             | 20000 ms         | How long a tile gets to start before it is reported as failed                  |
+| `scrollGuard`               | `'undo'`         | What is done about a tile that scrolls the page: `'undo'`, `'gate'` or `false` |
+| `noticeSeen`/`onNoticeSeen` | `localStorage`   | Where "this person has read the browser note" is kept                          |
 
 `host.stopAll()` stops every running tile: call it when the app navigates, so that nothing
 keeps running or sounding under the next screen.
@@ -101,6 +102,16 @@ keeps running or sounding under the next screen.
   on the page, Escape, or the tile leaving the view puts a layer of the page's own back over
   it, so that a wheel or a finger crossing it scrolls the page; a press on it picks the tile
   again. Over the page there is no such layer.
+- **A tile cannot move the page.** A tile can scroll the page it is in, by asking for
+  something of its own to be brought into view. The loader's scroll guard is on
+  (`scrollGuard: 'undo'`): such a move is taken back before it is painted, presses are kept off
+  what an unexplained move slid under the pointer, and a tile that pulls the page back against
+  the user three times in ten seconds is stopped ("Stopped: it kept moving the page."). While a
+  tile runs, the page's own `scrollTo`, `scrollBy`, `scroll`, `scrollIntoView` and `focus` are
+  wrapped so that the page's own scrolling is known for its own. `'gate'` takes nothing back
+  and only keeps presses off; `false` turns it off. What the guard cannot tell from the user's
+  own scrolling (a mouse inside the tile, a finger that may be on it) stands, with presses
+  kept off for a moment: see the loader's README, "Scrolling".
 - **A tile nobody is looking at stops.** Scrolled out of view for `closeAfter`, in a hidden tab
   for `closeAfterHidden`, removed from the page, or over the cap: the frame is removed, the
   tile's service worker unregistered and its throwaway origin wiped.
@@ -164,9 +175,6 @@ It never sees the app's own origin data, cookies or sessions.
 
 ## Known gaps
 
-- The loader's scroll guard is not turned on: it needs the app to declare every scroll of its
-  own, and takes back the ones it cannot explain. A tile can therefore scroll the page to
-  itself (`scrollIntoView`). It cannot hold the page once it has left the view and stopped.
 - Seen in Chromium: a tile started right after others were closed is sometimes refused its
   service worker once. The player closes it and starts it once more before reporting a failure.
 
