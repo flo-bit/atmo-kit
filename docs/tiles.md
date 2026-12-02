@@ -69,7 +69,7 @@ running frame.
 | `loadDomain`                | `load.webtil.es` | The loading server: a host, or a full origin when not https on 443             |
 | `maxRunning`                | 2                | Tiles running at once. Starting another stops the one longest out of view      |
 | `closeAfter`                | 3000 ms          | How long a running tile may be scrolled out of view                            |
-| `closeAfterHidden`          | 30000 ms         | How long one may run in a tab that is not shown                                |
+| `closeAfterHidden`          | 30000 ms         | How long one may run in a tab that is not shown, in Chromium (see below)       |
 | `startDeadline`             | 20000 ms         | How long a tile gets to start before it is reported as failed                  |
 | `scrollGuard`               | `'undo'`         | What is done about a tile that scrolls the page: `'undo'`, `'gate'` or `false` |
 | `noticeSeen`/`onNoticeSeen` | `localStorage`   | Where "this person has read the browser note" is kept                          |
@@ -117,9 +117,12 @@ keeps running or sounding under the next screen.
   and only keeps presses off; `false` turns it off. What the guard cannot tell from the user's
   own scrolling (a mouse inside the tile, a finger that may be on it) stands, with presses
   kept off for a moment: see the loader's README, "Scrolling".
-- **A tile nobody is looking at stops.** Scrolled out of view for `closeAfter`, in a hidden tab
-  for `closeAfterHidden`, removed from the page, or over the cap: the frame is removed, the
-  tile's service worker unregistered and its throwaway origin wiped.
+- **A tile nobody is looking at stops.** Scrolled out of view for `closeAfter`, removed from
+  the page, or over the cap: the frame is removed, the tile's service worker unregistered and
+  its throwaway origin wiped. In a tab that is not shown, Chromium pauses a tile's media (the
+  frame refuses `media-playback-while-not-visible`), so the tile is kept for
+  `closeAfterHidden`. Firefox and Safari do not pause it, so there a hidden tile is stopped
+  after `closeAfter`, as one scrolled away is: its sound does not go on in the background.
 - **Browser features are refused.** The frame refuses every feature the loader can refuse
   (camera, microphone, geolocation, clipboard reading, autoplay, fullscreen, gamepad, …), has no
   dialogs and no downloads, and is credentialless.

@@ -380,3 +380,30 @@ test.describe('a tile whose record is not the one that was posted', () => {
 		await expect(page.locator('[data-tile] dialog > header')).not.toContainText('since posted');
 	});
 });
+
+test.describe('a tile in a tab that is not shown', () => {
+	const hide = (page: Page) =>
+		page.evaluate(() => {
+			Object.defineProperty(document, 'visibilityState', {
+				get: () => 'hidden',
+				configurable: true
+			});
+			document.dispatchEvent(new Event('visibilitychange'));
+		});
+
+	test('is stopped at once where the browser does not pause its sound', async ({ page }) => {
+		// Firefox and Safari: as soon as a tile scrolled out of view is.
+		await open(page, '?contained=0&closeAfter=400');
+		await play(page);
+		await hide(page);
+		await expect(page.locator('[data-tile] iframe')).toHaveCount(0, { timeout: 3000 });
+	});
+
+	test('is kept for a while where the browser pauses its media', async ({ page }) => {
+		await open(page, '?closeAfter=400');
+		await play(page);
+		await hide(page);
+		await page.waitForTimeout(1500);
+		await expect(page.locator('[data-tile] iframe')).toHaveCount(1);
+	});
+});

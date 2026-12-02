@@ -15,6 +15,7 @@ export function fixtureTileHost(
 		sizing?: TileSizing;
 		cid?: string;
 		scrollGuard?: 'undo' | 'gate' | false;
+		closeAfter?: number;
 	} = {}
 ): TileHost {
 	const runs = new TileRuns<object>(2);
@@ -59,7 +60,7 @@ export function fixtureTileHost(
 
 	return {
 		loadDomain: 'fixture.invalid',
-		closeAfter: 3000,
+		closeAfter: options.closeAfter ?? 3000,
 		closeAfterHidden: 30_000,
 		scrollGuard: options.scrollGuard ?? 'undo',
 		async load(pointer) {

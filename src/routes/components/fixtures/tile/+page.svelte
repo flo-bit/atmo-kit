@@ -15,6 +15,7 @@
 	const guard = query.get('guard');
 	const host = fixtureTileHost({
 		scrollGuard: guard === 'off' ? false : guard === 'gate' ? 'gate' : 'undo',
+		closeAfter: Number(query.get('closeAfter') ?? 3000),
 		// The record the tile is loaded from: the posted one, or one published since.
 		cid:
 			query.get('record') === 'republished'
@@ -71,6 +72,7 @@
 			presentation={query.get('presentation') === 'fullscreen' ? 'fullscreen' : 'inline'}
 			top={Number(query.get('top') ?? 0)}
 			chrome={Number(query.get('chrome') ?? 0)}
+			support={{ supported: true, contained: query.get('contained') !== '0' }}
 		/>
 	{/if}
 	<p class="mt-4 flex gap-4">

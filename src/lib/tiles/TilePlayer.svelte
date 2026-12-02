@@ -336,7 +336,10 @@
 				? undefined
 				: setTimeout(
 						() => stop(undefined, { refocus: false }),
-						visible ? host.closeAfterHidden : host.closeAfter
+						// In a tab that is not shown, Chromium pauses a tile's media (the frame refuses
+						// `media-playback-while-not-visible`). Firefox and Safari do not: there a
+						// hidden tile is stopped as soon as one scrolled away is.
+						visible && support.contained ? host.closeAfterHidden : host.closeAfter
 					);
 		};
 		const seen = new IntersectionObserver((entries) => {
