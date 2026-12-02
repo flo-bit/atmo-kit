@@ -1,0 +1,62 @@
+<script lang="ts">
+	import { onMount } from 'svelte';
+	import { page } from '$app/state';
+	import { TilePlayer, parseTilePointer } from '#lib/tiles.js';
+	import { fixtureTileHost } from '../../../../playground/tile-fixture.js';
+
+	// A page for the kit's browser tests of TilePlayer (src/tests/tiles.e2e.ts): a player with
+	// a local stand-in for a tile, in a page long enough to scroll.
+	const pointer = parseTilePointer({
+		uri: 'at://did:plc:izttpdp3l6vss5crelt5kcux/ing.dasl.masl/fixture',
+		cid: 'bafyreiethszxf7fkrwuozaw24qdek3t27qr7l4up2q43n3lehyqkypk4za'
+	})!;
+	const host = fixtureTileHost();
+	const query = page.url.searchParams;
+	let shown = $state(true);
+	let liked = $state(0);
+
+	const frame = () => document.querySelector<HTMLIFrameElement>('[data-tile] iframe');
+	const ask = (message: object, answer: string) =>
+		new Promise<void>((resolve) => {
+			const on = (event: MessageEvent) => {
+				if (event.data !== answer) return;
+				removeEventListener('message', on);
+				resolve();
+			};
+			addEventListener('message', on);
+			frame()?.contentWindow?.postMessage(message, '*');
+		});
+	onMount(() => {
+		Object.assign(window, {
+			tileFixture: {
+				/** The tile adds `count` history entries of its own. */
+				push: (count: number) => ask({ push: count }, 'pushed'),
+				/** The tile scrolls the page to itself. */
+				scroll: () => ask({ scroll: true }, 'scrolled'),
+				/** The player is taken off the page, as when its post is filtered. */
+				remove: () => (shown = false)
+			}
+		});
+	});
+</script>
+
+<main class="mx-auto max-w-xl p-4">
+	<h1 class="text-lg font-semibold">Tile player fixture</h1>
+	<div style:height={query.get('above') ?? '40px'}></div>
+	{#if shown}
+		<TilePlayer
+			{pointer}
+			{host}
+			title="A post's own title"
+			description="Words the poster chose."
+			author={{ did: pointer.did, handle: 'robin.example.com', href: '/components/Button' }}
+			presentation={query.get('presentation') === 'fullscreen' ? 'fullscreen' : 'inline'}
+			chrome={Number(query.get('chrome') ?? 0)}
+		/>
+	{/if}
+	<p class="mt-4 flex gap-4">
+		<button type="button" onclick={() => liked++}>Like ({liked})</button>
+		<a href="/components/Badge">Elsewhere</a>
+	</p>
+	<div style:height="250vh"></div>
+</main>

@@ -1,0 +1,39 @@
+<!doctype html>
+<meta charset="utf-8" />
+<title>Fixture tile</title>
+<body style="margin: 0; font: 14px system-ui; background: #fde68a">
+	<script>
+		// Stands in for a tile in the kit's browser tests: nested the way a real one is
+		// (dock > runtime > tile), each level a frame of another origin (sandboxed).
+		const depth = Number(new URLSearchParams(location.search).get('depth') ?? 0);
+		if (depth > 0) {
+			const frame = document.createElement('iframe');
+			frame.sandbox = 'allow-scripts';
+			frame.src = `frame.html?depth=${depth - 1}`;
+			frame.style.cssText = 'display:block;border:0;width:100%;height:100vh';
+			document.body.append(frame);
+			addEventListener('message', (event) => {
+				if (event.source === parent) frame.contentWindow.postMessage(event.data, '*');
+				else if (event.source === frame.contentWindow) parent.postMessage(event.data, '*');
+			});
+		} else {
+			document.body.insertAdjacentHTML(
+				'beforeend',
+				'<p style="padding:12px">Fixture tile</p><input aria-label="Tile field" style="margin:12px" /><p id="low" style="position:absolute;top:70%">low</p>'
+			);
+			addEventListener('message', (event) => {
+				const { push, scroll } = event.data ?? {};
+				// What any tile's script can do: add history entries, and scroll its host's page.
+				if (push) {
+					for (let i = 0; i < push; i++) history.pushState({ tile: i }, '');
+					parent.postMessage('pushed', '*');
+				}
+				if (scroll) {
+					document.getElementById('low').scrollIntoView({ block: 'center' });
+					parent.postMessage('scrolled', '*');
+				}
+			});
+			parent.postMessage('ready', '*');
+		}
+	</script>
+</body>

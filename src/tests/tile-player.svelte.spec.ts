@@ -29,7 +29,8 @@ function fakeHost(code = 'not-found') {
 		closing: () => {},
 		settled: async () => {},
 		running: 0,
-		stopAll: () => {},
+		stopAll: async () => {},
+		historyDirty: false,
 		noticeSeen: () => seen,
 		markNoticeSeen: () => {
 			seen = true;

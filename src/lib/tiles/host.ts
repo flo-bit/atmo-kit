@@ -1,5 +1,6 @@
 import type { Tile, TileMothership } from '@dasl/tile-loader';
 import type { TilePointer } from './pointer.js';
+import { tileHistory } from './history.js';
 import { TileRuns } from './runs.js';
 
 /** DASL's public loading server, the loader's own default. */
@@ -51,8 +52,11 @@ export type TileHost = {
 		pointer: TilePointer,
 		options?: { pinned?: boolean }
 	): Promise<{ tile: Tile; kit: TileToolkit }>;
-	/** A tile is being started: the ones over the cap are stopped for it. */
-	begin(key: object, stop: () => void): void;
+	/**
+	 * A tile is being started: the ones over the cap are stopped for it. `stop` is told
+	 * whether to take back what its tile added to the history, and resolves when that is done.
+	 */
+	begin(key: object, stop: (unwind: boolean) => Promise<void> | void): void;
 	seen(key: object, visible: boolean): void;
 	end(key: object): void;
 	/** A tile is being closed: its origin is being wiped. */
@@ -61,8 +65,19 @@ export type TileHost = {
 	settled(): Promise<void>;
 	/** How many tiles are running. */
 	readonly running: number;
-	/** Stops every running tile. */
-	stopAll(): void;
+	/**
+	 * Stops every running tile. Call it when the app navigates, so that nothing runs on under
+	 * the next screen. The history is left alone then, since stepping through it would race
+	 * the navigation; `{ unwind: true }` takes back what the tiles added to it, and resolves
+	 * when the history is where it was before they started.
+	 */
+	stopAll(options?: { unwind?: boolean }): Promise<void>;
+	/**
+	 * Whether a running tile has added to the history, so that stopping it would step back.
+	 * An app that wants the history clean before it navigates cancels the navigation,
+	 * awaits `stopAll({ unwind: true })`, and navigates again.
+	 */
+	readonly historyDirty: boolean;
 	noticeSeen(): boolean;
 	markNoticeSeen(): void;
 };
@@ -79,7 +94,7 @@ const NOTICE_KEY = 'atmo-kit:tiles:notice';
 export function createTileHost(options: TileHostOptions = {}): TileHost {
 	const loadDomain = options.loadDomain || DEFAULT_TILE_LOAD_DOMAIN;
 	const runs = new TileRuns<object>(options.maxRunning ?? 2);
-	const stops = new Map<object, () => void>();
+	const stops = new Map<object, (unwind: boolean) => Promise<void> | void>();
 	let booting: Promise<{ mothership: TileMothership; kit: TileToolkit }> | undefined;
 	let told = false;
 	const closings = new Set<Promise<unknown>>();
@@ -136,7 +151,7 @@ export function createTileHost(options: TileHostOptions = {}): TileHost {
 			for (const other of runs.start(key)) {
 				const end = stops.get(other);
 				stops.delete(other);
-				end?.();
+				void end?.(true);
 			}
 			stops.set(key, stop);
 		},
@@ -159,12 +174,17 @@ export function createTileHost(options: TileHostOptions = {}): TileHost {
 		get running() {
 			return runs.size;
 		},
-		stopAll() {
+		async stopAll({ unwind = false } = {}) {
+			const stopped: (Promise<void> | void)[] = [];
 			for (const [key, stop] of [...stops]) {
 				runs.end(key);
 				stops.delete(key);
-				stop();
+				stopped.push(stop(unwind));
 			}
+			await Promise.all(stopped);
+		},
+		get historyDirty() {
+			return runs.size > 0 && tileHistory().dirty;
 		},
 		noticeSeen() {
 			if (options.noticeSeen) return options.noticeSeen();

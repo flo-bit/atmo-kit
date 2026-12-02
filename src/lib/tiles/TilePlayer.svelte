@@ -60,6 +60,7 @@
 	import { action, focus, line, muted, recess } from '../styles.js';
 	import { safeHttpUrl } from '../urls.js';
 	import { cn } from '../utils.js';
+	import { tileHistory } from './history.js';
 	import { defaultTileHost, type TileToolkit } from './host.js';
 	import { needsFullscreen, tileLimits, tilePresentation, tileStartSize } from './sizing.js';
 	import { tileProblem, tileSupport } from './support.js';
@@ -117,9 +118,11 @@
 	let end: (() => void) | undefined;
 	let relimit: ((restore?: boolean) => void) | undefined;
 	let modal = false;
-	let pushed = false;
-	let ignorePop = false;
 	let overflow: string | undefined;
+	// The page's history: the entry of a tile over the page, and whatever the tile adds itself.
+	const past = tileHistory();
+	let tracked = false;
+	let entry: string | undefined;
 
 	function play() {
 		if (!playable || phase === 'running') return;
@@ -164,12 +167,15 @@
 		changed = false;
 		collapsible = false;
 		mode = 'inline';
-		// Others make room before this one takes any. Stopped by the host (the cap, a
-		// navigation), the history is left as it is.
-		host.begin(key, () => stop(undefined, { refocus: false, unwind: false }));
+		// Others make room before this one takes any.
+		host.begin(key, (unwind) => stop(undefined, { refocus: false, unwind }));
 		onplay?.();
 		await tick();
 		if (mine !== attempt || !shell) return;
+		// From here on, what is added to the history is taken back when the tile stops.
+		await past.begin();
+		if (mine !== attempt) return void past.end();
+		tracked = true;
 		if (presentation === 'fullscreen') enter();
 		else stopButton?.focus({ preventScroll: true });
 		try {
@@ -317,21 +323,30 @@
 		};
 	}
 
-	/** `unwind: false` leaves the history entry of a tile over the page where it is. */
-	function stop(message?: string, { refocus = true, unwind = true } = {}) {
+	/**
+	 * Stops the tile. Resolves once the history is back where it was before the tile started,
+	 * whatever the tile added to it. `unwind: false` leaves the history alone, for a
+	 * navigation that is under way.
+	 */
+	function stop(message?: string, { refocus = true, unwind = true } = {}): Promise<void> {
 		const running = phase === 'running';
 		attempt++;
+		// The frame goes first: only then are its history entries dead and safe to step over.
 		end?.();
 		end = undefined;
 		relimit = undefined;
 		host.end(key);
-		leave(!unwind);
+		leave();
+		entry = undefined;
 		phase = 'idle';
 		loading = false;
 		problem = message;
-		if (!running) return;
+		const settled = tracked ? past.end({ keep: !unwind }) : Promise.resolve();
+		tracked = false;
+		if (!running) return settled;
 		onstop?.();
 		if (refocus) void tick().then(() => playButton?.focus({ preventScroll: true }));
+		return settled;
 	}
 
 	// Over the page: the same element, shown as a modal dialog. It is not moved, since moving
@@ -346,11 +361,9 @@
 		overflow = document.documentElement.style.overflow;
 		document.documentElement.style.overflow = 'hidden';
 		// One history entry, so that the browser's back button closes it.
-		history.pushState(history.state, '');
-		pushed = true;
+		entry = past.push();
 	}
-	/** `kept`: the history entry is gone already, or is left where it is. */
-	function leave(kept = false) {
+	function leave() {
 		if (!modal) return;
 		modal = false;
 		mode = 'inline';
@@ -359,11 +372,6 @@
 			shell.setAttribute('open', '');
 		}
 		document.documentElement.style.overflow = overflow ?? '';
-		if (pushed && !kept) {
-			ignorePop = true;
-			history.back();
-		}
-		pushed = false;
 	}
 	function expand() {
 		enter();
@@ -371,32 +379,35 @@
 	}
 	function collapse() {
 		leave();
+		// The entry goes at once where the tile added nothing after it; else when the tile stops.
+		void past.drop(entry);
+		entry = undefined;
 		stopButton?.focus({ preventScroll: true });
 		void tick().then(() => relimit?.(true));
 	}
-	// The author's link in the bar of a tile over the page: the tile's history entry is
-	// taken back first, then the link is followed from the card, so that no entry is left over.
-	let following = false;
-	function visit(event: MouseEvent) {
+	// The author's link in the bar of a tile over the page: the tile is stopped and the history
+	// put back first, then the link is followed, from the card.
+	async function visit(event: MouseEvent) {
 		if (!modal || event.metaKey || event.ctrlKey || event.shiftKey || event.button) return;
 		event.preventDefault();
-		following = true;
-		stop(undefined, { refocus: false });
+		await stop(undefined, { refocus: false });
+		await tick();
+		root?.querySelector<HTMLAnchorElement>('a[data-tile-author]')?.click();
 	}
+	// Back, from the entry of a tile over the page.
 	function onpopstate() {
-		if (ignorePop) {
-			ignorePop = false;
-			if (following) root?.querySelector<HTMLAnchorElement>('a[data-tile-author]')?.click();
-			following = false;
-		} else if (modal && pushed) stop(undefined, { unwind: false });
+		if (modal && entry && past.current() !== entry) void stop();
 	}
 
 	// The app's verdict can change under a running tile (its author was just blocked).
 	$effect(() => {
-		if (!playable) untrack(() => phase !== 'idle' && stop(reason));
+		if (!playable) untrack(() => phase !== 'idle' && void stop(reason));
 	});
 
-	onDestroy(() => stop(undefined, { refocus: false, unwind: false }));
+	// Removed while running. Where a navigation has already moved the page on, the history is
+	// left as it is; where the player just went (its post was filtered, a list was rebuilt),
+	// its entries are taken back.
+	onDestroy(() => void stop(undefined, { refocus: false }));
 </script>
 
 <svelte:window {onpopstate} />
