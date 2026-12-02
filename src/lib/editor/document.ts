@@ -128,7 +128,8 @@ function inlineContent(nodes: readonly RichTextInline[], marks: Marks, depth = 0
 }
 
 function paragraphContent(children: readonly RichTextInline[], isEmbed: EmbedTest): JSONContent[] {
-	return paragraphParts(children, isEmbed).map((part) =>
+	// The editor's test is always `resolveLinkEmbed`, which expects at-URIs.
+	return paragraphParts(children, isEmbed, { atUri: true }).map((part) =>
 		part.embed
 			? { type: LINK_EMBED, attrs: { url: part.embed } }
 			: { type: 'paragraph', content: inlineContent(part.children as RichTextInline[], []) }

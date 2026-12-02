@@ -109,8 +109,12 @@
 				? (url: string) => !!resolveLinkEmbed(url, embedList)
 				: undefined
 	);
+	// At-URI lines are offered only to the embeds (`matchAtUri`), never to a custom `embedLink`.
+	let partOptions = $derived({ atUri: !(linkEmbed && embedLink) });
 	/** Plain text is one paragraph; with embeds it is split around the embedded lines. */
-	let plainParts = $derived(isEmbed && !doc.markdown ? plainTextParts(doc, isEmbed) : []);
+	let plainParts = $derived(
+		isEmbed && !doc.markdown ? plainTextParts(doc, isEmbed, partOptions) : []
+	);
 
 	type Node = Record<string, unknown>;
 
@@ -227,7 +231,7 @@
 	{#each nodes(children) as node, index (index)}
 		{#if depth > MAX_RENDER_DEPTH}<p>{inlineText(node, depth)}</p>
 		{:else if node.type === 'paragraph'}
-			{#each paragraphParts(node.children, isEmbed) as part, partIndex (partIndex)}
+			{#each paragraphParts(node.children, isEmbed, partOptions) as part, partIndex (partIndex)}
 				{#snippet paragraph()}<p>{@render inlines(part.children, false, depth + 1)}</p>{/snippet}
 				{@render embedOr(part.embed, paragraph)}
 			{/each}
@@ -373,7 +377,7 @@
 					<!-- The way back sits at the end of the note's last line of text. -->
 					{@const inline =
 						last?.type === 'paragraph' &&
-						paragraphParts(last.children, isEmbed).every((part) => !part.embed)}
+						paragraphParts(last.children, isEmbed, partOptions).every((part) => !part.embed)}
 					<li id="{uid}-note-{index + 1}" class="scroll-mt-6 space-y-3">
 						{@render blocks(inline ? note.slice(0, -1) : note, 1)}
 						{#if footnotes.references.has(id)}

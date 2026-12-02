@@ -1,4 +1,4 @@
-import { isActorIdentifier } from '@atcute/lexicons/syntax';
+import { isActorIdentifier, isDid, isHandle, isNsid, isRecordKey } from '@atcute/lexicons/syntax';
 import { socialHashtagUrl, socialProfileUrl } from '../social/urls.js';
 import type { PreferredSocialClient } from '../social/preferred-client.js';
 import { safeHttpUrl as safeWebUrl } from '../urls.js';
@@ -119,6 +119,14 @@ function string(value: unknown): string {
 
 export type ParagraphPart = { children: Record<string, unknown>[]; embed?: string };
 
+export type ParagraphPartsOptions = {
+	/**
+	 * Also offer a line that is nothing but an at-URI to `isEmbed`. Only for predicates that
+	 * expect them, such as one built on `resolveLinkEmbed`; others are given URLs alone.
+	 */
+	atUri?: boolean;
+};
+
 /**
  * Whether a link's label is its own destination, as for a pasted or detected URL. Clients also
  * shorten such labels (`example.com/a-long-pa…`) and drop the scheme.
@@ -141,22 +149,20 @@ export function isBareLink(link: Record<string, unknown>): boolean {
 /** The parts of a bare at-URI, `at://<authority>/<collection>/<rkey>`. */
 export type AtUriParts = { uri: string; authority: string; collection: string; rkey: string };
 
-// A DID or a handle; an NSID; a record key. No query, no fragment, exactly three segments.
-const AT_URI =
-	/^at:\/\/([A-Za-z0-9._:%-]+)\/([a-zA-Z][a-zA-Z0-9-]*(?:\.[a-zA-Z0-9-]+)+)\/([A-Za-z0-9._:~-]{1,512})$/;
-
 /**
- * The parts of text that is nothing but an at-URI to a record, e.g. a line on its own;
- * undefined for anything else. Syntax only: the authority may be a DID or a handle.
+ * The parts of text that is nothing but an at-URI to a record (`at://<did or handle>/<nsid>/<rkey>`,
+ * no query or fragment), e.g. a line on its own; undefined for anything else. The syntax of each
+ * part is checked; a handle is not resolved, and a DID need not be one an app accepts.
  */
 export function atUriParts(text: unknown): AtUriParts | undefined {
 	if (typeof text !== 'string') return undefined;
 	const trimmed = text.trim();
-	if (trimmed.length > 2048) return undefined;
-	const match = AT_URI.exec(trimmed);
-	if (!match) return undefined;
-	const [, authority, collection, rkey] = match;
-	if (rkey === '.' || rkey === '..') return undefined;
+	if (trimmed.length > 2048 || !trimmed.startsWith('at://')) return undefined;
+	const parts = trimmed.slice(5).split('/');
+	if (parts.length !== 3) return undefined;
+	const [authority, collection, rkey] = parts;
+	if (!(isDid(authority) || isHandle(authority)) || !isNsid(collection) || !isRecordKey(rkey))
+		return undefined;
 	return { uri: `at://${authority}/${collection}/${rkey}`, authority, collection, rkey };
 }
 
@@ -181,12 +187,13 @@ export function lineBreaks(children: unknown): Record<string, unknown>[] {
 
 /**
  * Split a paragraph into runs of lines, so that a bare link alone on its line can be shown as
- * an embed. Labeled links and links inside a sentence stay ordinary links. A line of plain text
- * that is nothing but an at-URI is offered to `isEmbed` too; it stays text otherwise.
+ * an embed. Labeled links and links inside a sentence stay ordinary links. With `atUri`, a line
+ * of plain text that is nothing but an at-URI is offered to `isEmbed` too; it stays text otherwise.
  */
 export function paragraphParts(
 	children: unknown,
-	isEmbed?: (url: string) => boolean
+	isEmbed?: (url: string) => boolean,
+	options: ParagraphPartsOptions = {}
 ): ParagraphPart[] {
 	const all = nodes(children);
 	if (!isEmbed) return [{ children: all }];
@@ -198,7 +205,7 @@ export function paragraphParts(
 		const line = all.slice(start, end);
 		const content = line.filter((node) => node.type !== 'text' || string(node.value).trim());
 		const link = content.length === 1 && content[0].type === 'link' ? content[0] : undefined;
-		const plain = content.length > 0 && line.every((node) => node.type === 'text');
+		const plain = options.atUri && content.length > 0 && line.every((node) => node.type === 'text');
 		const url =
 			link && isBareLink(link)
 				? safeWebUrl(link.url)
@@ -221,10 +228,11 @@ export function paragraphParts(
 /** The parts of a plain-text document: its lines, with those shown as embeds on their own. */
 export function plainTextParts(
 	document: { children?: unknown } | null | undefined,
-	isEmbed?: (url: string) => boolean
+	isEmbed?: (url: string) => boolean,
+	options: ParagraphPartsOptions = {}
 ): ParagraphPart[] {
 	return nodes(document?.children).flatMap((block) =>
-		paragraphParts(lineBreaks(block.children), isEmbed)
+		paragraphParts(lineBreaks(block.children), isEmbed, options)
 	);
 }
 
