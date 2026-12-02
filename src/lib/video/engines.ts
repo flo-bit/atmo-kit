@@ -22,6 +22,8 @@ export type Engine = {
 	latency?: () => number | undefined;
 	stats?: () => Promise<{ bitrate?: number; resolution?: string; dropped?: number }>;
 	toLive?: () => void;
+	/** When media last arrived, as a `Date.now()` time; 0 before any has. */
+	lastMediaAt?: () => number;
 };
 
 /** How long the node gets to answer one playback request. */
@@ -246,6 +248,7 @@ export function startWebRTC(
 	let silent = 0;
 	let lastBytes = 0;
 	let lastBytesAt = 0;
+	let mediaAt = 0;
 	let previous: { bytes: number; at: number } | undefined;
 
 	/** Lets go of the session; `drop` closes it for everyone, as after a failure. */
@@ -312,7 +315,7 @@ export function startWebRTC(
 				failures = 0;
 				silent = 0;
 				lastBytes = bytes;
-				lastBytesAt = Date.now();
+				lastBytesAt = mediaAt = Date.now();
 			} else if (Date.now() - lastBytesAt > 6000) {
 				// Never any media on this peer, again: stop early so the caller can fall back.
 				if (!lastBytes && ++silent >= SILENT_ATTEMPTS) failures = attempts;
@@ -331,6 +334,7 @@ export function startWebRTC(
 			video.srcObject = null;
 		},
 		latency: () => undefined,
+		lastMediaAt: () => mediaAt,
 		async stats() {
 			if (!peer) return {};
 			let bytes = 0;
@@ -624,6 +628,7 @@ export function startHls(
 	let misses = 0;
 	let recoveries = 0;
 	let starving: ReturnType<typeof setInterval> | undefined;
+	let mediaAt = 0;
 
 	const retryLoad = (reason: 'offline' | 'network', reload: () => void) => {
 		clearTimeout(retry);
@@ -722,7 +727,7 @@ export function startHls(
 		}
 		instance.on(HlsClass.Events.FRAG_BUFFERED, () => {
 			misses = 0;
-			arrivedAt = Date.now();
+			arrivedAt = mediaAt = Date.now();
 		});
 		// Recovered for real once playback moves on, not merely once a fragment is buffered.
 		const progressed = () => (recoveries = 0);
@@ -772,6 +777,7 @@ export function startHls(
 			if (hls) hls.currentLevel = index;
 		},
 		latency: () => (options.live ? (hls?.latency ?? undefined) : undefined),
+		lastMediaAt: () => mediaAt,
 		toLive() {
 			const position = hls?.liveSyncPosition;
 			if (position) video.currentTime = position;

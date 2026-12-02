@@ -73,7 +73,12 @@
 	}: StreamPlayerProps = $props();
 
 	const isLive = $derived(!src);
-	const isOffline = $derived(isLive && !live);
+	/** Media that arrived this recently means the stream is still on, whatever `live` says. */
+	const RECEIVING = 8000;
+	// `live` comes from the channel's socket, which can be wrong while video still arrives.
+	// svelte-ignore state_referenced_locally
+	let wanted = $state(live);
+	const isOffline = $derived(isLive && !wanted);
 
 	let video = $state<HTMLVideoElement>();
 	let engine: Engine | undefined;
@@ -122,6 +127,12 @@
 	// A different channel or recording starts fresh on WebRTC and source quality.
 	// Derived so unrelated prop updates never reset fallback state.
 	const streamKey = $derived(`${user ?? ''}\0${src ?? ''}`);
+	// What to play, changing only when it really does: a parent that passes the same values
+	// again must not restart playback.
+	const playing = $derived.by(() => {
+		void streamKey;
+		return untrack(() => ({ user, src }));
+	});
 	$effect(() => {
 		void streamKey;
 		webrtcFailed = false;
@@ -137,10 +148,24 @@
 		}
 	});
 
+	// Playback follows `live`, but is not taken down while its engine still receives media:
+	// the channel can lose its socket while the video is fine. A stream that ends stops
+	// sending, and then this ends too.
+	$effect(() => {
+		void streamKey;
+		if (live) return void (wanted = true);
+		const receiving = () => Date.now() - (engine?.lastMediaAt?.() ?? 0) < RECEIVING;
+		if (!receiving()) return void (wanted = false);
+		const timer = setInterval(() => {
+			if (!receiving()) wanted = false;
+		}, 1000);
+		return () => clearInterval(timer);
+	});
+
 	// After falling back to HLS, WebRTC is tried again in the background and taken only once
 	// media arrives on it, so a try that fails is never seen.
 	$effect(() => {
-		if (!isLive || !live || !user || delay !== 'low') return;
+		if (!isLive || !wanted || !user || delay !== 'low') return;
 		if (typeof RTCPeerConnection === 'undefined') return;
 		if (!webrtcFailed) {
 			const timer = setInterval(() => {
@@ -201,12 +226,12 @@
 	// (Re)start playback whenever the source, protocol or rendition changes.
 	$effect(() => {
 		const element = video;
-		const source = src;
-		const name = user;
+		const source = playing.src;
+		const name = playing.user;
 		const mode = protocol;
 		const chosen = rendition;
 		void attempt;
-		if (!element || (!source && (!name || !live))) {
+		if (!element || (!source && (!name || !wanted))) {
 			status = 'idle';
 			return;
 		}

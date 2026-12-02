@@ -253,6 +253,60 @@ describe('StreamPlayer', () => {
 		}
 	}, 60_000);
 
+	it('keeps playing when `live` drops while media still arrives, and stops once it does not', async () => {
+		let bytes = 0;
+		let flowing = true;
+		let closed = 0;
+		class StubPeer {
+			iceGatheringState = 'complete';
+			connectionState = 'connected';
+			localDescription = { sdp: 'offer' };
+			addTransceiver() {}
+			addEventListener() {}
+			async createOffer() {
+				return { sdp: 'offer' };
+			}
+			async setLocalDescription() {}
+			async setRemoteDescription() {}
+			async getStats() {
+				if (flowing) bytes += 1000;
+				// A session opened after the stream ended receives nothing at all.
+				return new Map([['in', { type: 'inbound-rtp', bytesReceived: flowing ? bytes : 0 }]]);
+			}
+			close() {
+				closed += 1;
+			}
+		}
+		vi.stubGlobal('RTCPeerConnection', StubPeer);
+		const fetchSpy = vi
+			.spyOn(window, 'fetch')
+			.mockResolvedValue(new Response('answer', { status: 201 }));
+		try {
+			const props = {
+				user: 'did:plc:stillreceivingmedia00000',
+				live: true,
+				offline: createRawSnippet(() => ({ render: () => '<p>Gone for today</p>' }))
+			};
+			const screen = await render(StreamPlayer, props);
+			// Media is arriving (the engine looks every two seconds).
+			await new Promise((resolve) => setTimeout(resolve, 5000));
+			// The channel's socket drops and the page says "not live": the video is fine.
+			await screen.rerender({ ...props, live: false });
+			await new Promise((resolve) => setTimeout(resolve, 12_000));
+			expect(page.getByText('Gone for today').query()).toBeNull();
+			expect(closed).toBe(0);
+			// The stream really ends: nothing arrives any more.
+			flowing = false;
+			await expect.element(page.getByText('Gone for today'), { timeout: 25_000 }).toBeVisible();
+			// The engine may have tried one reconnect of its own before the player let go.
+			expect(closed).toBeGreaterThan(0);
+			screen.unmount();
+		} finally {
+			fetchSpy.mockRestore();
+			vi.unstubAllGlobals();
+		}
+	}, 60_000);
+
 	it('ignores page-wide shortcuts while typing inside a shadow DOM input', async () => {
 		let theater = false;
 		let muted = false;

@@ -83,6 +83,11 @@ viewer)` adds one, or removes the viewer's by deleting that reply.
   itself and for tests.
 - `live` follows arriving video segments. Pass `{ live }` when the server already knows, so
   the first render is right; `settled` says when the channel itself knows.
+- A socket that is not connected says nothing about the stream, so `live` keeps its last
+  value while `connected` is false. Meanwhile the channel asks the node for the latest
+  segment every five seconds (only for a DID, not a handle): a stream that ends or starts
+  during that time is still noticed, within about 20 seconds. If the node answers nothing
+  at all, `live` stays as it was.
 
 ## Player
 
@@ -114,7 +119,9 @@ viewer)` adds one, or removes the viewer's by deleting that reply.
 - Live plays over WebRTC for the shortest delay and falls back to HLS when that fails or no
   video arrives;
   `delay="smooth"` chooses HLS, which buffers a few seconds. Playback starts and stops with
-  `live`. While offline the `offline` snippet covers the player.
+  `live`. While offline the `offline` snippet covers the player. A player whose engine is
+  still receiving media keeps playing when `live` turns false, and stops within about ten
+  seconds of the media stopping.
 - After a fallback the player tries WebRTC again in the background: once HLS has played for a
   minute, then after two, four and up to ten minutes, and when the browser comes back online.
   It switches only once video arrives on the new session. `delay` is never changed by a
