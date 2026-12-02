@@ -22,7 +22,8 @@ Apply `class="atmo zinc pink light"` (or `dark`) to `<html>`. Omit `light`/`dark
 to follow browser preferences. Kit supplies `dark:`; no app-specific variant is
 needed. See [colors and dark mode](docs/colors.md).
 
-Import components from `@atmo-dev/kit`; event components use `@atmo-dev/kit/events`.
+Import components from `@atmo-dev/kit`; event components use `@atmo-dev/kit/events`,
+and the mini-app player `@atmo-dev/kit/tiles`.
 
 See the [component overview](docs/components.md) and [guides](docs/README.md)
 for available components, examples, and integration details.

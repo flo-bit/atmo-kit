@@ -47,20 +47,21 @@ running frame.
 {/if}
 ```
 
-| Prop                            | Purpose                                                                                                                      |
-| ------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
-| `pointer`                       | Which tile, from `parseTilePointer`. Its DID is the account loaded from and named                                            |
-| `title`, `description`, `image` | The card: the **post's** words and picture, which need not be the tile author's. Nothing of the tile is fetched for it       |
-| `author`                        | `{ did, handle?, href? }` for the author line; ignored unless `did` is the pointer's. `href` is a path                       |
-| `playable`, `reason`            | The app's moderation verdict. `false` leaves the card without a way to start it, with `reason` under it                      |
-| `warning`                       | A content warning: the picture is covered until "Show", which takes one more click before Play                               |
-| `presentation`                  | `'inline'` (default) or `'fullscreen'`: where a tile opens                                                                   |
-| `allowFullscreen`               | `false` keeps every tile in place and hides the expand button                                                                |
-| `chrome`                        | Height of the app's own bars in pixels. A tile in place is at most the window's height less this                             |
-| `pin`                           | Refuse a tile whose record is not the one the pointer's CID names. Off: it runs, and its bar says "republished since posted" |
-| `host`                          | From `createTileHost`; `defaultTileHost()` unless given                                                                      |
-| `support`                       | Override browser detection (`tileSupport()`), for tests                                                                      |
-| `onplay`, `onstop`              | Called when a tile starts and when it stops, whatever stopped it                                                             |
+| Prop                            | Purpose                                                                                                                                           |
+| ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `pointer`                       | Which tile, from `parseTilePointer`. Its DID is the account loaded from and named                                                                 |
+| `title`, `description`, `image` | The card: the **post's** words and picture, which need not be the tile author's. Nothing of the tile is fetched for it                            |
+| `author`                        | `{ did, handle?, href? }` for the author line; ignored unless `did` is the pointer's. `href` is a path                                            |
+| `playable`, `reason`            | The app's moderation verdict. `false` leaves the card without a way to start it, with `reason` under it                                           |
+| `warning`                       | A content warning: the picture is covered until "Show", which takes one more click before Play                                                    |
+| `presentation`                  | `'inline'` (default) or `'fullscreen'`: where a tile opens                                                                                        |
+| `allowFullscreen`               | `false` keeps every tile in place and hides the expand button                                                                                     |
+| `chrome`                        | Height of the app's own bars in pixels. A tile in place is at most the window's height less this                                                  |
+| `top`                           | Height of what the app keeps at the top of the window, in pixels or as a CSS length. The bar of a tile in place stops there when the page scrolls |
+| `pin`                           | Refuse a tile whose record is not the one the pointer's CID names. Off: it runs, and its bar says "republished since posted"                      |
+| `host`                          | From `createTileHost`; `defaultTileHost()` unless given                                                                                           |
+| `support`                       | Override browser detection (`tileSupport()`), for tests                                                                                           |
+| `onplay`, `onstop`              | Called when a tile starts and when it stops, whatever stopped it                                                                                  |
 
 `createTileHost(options)`:
 
@@ -75,7 +76,8 @@ running frame.
 | `noticeSeen`/`onNoticeSeen` | `localStorage`   | Where "this person has read the browser note" is kept                          |
 
 `host.stopAll()` stops every running tile: call it when the app navigates, so that nothing
-keeps running or sounding under the next screen.
+keeps running or sounding under the next screen. See "The history" below for what a
+navigation leaves behind.
 
 ## What it guarantees
 
@@ -126,6 +128,30 @@ keeps running or sounding under the next screen.
 - **Browser features are refused.** The frame refuses every feature the loader can refuse
   (camera, microphone, geolocation, clipboard reading, autoplay, fullscreen, gamepad, …), has no
   dialogs and no downloads, and is credentialless.
+
+## The history
+
+History is shared by a page and every frame in it, and a tile can add entries of its own
+(`history.pushState` in its frame); no sandbox stops that. In Chromium and WebKit those
+entries outlive the frame, each one a press of Back that does nothing. The player also adds
+an entry itself while a tile is over the page, so that Back closes it.
+
+- When the last running tile stops (Stop, Escape, Back, the cap, scrolled away, removed from
+  the page), the page steps back to where the history stood before the first one started,
+  however many entries were added. This takes one or two steps and is over in well under a
+  second; `onstop` is called before it, and the player's own navigation (the author link in
+  the bar) waits for it.
+- Over the page, the player keeps an entry of its own on top of whatever the tile adds, so the
+  first press of Back closes the tile.
+- **When the app navigates away while a tile runs, nothing is taken back**: stepping through
+  the history would race the navigation. `host.stopAll()` only stops the tiles. Entries a tile
+  added then stay, in Chromium and WebKit: after coming back to that page, Back needs one
+  more press for each. An app that wants them gone cancels its navigation while
+  `host.historyDirty` is true, awaits `host.stopAll({ unwind: true })`, and navigates again.
+- The player uses the History API directly and copies `history.state` onto its own entry
+  without reading it, so a router that keeps its place there (SvelteKit does) sees the same
+  place. In development SvelteKit warns about this once (`history_api_conflict`). Its own way
+  of adding an entry is not used: the component would have to import the router.
 
 ## In place or over the page
 
@@ -194,6 +220,14 @@ It never sees the app's own origin data, cookies or sessions.
 
 - Seen in Chromium: a tile started right after others were closed is sometimes refused its
   service worker once. The player closes it and starts it once more before reporting a failure.
+
+## Defaults worth knowing
+
+- `playable` defaults to `true`: an app that passes no moderation verdict plays everything.
+- `author.href` is only used when it is a path in the app (`/…`); anything else is not linked.
+- "Contained" means any Chromium, whatever its version (`tileSupport`). A Chromium too old to
+  enforce `Connection-Allowlist` gets no note; the loader's WebRTC budget guard still runs
+  there.
 
 ## Not included
 
