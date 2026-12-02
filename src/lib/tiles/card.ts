@@ -26,44 +26,91 @@ export type TileCardOptions = {
 	image?: (did: string, cid: string) => string | undefined;
 	/** Look up the author's handle on the AppView. Defaults to true. */
 	handle?: boolean;
+	/** How long the whole card may take, in milliseconds. Defaults to 3000. */
+	timeout?: number;
 };
 
 const MAX_BYTES = 1_000_000;
 const CID = /^b[a-z2-7]{50,120}$/;
 
-/** Only public HTTPS hosts by name: no IP literals, ports or local names. Not a full SSRF guard. */
+// Names that never lead to a public server.
+const LOCAL =
+	/(?:^|\.)(?:localhost|local|internal|localdomain|home\.arpa|arpa|test|invalid|example|onion|lan|intranet|corp|private)$/;
+
+/**
+ * Only public HTTPS hosts by name: no IP literals, ports or local names. Not a full SSRF guard:
+ * a public name can still resolve to a private address.
+ */
 function publicOrigin(value: unknown): string | undefined {
 	const href = safeHttpUrl(value);
 	if (!href) return undefined;
 	const url = new URL(href);
-	const host = url.hostname.toLowerCase();
+	// `localhost.` is `localhost`.
+	const host = url.hostname.toLowerCase().replace(/\.$/, '');
 	if (
 		url.protocol !== 'https:' ||
 		url.port ||
 		!host.includes('.') ||
+		host.endsWith('.') ||
 		/^[\d.]+$/.test(host) ||
+		/^0x/i.test(host) ||
 		host.startsWith('[') ||
-		/(?:^|\.)(?:localhost|local|internal|localdomain|home\.arpa)$/.test(host)
+		LOCAL.test(host)
 	)
 		return undefined;
-	return url.origin;
+	return `https://${host}`;
+}
+
+/** The body as text, or undefined when it is larger than `max` bytes; reads no further. */
+async function cappedText(response: Response, max: number): Promise<string | undefined> {
+	const length = Number(response.headers.get('content-length'));
+	if (length > max) {
+		await response.body?.cancel().catch(() => {});
+		return undefined;
+	}
+	if (!response.body) return response.text();
+	const reader = response.body.getReader();
+	const chunks: Uint8Array[] = [];
+	let size = 0;
+	for (;;) {
+		const { done, value } = await reader.read();
+		if (done) break;
+		size += value.byteLength;
+		if (size > max) {
+			await reader.cancel().catch(() => {});
+			return undefined;
+		}
+		chunks.push(value);
+	}
+	const bytes = new Uint8Array(size);
+	let offset = 0;
+	for (const chunk of chunks) {
+		bytes.set(chunk, offset);
+		offset += chunk.byteLength;
+	}
+	return new TextDecoder().decode(bytes);
 }
 
 async function getJson(
 	url: string,
 	options: TileCardOptions
 ): Promise<Record<string, unknown> | null> {
+	// Redirects are not followed: `manual`, as Workers refuse `error`. A redirect is a failure.
 	const response = await (options.fetch ?? fetch)(url, {
 		signal: options.signal,
-		redirect: 'error',
+		redirect: 'manual',
 		headers: { accept: 'application/json' }
 	});
-	if (!response.ok) {
-		if (response.status === 400 || response.status === 404 || response.status === 410) return null;
+	if (response.status === 400 || response.status === 404 || response.status === 410) {
+		await response.body?.cancel().catch(() => {});
+		return null;
+	}
+	if (response.type === 'opaqueredirect' || response.status < 200 || response.status > 299) {
+		await response.body?.cancel().catch(() => {});
 		throw new Error('Could not load the mini-app.');
 	}
-	const text = await response.text();
-	if (text.length > MAX_BYTES) return null;
+	const text = await cappedText(response, MAX_BYTES);
+	if (text === undefined) return null;
 	const value = JSON.parse(text) as unknown;
 	return value && typeof value === 'object' && !Array.isArray(value)
 		? (value as Record<string, unknown>)
@@ -142,6 +189,26 @@ async function handleOf(did: string, options: TileCardOptions): Promise<string |
 export async function loadTileCard(
 	pointer: TilePointer,
 	options: TileCardOptions = {}
+): Promise<TileCard | null> {
+	const controller = new AbortController();
+	const timer = setTimeout(
+		() => controller.abort(new DOMException('Timed out', 'TimeoutError')),
+		options.timeout ?? 3000
+	);
+	const stop = () => controller.abort(options.signal?.reason);
+	if (options.signal?.aborted) stop();
+	options.signal?.addEventListener('abort', stop, { once: true });
+	try {
+		return await readTileCard(pointer, { ...options, signal: controller.signal });
+	} finally {
+		clearTimeout(timer);
+		options.signal?.removeEventListener('abort', stop);
+	}
+}
+
+async function readTileCard(
+	pointer: TilePointer,
+	options: TileCardOptions
 ): Promise<TileCard | null> {
 	const documentUrl = didDocumentUrl(pointer.did);
 	if (!documentUrl) return null;
