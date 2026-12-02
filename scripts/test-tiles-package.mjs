@@ -1,0 +1,43 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import test from 'node:test';
+
+// The actual public, built entry point in plain Node: no Vite, Svelte loader or DOM.
+import { TileRuns, parseTilePointer, tileLimits, tileSupport } from '@atmo-dev/kit/tiles-data';
+
+test('tile helpers work on the server through the published export', () => {
+	const did = 'did:plc:izttpdp3l6vss5crelt5kcux';
+	assert.equal(parseTilePointer(`at://${did}/ing.dasl.masl/x`)?.did, did);
+	assert.equal(parseTilePointer('at://evil.example/ing.dasl.masl/x'), null);
+	assert.equal(tileLimits({ width: 500, viewportHeight: 800, chrome: 100 }).maxHeight, 700);
+	assert.equal(tileSupport(undefined).supported, false);
+	assert.equal(new TileRuns(2).max, 2);
+});
+
+test('the tiles data entry never pulls in Svelte, components or the loader', () => {
+	const visited = new Set();
+	function visit(url) {
+		if (visited.has(url.href)) return;
+		visited.add(url.href);
+		const source = readFileSync(url, 'utf8');
+		for (const match of source.matchAll(/(?:from\s*|import\s*\(?\s*)['"]([^'"]+)['"]/g)) {
+			const specifier = match[1];
+			assert.doesNotMatch(
+				specifier,
+				/\.svelte(?:\.js)?$|\.css$|^(?:svelte|@dasl\/tile-loader)(?:\/|$)/,
+				`${url.pathname} imports ${specifier}`
+			);
+			if (specifier.startsWith('.') && specifier.endsWith('.js')) visit(new URL(specifier, url));
+		}
+	}
+	visit(new URL('../dist/tiles-data.js', import.meta.url));
+	assert.ok(visited.size >= 5);
+});
+
+test('the loader is only imported lazily, and never from the main entry', () => {
+	const host = readFileSync(new URL('../dist/tiles/host.js', import.meta.url), 'utf8');
+	assert.doesNotMatch(host, /^import\s[^;]*['"]@dasl\/tile-loader/m);
+	assert.match(host, /import\(['"]@dasl\/tile-loader['"]\)/);
+	const main = readFileSync(new URL('../dist/index.js', import.meta.url), 'utf8');
+	assert.doesNotMatch(main, /tiles/);
+});

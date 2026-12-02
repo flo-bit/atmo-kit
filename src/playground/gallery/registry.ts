@@ -115,6 +115,10 @@ export const demoGroups: DemoGroup[] = [
 	{
 		names: ['StreamPlayer', 'StreamChat', 'StreamChatPopups', 'StreamCard', 'VideoCard'],
 		load: () => import('./Streamplace.svelte')
+	},
+	{
+		names: ['TilePlayer'],
+		load: () => import('./Tiles.svelte')
 	}
 ];
 

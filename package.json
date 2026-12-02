@@ -88,6 +88,15 @@
 			"types": "./dist/streamplace-data.d.ts",
 			"default": "./dist/streamplace-data.js"
 		},
+		"./tiles": {
+			"types": "./dist/tiles.d.ts",
+			"svelte": "./dist/tiles.js",
+			"default": "./dist/tiles.js"
+		},
+		"./tiles-data": {
+			"types": "./dist/tiles-data.d.ts",
+			"default": "./dist/tiles-data.js"
+		},
 		"./media": {
 			"types": "./dist/media.d.ts",
 			"default": "./dist/media.js"
@@ -196,6 +205,8 @@
 		"@atcute/bluesky-richtext-parser": "^2.1.2",
 		"@atcute/lexicons": "^2.1.1",
 		"@atcute/tid": "^1.1.4",
+		"@dasl/tile-lexicon": "^4.1.0",
+		"@dasl/tile-loader": "^5.1.0",
 		"@floating-ui/dom": "^1.8.0",
 		"@fontsource-variable/figtree": "^5.3.0",
 		"@internationalized/date": "^3.12.4",
