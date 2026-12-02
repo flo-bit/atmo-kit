@@ -60,6 +60,36 @@ test('at-URI embeds work on the server through the published exports', async () 
 	assert.equal(isBareAtUri(`${uri}?q`), undefined);
 	assert.equal(typeof loadTileCard, 'function');
 	const line = [{ type: 'text', value: 'a' }, { type: 'break' }, { type: 'text', value: uri }];
-	assert.equal(paragraphParts(line, (url) => url === uri)[1].embed, uri);
-	assert.equal(paragraphParts(line, () => false).length, 1);
+	assert.equal(paragraphParts(line, (url) => url === uri, { atUri: true })[1].embed, uri);
+	assert.equal(paragraphParts(line, () => true).length, 1);
+	assert.equal(paragraphParts(line, () => false, { atUri: true }).length, 1);
+});
+
+test('loadTileCard reads a card in plain Node without following redirects', async () => {
+	const { loadTileCard, parseTilePointer } = await import('@atmo-dev/kit/tiles-data');
+	const did = 'did:plc:izttpdp3l6vss5crelt5kcux';
+	const seen = [];
+	const fetch = async (url, init) => {
+		seen.push(init?.redirect);
+		if (init?.redirect === 'error') throw new TypeError('Invalid redirect value');
+		const answer = (value) => new Response(JSON.stringify(value));
+		if (url.startsWith('https://plc.directory/'))
+			return answer({
+				id: did,
+				service: [
+					{
+						id: '#atproto_pds',
+						type: 'AtprotoPersonalDataServer',
+						serviceEndpoint: 'https://pds.example.com'
+					}
+				]
+			});
+		return answer({ value: { $type: 'ing.dasl.masl', tile: { name: 'Protist' } } });
+	};
+	const card = await loadTileCard(parseTilePointer(`at://${did}/ing.dasl.masl/x`), {
+		fetch,
+		handle: false
+	});
+	assert.equal(card.title, 'Protist');
+	assert.ok(seen.every((value) => value === 'manual'));
 });
