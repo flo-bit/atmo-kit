@@ -82,46 +82,83 @@ navigation leaves behind.
 ## A line that is a tile
 
 `tileLinkEmbed` shows a line that is nothing but a tile's at-URI as a `TilePlayer`, in
-`RichText` and in `RichTextEditor`, loaded ahead on the server like other link embeds:
+`RichText` and in `RichTextEditor`, loaded ahead on the server like other link embeds.
+
+`loadCard` runs on the server (`loadLinkEmbedData`) and, whenever nothing was loaded ahead, in
+the browser: in the editor and after client-side navigation. Do not call `loadTileCard` there
+directly, or readers contact the author's DID directory and PDS before they press Play. Serve
+the card from the app instead:
 
 ```ts
-import { defaultLinkEmbeds, setLinkEmbeds } from '@atmo-dev/kit';
-import { createTileHost, tileLinkEmbed } from '@atmo-dev/kit/tiles';
+// src/routes/api/tile-card/+server.ts: the card, cached, with the app's verdict
+import { json } from '@sveltejs/kit';
+import { loadTileCard, parseTilePointer } from '@atmo-dev/kit/tiles-data';
 
-const host = createTileHost();
-setLinkEmbeds({
-	embeds: [
-		tileLinkEmbed({
-			host,
-			loadCard: (pointer, { fetch, signal }) => cachedTileCard(pointer, { fetch, signal }),
-			verdict: (pointer) => moderation.byDid(pointer.did),
-			authorHref: (did, handle) => `/profile/${handle ?? did}`,
-			top: 64
-		}),
-		...defaultLinkEmbeds
-	]
-});
+export async function GET({ url, fetch }) {
+	const pointer = parseTilePointer(url.searchParams.get('uri'));
+	if (!pointer) return json(null, { status: 400 });
+	// The app's own cache, e.g. KV or the Cache API, keyed by pointer.uri.
+	const card = await cached(pointer.uri, () => loadTileCard(pointer, { fetch }));
+	return json(card && { ...card, ...moderation(pointer.did) });
+}
 ```
 
-| Option                                                     | Purpose                                                                                                                         |
-| ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| `loadCard(pointer, { fetch, signal })`                     | The card: `{ title?, description?, image?, author?: { did, handle? }, playable?, reason?, warning? }`, or null for no such tile |
-| `verdict(pointer, card)`                                   | `{ playable?, reason?, warning? }` by `pointer.did`. Overrides one in the card                                                  |
-| `authorHref(did, handle?)`                                 | The author line's link, a path in the app                                                                                       |
-| `host`, `presentation`, `allowFullscreen`, `chrome`, `top` | As for `TilePlayer`                                                                                                             |
+```ts
+// src/lib/link-embeds.ts: the same list for the layout, +page.ts and +page.server.ts
+import { defaultLinkEmbeds } from '@atmo-dev/kit';
+import { createTileHost, tileLinkEmbed } from '@atmo-dev/kit/tiles';
+
+export const tileHost = createTileHost();
+export const linkEmbeds = [
+	tileLinkEmbed({
+		host: tileHost,
+		loadCard: async (pointer, { fetch = globalThis.fetch, signal }) => {
+			const response = await fetch(`/api/tile-card?uri=${encodeURIComponent(pointer.uri)}`, {
+				signal
+			});
+			if (response.status === 400 || response.status === 404) return null;
+			if (!response.ok) throw new Error('No card');
+			return response.json();
+		},
+		authorHref: (did, handle) => `/profile/${handle ?? did}`,
+		top: 64
+	}),
+	...defaultLinkEmbeds
+];
+```
+
+On the server, `loadLinkEmbedData(content, linkEmbeds, { fetch })` with the request's `fetch`
+reaches the endpoint without a network round trip.
+
+| Option                                                     | Purpose                                                                                                                                     |
+| ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| `loadCard(pointer, { fetch, signal })`                     | The card: `{ title?, description?, image?, author?: { did, handle? }, playable?, reason?, warning? }`, or null for no such tile             |
+| `verdict(pointer, card)`                                   | `{ playable?, reason?, warning? }` by `pointer.did`, in the browser. Either it or the card can block; its `reason` and `warning` come first |
+| `authorHref(did, handle?)`                                 | The author line's link, a path in the app                                                                                                   |
+| `host`, `presentation`, `allowFullscreen`, `chrome`, `top` | As for `TilePlayer`                                                                                                                         |
 
 Only `at://<did>/ing.dasl.masl/<rkey>` matches (`parseTilePointer`): an at-URI with a handle
 stays text. Without `loadCard` the card shows "Mini-app" and the author's DID; with it, the
 line stays text until the card has loaded, and when `loadCard` resolves to null. The tile
 itself still waits for Play: the embed loads its card when shown, so `loadLinkEmbedData` loads
-cards ahead, but nothing of the tile.
+cards ahead, but nothing of the tile. The embed has `requests: 'app'`: the card comes from
+the app, so `clickToLoad` puts no load button before it (Play is the click) and only leaves out
+its picture, which comes from an image CDN.
 
-`loadTileCard(pointer, { fetch, signal })` from `@atmo-dev/kit/tiles-data` is a ready
-`loadCard`: it resolves the DID (`plc.directory`, or `did:web` on a public HTTPS host), reads the
-record from the author's PDS, and takes the manifest's `name`, `description`, first screenshot
-or icon (through Bluesky's image CDN; `image(did, cid)` to change that) and the handle from the
-AppView. Run it on the server and cache it: in the browser it would contact the author's
-server before anyone pressed Play. It does not moderate; pass `verdict`.
+A record key may contain `.`, `_` and `~`. A full stop at the end of the line is part of the
+at-URI, so `at://…/3n3p2o7y7g22o.` names another record, which is not found, and the line stays
+text. Markdown reads `_a_` and `~~a~~` in a record key as formatting; tile record keys are TIDs,
+which have neither.
+
+`loadTileCard(pointer, { fetch, signal, timeout })` from `@atmo-dev/kit/tiles-data` reads a
+card from the tile's own record: it resolves the DID (`plc.directory`, or `did:web` on a public
+HTTPS host), reads the record from the author's PDS, and takes the manifest's `name`,
+`description`, first screenshot or icon (through Bluesky's image CDN; `image(did, cid)` to
+change that) and the handle from the AppView (`handle: false` to skip it). It follows no
+redirects, reads at most 1 MB a response and gives up after `timeout` (3 s). It only contacts
+public HTTPS hosts by name, not IP addresses, ports, `localhost` or other local names, but a
+public name can still lead to a private address: outside Cloudflare Workers, run it where the
+server cannot reach internal services. It does not moderate.
 
 ## What it guarantees
 
