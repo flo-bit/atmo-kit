@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import { TilePlayer, parseTilePointer } from '#lib/tiles.js';
 	import { fixtureTileHost } from '../../../../playground/tile-fixture.js';
@@ -56,7 +57,7 @@
 	{/if}
 	<p class="mt-4 flex gap-4">
 		<button type="button" onclick={() => liked++}>Like ({liked})</button>
-		<a href="/components/Badge">Elsewhere</a>
+		<a href={resolve('/components/[name]', { name: 'Badge' })}>Elsewhere</a>
 	</p>
 	<div style:height="250vh"></div>
 </main>
