@@ -1,8 +1,10 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-svelte';
 import '../routes/layout.css';
+import LinkEmbed from '../lib/components/LinkEmbed.svelte';
 import RichText from '../lib/components/RichText.svelte';
+import EditorEmbedContextFixture from './EditorEmbedContextFixture.svelte';
 import { parseRichText } from '../lib/richtext.js';
 import TilePlayer from '../lib/tiles/TilePlayer.svelte';
 import { tileLinkEmbed } from '../lib/tiles/link-embed.js';
@@ -250,5 +252,59 @@ describe('tileLinkEmbed', () => {
 		await expect.element(page.getByText(uri)).toBeVisible();
 		expect(container.querySelector('a')).toBeNull();
 		expect(container.querySelector('button')).toBeNull();
+	});
+
+	describe('with clickToLoad', () => {
+		// Never loads, which does not matter: insertions are counted.
+		const picture = 'https://cdn.example.com/protist.jpg';
+		const card = async () => ({
+			title: 'Protist',
+			image: picture,
+			author: { did, handle: 'robin.example.com' }
+		});
+		const play = () => page.getByRole('button', { name: 'Play mini-app by @robin.example.com' });
+		// Every picture ever put in the page, also one removed again when it failed to load.
+		let inserted = 0;
+		const watcher = new MutationObserver((records) => {
+			for (const record of records)
+				for (const node of record.addedNodes)
+					if (
+						node instanceof Element &&
+						(node.matches(`img[src="${picture}"]`) || node.querySelector(`img[src="${picture}"]`))
+					)
+						inserted++;
+		});
+		const pictures = () => inserted;
+		beforeEach(() => {
+			inserted = 0;
+			watcher.observe(document.body, { childList: true, subtree: true });
+		});
+		afterEach(() => watcher.disconnect());
+
+		it('notices the picture without it, as a control', async () => {
+			render(LinkEmbed, { url: uri, embeds: [tileLinkEmbed({ loadCard: card })] });
+			await expect.element(play()).toBeVisible();
+			await expect.poll(pictures).toBeGreaterThan(0);
+		});
+
+		it('leaves the picture out, with no load button, through the LinkEmbed prop', async () => {
+			render(LinkEmbed, {
+				url: uri,
+				embeds: [tileLinkEmbed({ loadCard: card })],
+				clickToLoad: true
+			});
+			await expect.element(play()).toBeVisible();
+			expect(pictures()).toBe(0);
+			expect(page.getByRole('button', { name: 'Load mini-app' }).elements()).toHaveLength(0);
+		});
+
+		it('leaves the picture out in the editor, which mounts embeds without context', async () => {
+			render(EditorEmbedContextFixture, {
+				options: { embeds: [tileLinkEmbed({ loadCard: card })], clickToLoad: true },
+				value: uri
+			});
+			await expect.element(play()).toBeVisible();
+			expect(pictures()).toBe(0);
+		});
 	});
 });

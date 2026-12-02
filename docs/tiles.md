@@ -130,12 +130,12 @@ export const linkEmbeds = [
 On the server, `loadLinkEmbedData(content, linkEmbeds, { fetch })` with the request's `fetch`
 reaches the endpoint without a network round trip.
 
-| Option                                                     | Purpose                                                                                                                                     |
-| ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| `loadCard(pointer, { fetch, signal })`                     | The card: `{ title?, description?, image?, author?: { did, handle? }, playable?, reason?, warning? }`, or null for no such tile             |
-| `verdict(pointer, card)`                                   | `{ playable?, reason?, warning? }` by `pointer.did`, in the browser. Either it or the card can block; its `reason` and `warning` come first |
-| `authorHref(did, handle?)`                                 | The author line's link, a path in the app                                                                                                   |
-| `host`, `presentation`, `allowFullscreen`, `chrome`, `top` | As for `TilePlayer`                                                                                                                         |
+| Option                                                     | Purpose                                                                                                                                                                     |
+| ---------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `loadCard(pointer, { fetch, signal })`                     | The card: `{ title?, description?, image?, author?: { did, handle? }, playable?, reason?, warning? }`, or null for no such tile                                             |
+| `verdict(pointer, card)`                                   | `{ playable?, reason?, warning? }` by `pointer.did`, wherever the card renders (server and browser). Either it or the card can block; its `reason` and `warning` come first |
+| `authorHref(did, handle?)`                                 | The author line's link, a path in the app                                                                                                                                   |
+| `host`, `presentation`, `allowFullscreen`, `chrome`, `top` | As for `TilePlayer`                                                                                                                                                         |
 
 Only `at://<did>/ing.dasl.masl/<rkey>` matches (`parseTilePointer`): an at-URI with a handle
 stays text. Without `loadCard` the card shows "Mini-app" and the author's DID; with it, the

@@ -17,6 +17,11 @@ export type LinkEmbedProps<Ref = unknown, Data = unknown> = {
 	/** The ordinary link. Render it until the content has loaded and whenever it can't be shown. */
 	fallback: Snippet;
 	socialClient?: PreferredSocialClient | null;
+	/**
+	 * The app asked that nothing load before a click (`clickToLoad`), as it applies to this
+	 * embed. Embeds that are not put behind a load button leave out third-party pictures then.
+	 */
+	clickToLoad?: boolean;
 };
 
 /**

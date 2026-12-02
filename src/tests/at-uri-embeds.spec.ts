@@ -303,6 +303,18 @@ describe('tileLinkEmbed', () => {
 		expect(warned).toContain('>Show</button');
 	});
 
+	it('leaves out the card’s picture when the app asks for a click first', async () => {
+		const embed = tileLinkEmbed({ loadCard: async () => null });
+		await loadLinkEmbed(embed);
+		const data = { title: 'Protist', image: 'https://cdn.example.com/protist.jpg' };
+		const shown = (clickToLoad?: boolean) =>
+			render(LinkEmbed, { props: { url: tile, embeds: [embed], data, clickToLoad } }).body;
+		expect(shown()).toContain('src="https://cdn.example.com/protist.jpg"');
+		expect(shown(true)).not.toContain('protist.jpg');
+		expect(shown(true)).toContain('Protist');
+		expect(shown(true)).not.toContain('Load mini-app');
+	});
+
 	it('is never put behind a load button, and its card is loaded ahead', async () => {
 		const embed = tileLinkEmbed({ loadCard: async () => ({ title: 'Protist' }) });
 		expect(isClickToLoad(embed, true)).toBe(false);

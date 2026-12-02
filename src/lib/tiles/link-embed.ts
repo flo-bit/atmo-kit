@@ -28,12 +28,7 @@ export type TileLinkEmbedOptions = {
 	top?: number | string;
 };
 
-export type TileLinkEmbedRef = {
-	pointer: TilePointer;
-	options: TileLinkEmbedOptions;
-	/** The embed itself, for the app's `clickToLoad` test. */
-	embed: LinkEmbed<TileLinkEmbedRef, TileCard>;
-};
+export type TileLinkEmbedRef = { pointer: TilePointer; options: TileLinkEmbedOptions };
 
 // One function for every such embed, so that its component is loaded once.
 const load = () => import('./TileLinkEmbed.svelte');
@@ -46,19 +41,18 @@ export function tileLinkEmbed(
 	options: TileLinkEmbedOptions = {}
 ): LinkEmbed<TileLinkEmbedRef, TileCard> {
 	const { loadCard } = options;
-	const embed: LinkEmbed<TileLinkEmbedRef, TileCard> = {
+	return {
 		id: 'tile',
 		label: 'mini-app',
 		// Tiles have no web address of their own yet.
 		match: () => null,
 		matchAtUri: ({ uri }) => {
 			const pointer = parseTilePointer(uri);
-			return pointer ? { pointer, options, embed } : null;
+			return pointer ? { pointer, options } : null;
 		},
 		load,
 		// The card is the app's (`loadCard`); the tile itself waits for Play.
 		requests: 'app',
 		...(loadCard ? { data: (ref, loadOptions) => loadCard(ref.pointer, loadOptions) } : {})
 	};
-	return embed;
 }

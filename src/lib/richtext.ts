@@ -27,6 +27,7 @@ export {
 } from './richtext/document.js';
 export type {
 	AtUriParts,
+	ParagraphPartsOptions,
 	RichTextDocument,
 	RichTextBlock,
 	RichTextCallout,
