@@ -200,9 +200,29 @@ export class TileHistory {
 		// The page may have left since this was planned.
 		if (this.#signature() !== base.signature && this.#key() !== base.key) return;
 		history.pushState(this.#untagged(history.state), '');
+		await this.#lengthSettled();
 		// The new entry is the last, so its index is known; `base.index` is never too low.
 		const steps = Math.min(history.length - 1, Math.max(1, history.length - 1 - base.index));
 		await this.#go(-steps);
+	}
+
+	/**
+	 * Firefox drops a removed frame's entries, and for a moment after a `pushState` still
+	 * reports the length from before (up to 38 ms, measured in Firefox 159). Waits until the
+	 * length has held still.
+	 */
+	async #lengthSettled() {
+		const history = this.#history;
+		let length = history.length;
+		let still = 0;
+		for (let waited = 0; waited < 500 && still < 80; waited += 10) {
+			await new Promise((resolve) => setTimeout(resolve, 10));
+			if (history.length === length) still += 10;
+			else {
+				length = history.length;
+				still = 0;
+			}
+		}
 	}
 
 	/** Steps through the history and waits for the page to arrive, keeping its scroll position. */
