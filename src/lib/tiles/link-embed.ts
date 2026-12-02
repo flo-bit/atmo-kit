@@ -14,7 +14,10 @@ export type TileLinkEmbedOptions = {
 	 * when there is no such tile; the line then stays text.
 	 */
 	loadCard?: (pointer: TilePointer, options: LinkEmbedLoadOptions) => Promise<TileCard | null>;
-	/** Moderation by `pointer.did`. Overrides a verdict in the card. Playable unless it says no. */
+	/**
+	 * Moderation by `pointer.did`. Combined with a verdict in the card: either can block, and
+	 * this one's `reason` and `warning` win. Playable unless one says no.
+	 */
 	verdict?: (pointer: TilePointer, card: TileCard | null | undefined) => TileVerdict;
 	/** The app's author link, a path: `(did, handle) => `/profile/${handle ?? did}``. */
 	authorHref?: (did: string, handle?: string) => string | undefined;
@@ -25,7 +28,12 @@ export type TileLinkEmbedOptions = {
 	top?: number | string;
 };
 
-export type TileLinkEmbedRef = { pointer: TilePointer; options: TileLinkEmbedOptions };
+export type TileLinkEmbedRef = {
+	pointer: TilePointer;
+	options: TileLinkEmbedOptions;
+	/** The embed itself, for the app's `clickToLoad` test. */
+	embed: LinkEmbed<TileLinkEmbedRef, TileCard>;
+};
 
 // One function for every such embed, so that its component is loaded once.
 const load = () => import('./TileLinkEmbed.svelte');
@@ -38,16 +46,19 @@ export function tileLinkEmbed(
 	options: TileLinkEmbedOptions = {}
 ): LinkEmbed<TileLinkEmbedRef, TileCard> {
 	const { loadCard } = options;
-	return {
+	const embed: LinkEmbed<TileLinkEmbedRef, TileCard> = {
 		id: 'tile',
 		label: 'mini-app',
 		// Tiles have no web address of their own yet.
 		match: () => null,
 		matchAtUri: ({ uri }) => {
 			const pointer = parseTilePointer(uri);
-			return pointer ? { pointer, options } : null;
+			return pointer ? { pointer, options, embed } : null;
 		},
 		load,
+		// The card is the app's (`loadCard`); the tile itself waits for Play.
+		requests: 'app',
 		...(loadCard ? { data: (ref, loadOptions) => loadCard(ref.pointer, loadOptions) } : {})
 	};
+	return embed;
 }

@@ -46,6 +46,6 @@ export function isClickToLoad(
 	embed: LinkEmbed,
 	clickToLoad: boolean | ((embed: LinkEmbed) => boolean) | undefined
 ): boolean {
-	if (embed.requests === 'click') return false;
+	if (embed.requests === 'click' || embed.requests === 'app') return false;
 	return typeof clickToLoad === 'function' ? clickToLoad(embed) : !!clickToLoad;
 }

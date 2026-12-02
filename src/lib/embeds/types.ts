@@ -49,9 +49,11 @@ export type LinkEmbed<Ref = any, Data = any> = {
 	/**
 	 * When the embed contacts other servers: as soon as it is shown (the default), or only
 	 * after its own play or load button is clicked, as video players do. With `'click'`,
-	 * `data` is not loaded ahead either.
+	 * `data` is not loaded ahead either. `'app'`: before its own button it shows only what
+	 * `data` loaded, from the app's own servers, so it is loaded ahead and never put behind a
+	 * load button; with `clickToLoad` the component should leave out third-party pictures.
 	 */
-	requests?: 'mount' | 'click';
+	requests?: 'mount' | 'click' | 'app';
 };
 
 export type LinkEmbedOptions = {
