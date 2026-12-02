@@ -1,0 +1,691 @@
+<script lang="ts" module>
+	import type { TileHost } from './host.js';
+	import type { TilePointer } from './pointer.js';
+	import type { TilePresentation } from './sizing.js';
+	import type { TileSupport } from './support.js';
+
+	/** The account whose tile this is, as the app knows it. */
+	export type TileAuthor = {
+		did: string;
+		handle?: string;
+		/** The author's profile in this app. */
+		href?: string;
+	};
+
+	export type TilePlayerProps = {
+		/** Which tile: `parseTilePointer()` of what the app found. Its DID is the one loaded and named. */
+		pointer: TilePointer;
+		title?: string;
+		description?: string;
+		image?: string;
+		/** Handle and profile link for the author line. Ignored unless its DID is the pointer's. */
+		author?: TileAuthor;
+		/** The app's moderation verdict: false and the tile cannot be started. */
+		playable?: boolean;
+		/** Why it cannot be played, e.g. "Blocked account". */
+		reason?: string;
+		/** A content warning: the picture is covered and playing takes one more click. */
+		warning?: string;
+		/**
+		 * How a tile opens: in place, or over the page. In place, a tile whose manifest says it
+		 * needs more room than there is opens over the page all the same.
+		 */
+		presentation?: TilePresentation;
+		/** Whether a tile may cover the page at all when `presentation` is `inline`. */
+		allowFullscreen?: boolean;
+		/** Height of the app's own bars, in pixels: a tile in place is capped to the window less this. */
+		chrome?: number;
+		/**
+		 * Where the bar of a tile in place stops when the page scrolls: the height of whatever the
+		 * app keeps at the top of the window, in pixels or as a CSS length. The bar stays on
+		 * screen for as long as any of the tile is.
+		 */
+		top?: number | string;
+		/**
+		 * Refuse a tile whose record is no longer the one the pointer's CID names. Off by default:
+		 * the tile runs as it is now, and its bar says that it changed.
+		 */
+		pin?: boolean;
+		/** Shared loader and limits; `defaultTileHost()` unless given. */
+		host?: TileHost;
+		/** What the browser can do; detected unless given. */
+		support?: TileSupport;
+		onplay?: () => void;
+		onstop?: () => void;
+		class?: string;
+	};
+</script>
+
+<script lang="ts">
+	import { onDestroy, tick, untrack } from 'svelte';
+	import { Blocks, Maximize2, Minimize2, Play, X } from '@sketchyicons/svelte';
+	import type { Tile, TileErrorEvent, TileLoadErrorEvent, StoppedEvent } from '@dasl/tile-loader';
+	import Button from '../components/Button.svelte';
+	import Icon from '../components/Icon.svelte';
+	import IconButton from '../components/IconButton.svelte';
+	import { action, focus, line, muted, recess } from '../styles.js';
+	import { safeHttpUrl } from '../urls.js';
+	import { cn } from '../utils.js';
+	import { tileHistory } from './history.js';
+	import { declareOwnScrolling } from './own-scroll.js';
+	import { defaultTileHost, type TileToolkit } from './host.js';
+	import { needsFullscreen, tileLimits, tilePresentation, tileStartSize } from './sizing.js';
+	import { tileProblem, tileSupport } from './support.js';
+
+	let {
+		pointer,
+		title,
+		description,
+		image,
+		author,
+		playable = true,
+		reason,
+		warning,
+		presentation = 'inline',
+		allowFullscreen = true,
+		chrome = 0,
+		top = 0,
+		pin = false,
+		host = defaultTileHost(),
+		support = tileSupport(),
+		onplay,
+		onstop,
+		class: className
+	}: TilePlayerProps = $props();
+
+	// The account named is the one in the pointer, whatever the app passed beside it.
+	let known = $derived(author?.did === pointer.did ? author : undefined);
+	let handle = $derived(known?.handle && known.handle !== 'handle.invalid' ? known.handle : '');
+	let byline = $derived(handle ? `@${handle}` : pointer.did);
+	let profile = $derived(known?.href && /^\/(?!\/)/.test(known.href) ? known.href : undefined);
+	// The card's words and picture are the poster's, who need not be the tile's author. Once
+	// the tile has loaded it goes by the name in its own manifest.
+	let heading = $derived(title?.trim() || 'Mini-app');
+	let tileName = $state('');
+	let name = $derived(tileName || 'this mini-app');
+
+	let phase = $state<'idle' | 'note' | 'running'>('idle');
+	let loading = $state(false);
+	let mode = $state<TilePresentation>('inline');
+	let problem = $state<string>();
+	let changed = $state(false);
+	let collapsible = $state(false);
+	let acknowledged = $state(false);
+	let failed = $state<string>();
+	let reserved = $state(160);
+
+	let covered = $derived(Boolean(warning) && !acknowledged);
+	let picture = $derived(covered || image === failed ? undefined : safeHttpUrl(image));
+
+	let root = $state<HTMLDivElement>();
+	let shell = $state<HTMLDialogElement>();
+	let bar = $state<HTMLElement>();
+	let box = $state<HTMLDivElement>();
+	let prompts = $state<HTMLDivElement>();
+	let playButton = $state<HTMLButtonElement | null>(null);
+	let note = $state<HTMLDivElement>();
+	let stopButton = $state<HTMLButtonElement | HTMLAnchorElement | null>(null);
+
+	const uid = $props.id();
+	const key = {};
+	let attempt = 0;
+	let end: (() => void) | undefined;
+	let relimit: ((restore?: boolean) => void) | undefined;
+	let modal = false;
+	let overflow: string | undefined;
+	// The page's history: the entry of a tile over the page, and whatever the tile adds itself.
+	const past = tileHistory();
+	let tracked = false;
+	let entry: string | undefined;
+	let topping: ReturnType<typeof setInterval> | undefined;
+
+	function play() {
+		if (!playable || phase === 'running') return;
+		problem = undefined;
+		if (!support.supported) {
+			problem = tileProblem('unsupported');
+			return;
+		}
+		if (!support.contained && !host.noticeSeen()) {
+			phase = 'note';
+			// The Play button is gone: the keyboard goes to the note, which is read out.
+			void tick().then(() => note?.focus({ preventScroll: true }));
+			return;
+		}
+		void start();
+	}
+
+	function cancel() {
+		phase = 'idle';
+		void tick().then(() => playButton?.focus({ preventScroll: true }));
+	}
+
+	function accept() {
+		host.markNoticeSeen();
+		void start();
+	}
+
+	/** A manifest's name is its author's writing: one line of plain text, and not too long. */
+	const manifestName = (value: unknown) =>
+		typeof value === 'string' ? value.replace(/\s+/g, ' ').trim().slice(0, 60) : '';
+
+	const inlineLimits = () =>
+		tileLimits({
+			width: box?.clientWidth ?? 0,
+			viewportHeight: window.innerHeight,
+			chrome: chrome + (bar?.offsetHeight ?? 0)
+		});
+	const limitsNow = () =>
+		modal
+			? tileLimits({
+					width: box?.clientWidth ?? 0,
+					viewportHeight: box?.clientHeight ?? 0,
+					fullscreen: true
+				})
+			: inlineLimits();
+
+	async function start() {
+		const mine = ++attempt;
+		// The frame takes the card's place at the card's height until the tile says its own.
+		reserved = Math.max(160, (root?.offsetHeight ?? 0) - 40);
+		phase = 'running';
+		loading = true;
+		changed = false;
+		tileName = '';
+		collapsible = false;
+		mode = 'inline';
+		// Others make room before this one takes any.
+		host.begin(key, (unwind) => stop(undefined, { refocus: false, unwind }));
+		onplay?.();
+		await tick();
+		if (mine !== attempt || !shell) return;
+		// From here on, what is added to the history is taken back when the tile stops.
+		await past.begin();
+		if (mine !== attempt) return void past.end();
+		tracked = true;
+		if (presentation === 'fullscreen') enter();
+		else stopButton?.focus({ preventScroll: true });
+		try {
+			const { tile, kit } = await host.load(pointer, { pinned: pin });
+			if (mine !== attempt || !shell || !box) return;
+			// The pointer names the record as it was posted. A record with another CID was
+			// published again since: with other content, or with the same.
+			changed = Boolean(pointer.cid && tile.cid && tile.cid !== pointer.cid);
+			const sizing = tile.manifest?.sizing;
+			if (presentation !== 'fullscreen') {
+				const inline = inlineLimits();
+				collapsible = !needsFullscreen(sizing, inline);
+				if (tilePresentation({ allowFullscreen, sizing, inline }) === 'fullscreen') enter();
+			}
+			await tick();
+			// A tile that was just stopped is still being cleared away.
+			await host.settled();
+			if (mine !== attempt || !box) return;
+			mount(tile, kit);
+		} catch (error) {
+			if (mine === attempt) stop(tileProblem((error as { code?: string })?.code));
+		}
+	}
+
+	function mount(tile: Tile, kit: TileToolkit, again = false) {
+		const mine = attempt;
+		const place = box!;
+		const sizing = tile.manifest?.sizing;
+		const first = tileStartSize(sizing, place.clientWidth, limitsNow());
+		const frame = tile.renderContent(first.height, { refuse: kit.refusable });
+		tileName = manifestName(tile.manifest?.name);
+		frame.title = tileName || 'Mini-app';
+		place.append(frame);
+
+		let asked: number | undefined;
+		const sizer = kit.tileSize(tile, frame, {
+			limits: limitsNow(),
+			column: shell,
+			onRequest: (want) => {
+				if (want.height) asked = want.height;
+			}
+		});
+		// A link out of a tile is a request: refused unless the user has just acted in the
+		// tile, and opened only from a prompt that shows the whole address.
+		const links = kit.tileLinks(tile, {
+			frame,
+			open: kit.linkPrompt(prompts!, {
+				label: 'This mini-app wants to open',
+				dismiss: 'Cancel',
+				maxShown: 8192
+			})
+		});
+		// In a post the tile takes no input until it is picked, so that a wheel or a finger
+		// crossing it scrolls the page; over the page there is nothing else to scroll.
+		let picking: ReturnType<TileToolkit['engage']> | undefined;
+		const pick = () => {
+			if (modal) {
+				picking?.stop();
+				picking = undefined;
+			} else picking ??= kit.engage(tile, frame, { start: 'engaged', label: `Use ${name}` });
+		};
+		pick();
+		const engaged = () => picking?.engaged ?? true;
+		// A tile can scroll the page it is in. Its moves are taken back, presses are kept off
+		// what an unexplained move slid under the pointer, and one that keeps pulling the page
+		// back to itself is stopped.
+		const scrolling = host.scrollGuard
+			? kit.guardScroll(tile, frame, { engaged, undo: host.scrollGuard === 'undo' })
+			: undefined;
+		const undeclare = scrolling && declareOwnScrolling(scrolling);
+		// The keyboard only goes into the tile when the user takes it there.
+		const focusing = kit.guardFocus(tile, frame, {
+			engaged,
+			enterLabel: `Use the keyboard in ${name}`
+		});
+
+		const events = new AbortController();
+		const { signal } = events;
+		tile.addEventListener('load', () => (loading = false), { signal });
+		tile.addEventListener(
+			'error',
+			(event) => {
+				const { error, reason, stage } = event as Partial<TileErrorEvent & TileLoadErrorEvent>;
+				// Seen in Chromium when a tile starts just after others were closed: its worker is
+				// refused once, and a second start goes through. So it is tried once more.
+				if (!again && (reason === 'worker' || reason === 'frame')) {
+					end?.();
+					end = undefined;
+					relimit = undefined;
+					loading = true;
+					setTimeout(async () => {
+						await host.settled();
+						if (mine === attempt && box) mount(tile, kit, true);
+					}, 1500);
+					return;
+				}
+				stop(tileProblem(error ? error.code : reason, stage));
+			},
+			{ signal }
+		);
+		tile.addEventListener('stopped', (event) => stop(tileProblem((event as StoppedEvent).reason)), {
+			signal
+		});
+
+		let limited = '';
+		relimit = (restore = false) => {
+			pick();
+			const limits = limitsNow();
+			const same = limited === (limited = JSON.stringify(limits));
+			if (same && !restore) return;
+			sizer.setLimits(limits);
+			// Back in place, a tile that asked for nothing returns to the size it started at.
+			if (restore)
+				sizer.request({
+					height: asked ?? tileStartSize(sizing, place.clientWidth, inlineLimits()).height
+				});
+		};
+		const resized = new ResizeObserver(() => relimit?.());
+		resized.observe(place);
+		window.addEventListener('resize', () => relimit?.(), { signal });
+
+		// A tile nobody is looking at is stopped: scrolled away, hidden with its page, or in a
+		// tab that is not shown.
+		let away: ReturnType<typeof setTimeout> | undefined;
+		let visible = true;
+		const watch = () => {
+			const shown = visible && document.visibilityState === 'visible';
+			host.seen(key, shown);
+			clearTimeout(away);
+			away = shown
+				? undefined
+				: setTimeout(
+						() => stop(undefined, { refocus: false }),
+						// In a tab that is not shown, Chromium pauses a tile's media (the frame refuses
+						// `media-playback-while-not-visible`). Firefox and Safari do not: there a
+						// hidden tile is stopped as soon as one scrolled away is.
+						visible && support.contained ? host.closeAfterHidden : host.closeAfter
+					);
+		};
+		const seen = new IntersectionObserver((entries) => {
+			visible = entries[entries.length - 1].isIntersecting;
+			watch();
+		});
+		seen.observe(shell!);
+		document.addEventListener('visibilitychange', watch, { signal });
+
+		end = () => {
+			events.abort();
+			clearTimeout(away);
+			seen.disconnect();
+			resized.disconnect();
+			sizer.stop();
+			links.stop();
+			picking?.stop();
+			focusing.stop();
+			undeclare?.();
+			scrolling?.stop();
+			// Removes the frame, unregisters the tile's worker and has its origin wiped.
+			host.closing(tile.close());
+		};
+	}
+
+	/**
+	 * Stops the tile. Resolves once the history is back where it was before the tile started,
+	 * whatever the tile added to it. `unwind: false` leaves the history alone, for a
+	 * navigation that is under way.
+	 */
+	function stop(message?: string, { refocus = true, unwind = true } = {}): Promise<void> {
+		const running = phase === 'running';
+		attempt++;
+		// The frame goes first: only then are its history entries dead and safe to step over.
+		end?.();
+		end = undefined;
+		relimit = undefined;
+		host.end(key);
+		leave();
+		entry = undefined;
+		phase = 'idle';
+		loading = false;
+		problem = message;
+		const settled = tracked ? past.end({ keep: !unwind }) : Promise.resolve();
+		tracked = false;
+		if (!running) return settled;
+		onstop?.();
+		if (refocus) void tick().then(() => playButton?.focus({ preventScroll: true }));
+		return settled;
+	}
+
+	// Over the page: the same element, shown as a modal dialog. It is not moved, since moving
+	// a frame reloads it; a modal dialog makes the page behind it inert and keeps Tab inside.
+	function enter() {
+		if (!shell || modal) return;
+		shell.removeAttribute('open');
+		shell.showModal();
+		modal = true;
+		mode = 'fullscreen';
+		stopButton?.focus({ preventScroll: true });
+		overflow = document.documentElement.style.overflow;
+		document.documentElement.style.overflow = 'hidden';
+		// One history entry, so that the browser's back button closes it. Kept on top of
+		// whatever the tile adds, so that Back reaches the page and not only the tile.
+		entry = past.push();
+		clearInterval(topping);
+		topping = setInterval(() => (entry = past.retop(entry)), 250);
+	}
+	function leave() {
+		if (!modal) return;
+		clearInterval(topping);
+		modal = false;
+		mode = 'inline';
+		if (shell?.isConnected) {
+			shell.close();
+			shell.setAttribute('open', '');
+		}
+		document.documentElement.style.overflow = overflow ?? '';
+	}
+	function expand() {
+		enter();
+		void tick().then(() => relimit?.());
+	}
+	function collapse() {
+		leave();
+		// The entry goes at once where the tile added nothing after it; else when the tile stops.
+		void past.drop(entry);
+		entry = undefined;
+		stopButton?.focus({ preventScroll: true });
+		void tick().then(() => relimit?.(true));
+	}
+	// The author's link in the bar of a tile over the page: the tile is stopped and the history
+	// put back first, then the link is followed, from the card.
+	async function visit(event: MouseEvent) {
+		if (!modal || event.metaKey || event.ctrlKey || event.shiftKey || event.button) return;
+		event.preventDefault();
+		await stop(undefined, { refocus: false });
+		await tick();
+		root?.querySelector<HTMLAnchorElement>('a[data-tile-author]')?.click();
+	}
+	// Back, from the entry of a tile over the page.
+	function onpopstate() {
+		if (modal && entry && past.current() !== entry) void stop();
+	}
+
+	// The app's verdict can change under a running tile (its author was just blocked).
+	$effect(() => {
+		if (!playable) untrack(() => phase !== 'idle' && void stop(reason));
+	});
+
+	// Removed while running. Where a navigation has already moved the page on, the history is
+	// left as it is; where the player just went (its post was filtered, a list was rebuilt),
+	// its entries are taken back.
+	onDestroy(() => void stop(undefined, { refocus: false }));
+</script>
+
+<svelte:window {onpopstate} />
+
+{#snippet credit(lead: string, named = '')}
+	<span class="flex min-w-12 items-center gap-1.5">
+		<Icon img={Blocks} size={14} class="shrink-0" />
+		{#if named}<span
+				data-tile-name
+				class="min-w-0 shrink-[9] truncate font-medium text-base-950 dark:text-base-50"
+				>{named}</span
+			><span aria-hidden="true">·</span>{/if}
+		<span class="min-w-0 truncate"
+			>{lead}
+			{#if profile}<a
+					href={profile}
+					data-tile-author
+					class={cn('font-medium', action, focus)}
+					onclickcapture={visit}>{byline}</a
+				>{:else}<span class="font-medium">{byline}</span>{/if}</span
+		>
+	</span>
+{/snippet}
+
+<div bind:this={root} data-tile={pointer.uri} class={cn('min-w-0 font-sans', className)}>
+	{#if phase === 'running'}
+		<!-- The border and the bar are the app's: what is inside them is the mini-app. -->
+		<dialog
+			bind:this={shell}
+			open
+			onclose={() => modal && stop()}
+			aria-label={tileName ? `${tileName}, a mini-app by ${byline}` : `Mini-app by ${byline}`}
+			oncancel={(event) => {
+				event.preventDefault();
+				stop();
+			}}
+			class={cn(
+				'm-0 max-h-none max-w-none p-0 text-base-950 dark:text-base-50',
+				mode === 'fullscreen'
+					? 'fixed inset-0 flex h-dvh w-dvw flex-col overflow-hidden border-0 bg-base-50 pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] dark:bg-base-950'
+					: cn('static block w-full overflow-visible rounded-ui border-2 bg-transparent', line)
+			)}
+		>
+			<header
+				bind:this={bar}
+				class={cn(
+					'flex shrink-0 items-center gap-2 border-b pl-3 text-xs',
+					// In place the bar follows the page down: it is on screen while any of the tile is.
+					mode === 'fullscreen'
+						? 'py-1.5 pr-1.5 text-sm'
+						: 'sticky z-2 rounded-t-[inherit] py-0.5 pr-0.5',
+					line,
+					recess,
+					muted
+				)}
+				style:top={mode === 'inline' ? (typeof top === 'number' ? `${top}px` : top) : undefined}
+			>
+				<span class="flex min-w-0 flex-1 items-center gap-2">
+					{@render credit('Mini-app by', tileName)}
+					{#if changed}<span class="min-w-0 shrink-[99] truncate">· republished since posted</span
+						>{/if}
+				</span>
+				{#if mode === 'fullscreen'}
+					{#if collapsible}
+						<IconButton label="Show in post" size="sm" onclick={collapse}
+							><Icon img={Minimize2} size={15} /></IconButton
+						>
+					{/if}
+				{:else if allowFullscreen && !loading}
+					<IconButton label="Full screen" size="sm" onclick={expand}
+						><Icon img={Maximize2} size={15} /></IconButton
+					>
+				{/if}
+				<IconButton bind:ref={stopButton} label="Stop mini-app" size="sm" onclick={() => stop()}
+					><Icon img={X} size={16} /></IconButton
+				>
+			</header>
+			<div
+				bind:this={box}
+				class={cn(
+					'relative min-h-0 overflow-hidden bg-base-50 dark:bg-base-950',
+					mode === 'fullscreen' ? 'flex-1' : 'rounded-b-[inherit]'
+				)}
+				style:min-height={loading && mode === 'inline' ? `${reserved}px` : undefined}
+			>
+				{#if loading}
+					<p
+						role="status"
+						class={cn(
+							'pointer-events-none absolute inset-0 z-1 flex items-center justify-center text-sm',
+							recess,
+							muted
+						)}
+					>
+						Loading…
+					</p>
+				{/if}
+			</div>
+			{#if mode === 'fullscreen'}
+				<!-- Tab out of the tile's last field lands on the bar, not outside the page. Never
+				     holds the focus itself: it hands it to the stop button at once. -->
+				<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+				<span tabindex="0" data-tile-return onfocus={() => stopButton?.focus()}></span>
+			{/if}
+			<div
+				bind:this={prompts}
+				class="tile-prompts [--tile-accent:var(--accent-700)] [--tile-bg:var(--base-50)] [--tile-fg:var(--base-950)] [--tile-line:var(--base-300)] dark:[--tile-accent:var(--accent-300)] dark:[--tile-bg:var(--base-925)] dark:[--tile-fg:var(--base-50)] dark:[--tile-line:var(--base-800)]"
+			></div>
+		</dialog>
+	{:else}
+		<div class={cn('overflow-hidden rounded-ui border', line)}>
+			{#if phase === 'note'}
+				<div
+					bind:this={note}
+					role="alertdialog"
+					tabindex="-1"
+					aria-label="Before you run this mini-app"
+					aria-describedby="{uid}-note"
+					onkeydown={(event) => event.key === 'Escape' && cancel()}
+					class={cn('flex flex-col gap-3 px-4 py-3.5 text-sm', focus)}
+				>
+					<p id="{uid}-note">
+						This browser does not fully isolate mini-apps. This one, by <span class="font-medium"
+							>{byline}</span
+						>, could see your IP address and send out what you type into it.
+					</p>
+					<div class="flex gap-2">
+						<Button size="sm" onclick={accept}>Run anyway</Button>
+						<Button size="sm" variant="ghost" onclick={cancel}>Cancel</Button>
+					</div>
+				</div>
+			{:else}
+				{#if covered}
+					<div class="flex items-center justify-between gap-3 border-b px-4 py-2.5 {line}">
+						<span class={cn('text-sm', muted)}>{warning}</span>
+						{#if playable}
+							<button
+								type="button"
+								class={cn('cursor-pointer text-sm font-medium', action, focus)}
+								onclick={() => (acknowledged = true)}>Show</button
+							>
+						{/if}
+					</div>
+				{:else}
+					<button
+						bind:this={playButton}
+						type="button"
+						disabled={!playable}
+						aria-label="Play mini-app by {byline}"
+						aria-describedby="{uid}-heading"
+						onclick={play}
+						class={cn(
+							'group relative block w-full cursor-pointer overflow-hidden disabled:cursor-default',
+							picture ? 'aspect-[1.91/1] bg-black' : cn('h-24', recess),
+							focus,
+							'focus-visible:-outline-offset-2'
+						)}
+					>
+						{#if picture}
+							<img
+								src={picture}
+								alt=""
+								decoding="async"
+								class="absolute inset-0 size-full object-cover"
+								onerror={() => (failed = image)}
+							/>
+						{/if}
+						{#if playable}
+							<span
+								class="absolute top-1/2 left-1/2 flex size-12 -translate-1/2 items-center justify-center rounded-full bg-accent-400 text-base-950 transition-transform duration-(--atmo-duration) group-hover:scale-105 motion-reduce:transition-none"
+								><Icon img={Play} size={20} class="translate-x-px" /></span
+							>
+						{/if}
+					</button>
+				{/if}
+				<div class="flex flex-col gap-1 px-4 py-3">
+					<span
+						id="{uid}-heading"
+						class="line-clamp-2 text-[15px] leading-snug font-semibold wrap-anywhere"
+						>{heading}</span
+					>
+					{#if description}<span class={cn('line-clamp-2 text-sm leading-snug', muted)}
+							>{description}</span
+						>{/if}
+					<span class={cn('mt-1.5 border-t pt-2 text-xs', line, muted)}
+						>{@render credit('Runs a mini-app by')}</span
+					>
+					{#if problem || (!playable && reason)}
+						<span role={problem ? 'alert' : undefined} class={cn('text-sm', muted)}
+							>{problem ?? reason}</span
+						>
+					{/if}
+				</div>
+			{/if}
+		</div>
+	{/if}
+</div>
+
+<style>
+	/* The loader's own link prompt, in the app's look. Its inline styles need overriding. */
+	.tile-prompts :global(.tile-link-dialog) {
+		/* Centred, as a dialog is before a CSS reset takes its margin; the loader moves it clear of the tile. */
+		margin: auto;
+		padding: 1.25rem;
+		border: 1px solid var(--tile-line) !important;
+		border-radius: 14px !important;
+		background: var(--tile-bg);
+		color: var(--tile-fg);
+		font-size: 0.875rem;
+	}
+	.tile-prompts :global(.tile-link-dialog::backdrop) {
+		background: rgb(0 0 0 / 0.55);
+	}
+	.tile-prompts :global(.tile-link-host) {
+		font-size: 1.125rem !important;
+		font-weight: 600 !important;
+	}
+	.tile-prompts :global(.tile-link-dismiss),
+	.tile-prompts :global(.tile-link-open) {
+		border: 1px solid var(--tile-line) !important;
+		border-radius: 10px !important;
+		background: transparent;
+		color: inherit;
+		font-size: 0.8125rem !important;
+		font-weight: 500;
+		cursor: pointer;
+	}
+	.tile-prompts :global(.tile-link-open) {
+		border-color: var(--tile-accent) !important;
+		color: var(--tile-accent);
+	}
+	.tile-prompts :global(.tile-link-open[aria-disabled='true']) {
+		cursor: default;
+	}
+</style>

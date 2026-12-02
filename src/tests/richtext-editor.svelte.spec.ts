@@ -3,6 +3,8 @@ import { describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import RichTextEditor from '../lib/components/RichTextEditor.svelte';
 import type { RichTextEditorContent } from '../lib/components/RichTextEditor.svelte';
+import type { Editor } from '@tiptap/core';
+import RichTextEditorHandleFixture from './RichTextEditorHandleFixture.svelte';
 import type { LinkEmbed } from '../lib/embeds/types.js';
 import { parseRichText, sameRichText } from '../lib/richtext.js';
 
@@ -237,5 +239,82 @@ describe('embeds while editing', () => {
 		await caretToEnd(box.element());
 		await userEvent.keyboard('*bye*');
 		expect(last()?.text).toBe(`Hi\n${post}\n*bye*`);
+	});
+});
+
+describe('at-URI embeds while editing', () => {
+	const tile = 'at://did:plc:izttpdp3l6vss5crelt5kcux/ing.dasl.masl/3n3p2o7y7g22o';
+	const atEmbed: LinkEmbed<{ id: string }> = {
+		...testEmbed,
+		id: 'at',
+		matchAtUri: ({ rkey }) => ({ id: rkey })
+	};
+
+	it('embeds a pasted or typed at-URI line only for an embed that takes it', async () => {
+		const { box, last } = setup({ embeds: [atEmbed] });
+		await expect.element(box).toBeVisible();
+		await box.click();
+		pasteText(box.element(), tile);
+		await expect.element(page.getByTestId('link-embed-fixture')).toHaveTextContent('3n3p2o7y7g22o');
+		await userEvent.keyboard(`${tile.replace('3n3p2o7y7g22o', 'typed')}{Enter}`);
+		await expect.element(page.getByText('typed', { exact: true })).toBeVisible();
+		expect(last()?.text).toBe(`${tile}
+
+${tile.replace('3n3p2o7y7g22o', 'typed')}`);
+	});
+
+	it('loads an at-URI line as its embed and leaves it text without one', async () => {
+		const { container } = setup({ embeds: [testEmbed], value: tile });
+		await expect.element(page.getByRole('textbox')).toHaveTextContent(tile);
+		expect(container.querySelector('[data-link-embed]')).toBeNull();
+		const other = setup({ embeds: [atEmbed], value: `Hi\n${tile}` });
+		await expect.element(page.getByTestId('link-embed-fixture')).toBeVisible();
+		other.unmount();
+	});
+
+	it('turns a pasted at-URI embed back into text on undo', async () => {
+		const { box, last, container } = setup({ embeds: [atEmbed] });
+		await expect.element(box).toBeVisible();
+		await box.click();
+		pasteText(box.element(), tile);
+		await expect.element(page.getByTestId('link-embed-fixture')).toBeVisible();
+		const mod = /Mac|iPhone|iPad/.test(navigator.platform) ? 'Meta' : 'Control';
+		await userEvent.keyboard(`{${mod}>}z{/${mod}}`);
+		await expect.element(box).toHaveTextContent(tile);
+		expect(container.querySelector('[data-link-embed]')).toBeNull();
+		expect(last()?.text).toBe(tile);
+	});
+
+	it('reads embeds from HTML: at-URIs, never anything else', async () => {
+		let editor: Editor | undefined;
+		const onupdate = vi.fn<(content: RichTextEditorContent) => void>();
+		render(RichTextEditorHandleFixture, {
+			label: 'Description',
+			markdown: true,
+			embeds: [atEmbed],
+			onupdate,
+			onready: (created: Editor) => (editor = created)
+		} as never);
+		await expect.poll(() => editor).toBeTruthy();
+		editor!.commands.setContent(
+			`<div data-link-embed="${tile}"></div><div data-link-embed="at://did:plc:x/a.b/c?d"></div><div data-link-embed="javascript:alert(1)"></div><p>end</p>`,
+			{ emitUpdate: true }
+		);
+		await expect.element(page.getByTestId('link-embed-fixture')).toHaveTextContent('3n3p2o7y7g22o');
+		expect(document.querySelectorAll('[data-link-embed]')).toHaveLength(1);
+		expect(onupdate.mock.calls.at(-1)?.[0].text).toBe(`${tile}\n\nend`);
+	});
+
+	it('never makes a pasted at-URI a link on a selection', async () => {
+		const { box, last, container } = setup({ embeds: [atEmbed], value: 'a word' });
+		await expect.element(box).toHaveTextContent('a word');
+		await box.click();
+		const text = box.element().querySelector('p')!.firstChild!;
+		window.getSelection()!.setBaseAndExtent(text, 2, text, 6);
+		await new Promise((resolve) => setTimeout(resolve, 50));
+		pasteText(box.element(), tile);
+		expect(container.querySelector('a')).toBeNull();
+		expect(container.querySelector('[data-link-embed]')).toBeNull();
+		expect(last()?.text).toBe(`a ${tile}`);
 	});
 });

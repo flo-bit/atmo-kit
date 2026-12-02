@@ -1,0 +1,320 @@
+# Mini-apps (DASL web tiles)
+
+A [web tile](https://dasl.ing/tiles.html) is a small self-contained app: an `ing.dasl.masl`
+record in its author's repository, with every file a blob on the author's PDS. `TilePlayer`
+shows a tile's card and, after a click, runs the tile in a sandboxed frame with
+[`@dasl/tile-loader`](https://www.npmjs.com/package/@dasl/tile-loader).
+
+| Import                     | Contents                                                                           |
+| -------------------------- | ---------------------------------------------------------------------------------- |
+| `@atmo-dev/kit/tiles-data` | Pointer parsing, sizing rules, the run cap, browser support, `loadTileCard`. No UI |
+| `@atmo-dev/kit/tiles`      | The same, plus `TilePlayer`, `createTileHost` and `tileLinkEmbed`                  |
+
+Neither is in the main entry, and the loader itself is imported only when someone first
+presses Play, so apps that never run a tile do not ship it.
+
+The app owns: finding the pointer (in a post, a list, a page), the author's handle and profile
+link, moderation, and which loading server to use. Kit owns everything from the card to the
+running frame.
+
+## Use
+
+```svelte
+<script lang="ts">
+	import { TilePlayer, createTileHost, parseTilePointer } from '@atmo-dev/kit/tiles';
+
+	// Once for the app: one loader, one count of running tiles.
+	const host = createTileHost({ loadDomain: 'load.webtil.es', maxRunning: 2 });
+
+	let { post, author, verdict } = $props();
+	// mu writes the pointer into a post's link card as `external.tile = { uri, cid }`.
+	const pointer = $derived(parseTilePointer(post.record.embed?.external?.tile));
+</script>
+
+{#if pointer}
+	<TilePlayer
+		{pointer}
+		{host}
+		title={post.embed.external.title}
+		description={post.embed.external.description}
+		image={post.embed.external.thumb}
+		author={{ did: author.did, handle: author.handle, href: `/profile/${author.handle}` }}
+		playable={verdict.playable}
+		reason={verdict.reason}
+		warning={verdict.warning}
+		chrome={80}
+	/>
+{/if}
+```
+
+| Prop                            | Purpose                                                                                                                                           |
+| ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `pointer`                       | Which tile, from `parseTilePointer`. Its DID is the account loaded from and named                                                                 |
+| `title`, `description`, `image` | The card: the **post's** words and picture, which need not be the tile author's. Nothing of the tile is fetched for it                            |
+| `author`                        | `{ did, handle?, href? }` for the author line; ignored unless `did` is the pointer's. `href` is a path                                            |
+| `playable`, `reason`            | The app's moderation verdict. `false` leaves the card without a way to start it, with `reason` under it                                           |
+| `warning`                       | A content warning: the picture is covered until "Show", which takes one more click before Play                                                    |
+| `presentation`                  | `'inline'` (default) or `'fullscreen'`: where a tile opens                                                                                        |
+| `allowFullscreen`               | `false` keeps every tile in place and hides the expand button                                                                                     |
+| `chrome`                        | Height of the app's own bars in pixels. A tile in place is at most the window's height less this                                                  |
+| `top`                           | Height of what the app keeps at the top of the window, in pixels or as a CSS length. The bar of a tile in place stops there when the page scrolls |
+| `pin`                           | Refuse a tile whose record is not the one the pointer's CID names. Off: it runs, and its bar says "republished since posted"                      |
+| `host`                          | From `createTileHost`; `defaultTileHost()` unless given                                                                                           |
+| `support`                       | Override browser detection (`tileSupport()`), for tests                                                                                           |
+| `onplay`, `onstop`              | Called when a tile starts and when it stops, whatever stopped it                                                                                  |
+
+`createTileHost(options)`:
+
+| Option                      | Default          | Purpose                                                                        |
+| --------------------------- | ---------------- | ------------------------------------------------------------------------------ |
+| `loadDomain`                | `load.webtil.es` | The loading server: a host, or a full origin when not https on 443             |
+| `maxRunning`                | 2                | Tiles running at once. Starting another stops the one longest out of view      |
+| `closeAfter`                | 3000 ms          | How long a running tile may be scrolled out of view                            |
+| `closeAfterHidden`          | 30000 ms         | How long one may run in a tab that is not shown, in Chromium (see below)       |
+| `startDeadline`             | 20000 ms         | How long a tile gets to start before it is reported as failed                  |
+| `scrollGuard`               | `'undo'`         | What is done about a tile that scrolls the page: `'undo'`, `'gate'` or `false` |
+| `noticeSeen`/`onNoticeSeen` | `localStorage`   | Where "this person has read the browser note" is kept                          |
+
+`host.stopAll()` stops every running tile: call it when the app navigates, so that nothing
+keeps running or sounding under the next screen. See "The history" below for what a
+navigation leaves behind.
+
+## A line that is a tile
+
+`tileLinkEmbed` shows a line that is nothing but a tile's at-URI as a `TilePlayer`, in
+`RichText` and in `RichTextEditor`, loaded ahead on the server like other link embeds.
+
+`loadCard` runs on the server (`loadLinkEmbedData`) and, whenever nothing was loaded ahead, in
+the browser: in the editor and after client-side navigation. Do not call `loadTileCard` there
+directly, or readers contact the author's DID directory and PDS before they press Play. Serve
+the card from the app instead:
+
+```ts
+// src/routes/api/tile-card/+server.ts: the card, cached, with the app's verdict
+import { json } from '@sveltejs/kit';
+import { loadTileCard, parseTilePointer } from '@atmo-dev/kit/tiles-data';
+
+export async function GET({ url, fetch }) {
+	const pointer = parseTilePointer(url.searchParams.get('uri'));
+	if (!pointer) return json(null, { status: 400 });
+	// The app's own cache, e.g. KV or the Cache API, keyed by pointer.uri.
+	const card = await cached(pointer.uri, () => loadTileCard(pointer, { fetch }));
+	return json(card && { ...card, ...moderation(pointer.did) });
+}
+```
+
+```ts
+// src/lib/link-embeds.ts: the same list for the layout, +page.ts and +page.server.ts
+import { defaultLinkEmbeds } from '@atmo-dev/kit';
+import { createTileHost, tileLinkEmbed } from '@atmo-dev/kit/tiles';
+
+export const tileHost = createTileHost();
+export const linkEmbeds = [
+	tileLinkEmbed({
+		host: tileHost,
+		loadCard: async (pointer, { fetch = globalThis.fetch, signal }) => {
+			const response = await fetch(`/api/tile-card?uri=${encodeURIComponent(pointer.uri)}`, {
+				signal
+			});
+			if (response.status === 400 || response.status === 404) return null;
+			if (!response.ok) throw new Error('No card');
+			return response.json();
+		},
+		authorHref: (did, handle) => `/profile/${handle ?? did}`,
+		top: 64
+	}),
+	...defaultLinkEmbeds
+];
+```
+
+On the server, `loadLinkEmbedData(content, linkEmbeds, { fetch })` with the request's `fetch`
+reaches the endpoint without a network round trip.
+
+| Option                                                     | Purpose                                                                                                                                                                     |
+| ---------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `loadCard(pointer, { fetch, signal })`                     | The card: `{ title?, description?, image?, author?: { did, handle? }, playable?, reason?, warning? }`, or null for no such tile                                             |
+| `verdict(pointer, card)`                                   | `{ playable?, reason?, warning? }` by `pointer.did`, wherever the card renders (server and browser). Either it or the card can block; its `reason` and `warning` come first |
+| `authorHref(did, handle?)`                                 | The author line's link, a path in the app                                                                                                                                   |
+| `host`, `presentation`, `allowFullscreen`, `chrome`, `top` | As for `TilePlayer`                                                                                                                                                         |
+
+Only `at://<did>/ing.dasl.masl/<rkey>` matches (`parseTilePointer`): an at-URI with a handle
+stays text. Without `loadCard` the card shows "Mini-app" and the author's DID; with it, the
+line stays text until the card has loaded, and when `loadCard` resolves to null. The tile
+itself still waits for Play: the embed loads its card when shown, so `loadLinkEmbedData` loads
+cards ahead, but nothing of the tile. The embed has `requests: 'app'`: the card comes from
+the app, so `clickToLoad` puts no load button before it (Play is the click) and only leaves out
+its picture, which comes from an image CDN.
+
+A record key may contain `.`, `_` and `~`. A full stop at the end of the line is part of the
+at-URI, so `at://…/3n3p2o7y7g22o.` names another record, which is not found, and the line stays
+text. Markdown reads `_a_` and `~~a~~` in a record key as formatting; tile record keys are TIDs,
+which have neither.
+
+`loadTileCard(pointer, { fetch, signal, timeout })` from `@atmo-dev/kit/tiles-data` reads a
+card from the tile's own record: it resolves the DID (`plc.directory`, or `did:web` on a public
+HTTPS host), reads the record from the author's PDS, and takes the manifest's `name`,
+`description`, first screenshot or icon (through Bluesky's image CDN; `image(did, cid)` to
+change that) and the handle from the AppView (`handle: false` to skip it). It follows no
+redirects, reads at most 1 MB a response and gives up after `timeout` (3 s). It only contacts
+public HTTPS hosts by name, not IP addresses, ports, `localhost` or other local names, but a
+public name can still lead to a private address: outside Cloudflare Workers, run it where the
+server cannot reach internal services. It does not moderate.
+
+## What it guarantees
+
+- **Nothing runs without a click.** The card is a picture and text the app passed in. The
+  loader, the record and the tile's files are fetched only after Play; an app that builds the
+  card from the record (`loadTileCard`) reads the record itself, on its server.
+- **The author is resolved once.** `parseTilePointer` accepts only `at://<did>/ing.dasl.masl/<rkey>`
+  with a `did:plc` or a `did:web` on a bare host: no handles, no query. The DID in the pointer
+  is the one the label names and the one the loader is given; the player also checks that the
+  loaded tile's address is that DID's. Do your moderation and profile lookup by `pointer.did`.
+- **The library's loader, unchanged.** `ATTileLoader` fetches the record and blobs from the
+  author's PDS, checks every blob against its CID, and keeps its size limits (10 MiB a file,
+  25 MiB a tile), timeouts and no-redirect rule. There is no proxy.
+- **Whose words are whose.** A post can point at someone else's tile under a title and
+  picture of the poster's choosing. The card shows those as the post's, with "Runs a mini-app
+  by @author" set apart beneath them, and its Play button is named "Play mini-app by @author".
+  Once the tile has loaded, the bar, the dialog's label and the frame's title name it by the
+  `name` in its own manifest (one line, 60 characters at most), never by the post's title.
+  For a line that is only a tile's at-URI there is no post around it: with `loadTileCard`
+  the card's words and picture come from the tile's own record, the author's own, and can
+  be shown as its title.
+- **A visible boundary.** A running tile sits inside a border with a bar that says "Mini-app by
+  @author" (linking to `author.href`) and has a stop button. Over the page, the same bar stays
+  at the top.
+- **Links go through a prompt.** A tile can open nothing. A link out is a request over the link
+  protocol: refused unless the user has just pressed or typed inside that tile, then shown in
+  the loader's own prompt with the host and the whole address, which opens it in a new tab
+  with no opener.
+- **Keyboard.** The frame is out of the tab order. In its place is a stop that says "Use the
+  keyboard in …" (Enter, then Tab, goes in). A tile that takes the keyboard by itself has it
+  given back, and one that keeps trying is stopped. The bar's buttons are always reachable.
+- **Press to use, in place.** A tile in a post takes input once started. A press elsewhere
+  on the page, Escape, or the tile leaving the view puts a layer of the page's own back over
+  it, so that a wheel or a finger crossing it scrolls the page; a press on it picks the tile
+  again. Over the page there is no such layer.
+- **A tile cannot move the page.** A tile can scroll the page it is in, by asking for
+  something of its own to be brought into view. The loader's scroll guard is on
+  (`scrollGuard: 'undo'`): such a move is taken back before it is painted, presses are kept off
+  what an unexplained move slid under the pointer, and a tile that pulls the page back against
+  the user three times in ten seconds is stopped ("Stopped: it kept moving the page."). While a
+  tile runs, the page's own `scrollTo`, `scrollBy`, `scroll`, `scrollIntoView` and `focus` are
+  wrapped so that the page's own scrolling is known for its own. `'gate'` takes nothing back
+  and only keeps presses off; `false` turns it off. What the guard cannot tell from the user's
+  own scrolling (a mouse inside the tile, a finger that may be on it) stands, with presses
+  kept off for a moment: see the loader's README, "Scrolling".
+- **A tile nobody is looking at stops.** Scrolled out of view for `closeAfter`, removed from
+  the page, or over the cap: the frame is removed, the tile's service worker unregistered and
+  its throwaway origin wiped. In a tab that is not shown, Chromium pauses a tile's media (the
+  frame refuses `media-playback-while-not-visible`), so the tile is kept for
+  `closeAfterHidden`. Firefox and Safari do not pause it, so there a hidden tile is stopped
+  after `closeAfter`, as one scrolled away is: its sound does not go on in the background.
+- **Browser features are refused.** The frame refuses every feature the loader can refuse
+  (camera, microphone, geolocation, clipboard reading, autoplay, fullscreen, gamepad, …), has no
+  dialogs and no downloads, and is credentialless.
+
+## The history
+
+History is shared by a page and every frame in it, and a tile can add entries of its own
+(`history.pushState` in its frame); no sandbox stops that. In Chromium and WebKit those
+entries outlive the frame, each one a press of Back that does nothing. The player also adds
+an entry itself while a tile is over the page, so that Back closes it.
+
+- When the last running tile stops (Stop, Escape, Back, the cap, scrolled away, removed from
+  the page), the page steps back to where the history stood before the first one started,
+  however many entries were added. This takes one or two steps and is over in well under a
+  second; `onstop` is called before it, and the player's own navigation (the author link in
+  the bar) waits for it.
+- Over the page, the player keeps an entry of its own on top of whatever the tile adds, so the
+  first press of Back closes the tile.
+- **When the app navigates away while a tile runs, nothing is taken back**: stepping through
+  the history would race the navigation. `host.stopAll()` only stops the tiles. Entries a tile
+  added then stay, in Chromium and WebKit: after coming back to that page, Back needs one
+  more press for each. An app that wants them gone cancels its navigation while
+  `host.historyDirty` is true, awaits `host.stopAll({ unwind: true })`, and navigates again.
+- The player uses the History API directly and copies `history.state` onto its own entry
+  without reading it, so a router that keeps its place there (SvelteKit does) sees the same
+  place. In development SvelteKit warns about this once (`history_api_conflict`). Its own way
+  of adding an entry is not used: the component would have to import the router.
+
+## In place or over the page
+
+A tile runs in place of its card, or over the page: a modal that fills the window (safe
+areas respected), with the bar on top. This is not the browser's Fullscreen API.
+
+1. The app decides first: `presentation="fullscreen"` opens every tile over the page.
+2. With `presentation="inline"`, a tile opens in place unless its manifest says it cannot work
+   there: `sizing.minWidth` wider than the column, or `sizing.minHeight` taller than what fits
+   in the window (`needsFullscreen`). Then it opens over the page.
+3. `allowFullscreen={false}` turns rule 2 and the expand button off.
+4. The user can expand a tile running in place and put it back. The frame is not moved, so
+   **the tile keeps running**: it is not restarted either way.
+
+Over the page: the stop button, the browser's back button and Escape close it and stop the
+tile; focus stays inside and returns to the card's Play button; the page behind does not
+scroll. The tile gets exactly the window less the bar.
+
+Escape only closes it while the keyboard is on the bar. Once the user has clicked or tabbed
+into the tile, every key goes to the tile, Escape included, and the page hears none of them.
+The ways back from there: Tab past the tile's last field or Shift+Tab before its first, which
+land on the bar and on the "Use the keyboard in …" stop (then Escape closes); and the browser's
+Back, which closes the tile at the first press even when the tile has added history entries of
+its own. A tile that keeps every key to itself, Tab and the browser's Back shortcut with them,
+leaves a keyboard-only user the browser's own controls and a pointer: no page can take keys
+back from a frame that has them.
+
+The tiles spec has no field for a preferred presentation, and Kit invents none. `sizing`
+(`width`, `height`, `min*`, `max*`, `fit`) is all a manifest says, and a designed size larger
+than the column is treated as a wish, not a need. A proper field could look like
+`sizing.display: 'inline' | 'expanded'`, a hint the context may ignore.
+
+Sizes are settled by the rules every tile host shares (`resolveSize` in `@dasl/tile-lexicon`):
+what the tile asks for, inside its manifest's range, inside the host's limits, never under
+48 pixels. The width is always the host's. `tileLimits`, `tileStartSize` and
+`tilePresentation` are exported for apps that need the same answers elsewhere.
+
+## Firefox, Safari and iOS
+
+Only Chromium closes every way out of a tile's origin. Firefox and Safari (every browser on
+iOS included) do not block WebRTC and ignore credentialless frames, so a tile there can reach
+a server its author chose: it can learn the viewer's IP address and send out what is typed
+into it. Kit's choice:
+
+- Tiles still run there, with the same boundary, label, click to start and link prompt.
+- Before the **first** run in such a browser, the card shows a short note naming the author
+  and the risk, with "Run anyway" and "Cancel". It is remembered on the device.
+
+An app that would rather not run tiles there at all passes `playable={tileSupport().contained}`.
+
+When the loader cannot work, the card comes back with a plain line under it, never a broken
+frame: third-party storage blocked ("Mini-apps need third-party storage, which this browser is
+blocking."), a browser too old for the runtime, the loading server not answering, a tile that
+no longer exists or is too large. `tileProblem(code)` has the wording. The loader's own
+messages are never shown: they can carry text a tile's author chose.
+
+## What depends on the loading server
+
+Every running tile is served from `loadDomain` and its subdomains: the dock, the runtime and
+its service worker. Cards do not depend on it. If it is down, pressing Play shows "Loading…"
+and then, after `startDeadline`, "The mini-app service is not answering." Whoever runs that
+server is trusted with the sandbox: it could serve a runtime that does not contain a tile.
+It never sees the app's own origin data, cookies or sessions.
+
+## Known gaps
+
+- Seen in Chromium: a tile started right after others were closed is sometimes refused its
+  service worker once. The player closes it and starts it once more before reporting a failure.
+
+## Defaults worth knowing
+
+- `playable` defaults to `true`: an app that passes no moderation verdict plays everything.
+- `author.href` is only used when it is a path in the app (`/…`); anything else is not linked.
+- "Contained" means any Chromium, whatever its version (`tileSupport`). A Chromium too old to
+  enforce `Connection-Allowlist` gets no note; the loader's WebRTC budget guard still runs
+  there.
+
+## Not included
+
+Posting a tile, an install or "apps" page, reporting a tile, labels on the tile record itself
+(apps moderate by author), and saved state: a tile's storage is wiped whenever it stops.

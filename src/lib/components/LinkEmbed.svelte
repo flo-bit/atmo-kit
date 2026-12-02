@@ -28,6 +28,10 @@
 
 	const context = linkEmbedOptions();
 	let match = $derived(resolveLinkEmbed(url, embeds ?? selectLinkEmbeds(true, context())));
+	let asked = $derived.by(() => {
+		const setting = clickToLoad ?? context().clickToLoad;
+		return !!match && (typeof setting === 'function' ? setting(match.embed) : !!setting);
+	});
 	let gated = $derived(!!match && isClickToLoad(match.embed, clickToLoad ?? context().clickToLoad));
 	// Consent belongs to this link, not to its position on the page.
 	let accepted = $state<string>();
@@ -64,7 +68,9 @@
 				class="text-accent-700 underline decoration-accent-700/40 underline-offset-2 hover:decoration-accent-700 dark:text-accent-300 dark:decoration-accent-300/40 dark:hover:decoration-accent-300"
 				>{url}</a
 			>
-		</p>{/if}
+		</p>
+		<!-- Not a web address (an at-URI): its text, never a link. -->
+	{:else if url}<p class="wrap-anywhere">{url}</p>{/if}
 {/snippet}
 
 {#if match && gated && accepted !== match.url}
@@ -74,5 +80,12 @@
 	>
 {:else if match && component}
 	{@const Embed = component}
-	<Embed url={match.url} ref={match.ref} {data} fallback={link} {socialClient} />
+	<Embed
+		url={match.url}
+		ref={match.ref}
+		{data}
+		fallback={link}
+		{socialClient}
+		clickToLoad={asked}
+	/>
 {:else}{@render link()}{/if}

@@ -17,8 +17,17 @@ export function parseRichText(text: string, options: RichTextParseOptions = {}):
 
 export { parseMarkdown, parsePlainText };
 export { richTextToMarkdown, sameRichText } from './richtext/serialize.js';
-export { richTextToPlainText, safeWebUrl, paragraphParts, CALLOUTS } from './richtext/document.js';
+export {
+	richTextToPlainText,
+	safeWebUrl,
+	paragraphParts,
+	isBareAtUri,
+	atUriParts,
+	CALLOUTS
+} from './richtext/document.js';
 export type {
+	AtUriParts,
+	ParagraphPartsOptions,
 	RichTextDocument,
 	RichTextBlock,
 	RichTextCallout,

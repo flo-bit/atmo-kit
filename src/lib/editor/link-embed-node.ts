@@ -5,7 +5,8 @@ import { mount, unmount } from 'svelte';
 import type { LinkEmbedOptions } from '../embeds/types.js';
 import type { PreferredSocialClient } from '../social/preferred-client.js';
 import { safeHttpUrl } from '../urls.js';
-import { bareUrl, LINK_EMBED } from './document.js';
+import { isBareAtUri } from '../richtext/document.js';
+import { bareEmbedTarget, LINK_EMBED } from './document.js';
 import EditorLinkEmbed from './EditorLinkEmbed.svelte';
 
 export type LinkEmbedNodeOptions = {
@@ -30,7 +31,7 @@ export function embedCurrentParagraph(editor: Editor, isEmbed: (url: string) => 
 		paragraph.firstChild.marks.length
 	)
 		return false;
-	const url = bareUrl(paragraph.textContent);
+	const url = bareEmbedTarget(paragraph.textContent);
 	if (!url || !isEmbed(url)) return false;
 	const depth = $from.depth;
 	const index = $from.index(depth - 1);
@@ -48,7 +49,7 @@ export function embedCurrentParagraph(editor: Editor, isEmbed: (url: string) => 
 
 /**
  * A link shown as its embed. It is not stored as anything special: in the text it is the URL
- * alone on its line, which the viewer shows as the same embed.
+ * (or at-URI) alone on its line, which the viewer shows as the same embed.
  */
 export const LinkEmbedNode = Node.create<LinkEmbedNodeOptions>({
 	name: LINK_EMBED,
@@ -61,7 +62,8 @@ export const LinkEmbedNode = Node.create<LinkEmbedNodeOptions>({
 		{
 			tag: 'div[data-link-embed]',
 			getAttrs: (element) => {
-				const url = safeHttpUrl(element.getAttribute('data-link-embed'));
+				const value = element.getAttribute('data-link-embed');
+				const url = safeHttpUrl(value) ?? isBareAtUri(value);
 				return url ? { url } : false;
 			}
 		}

@@ -8,7 +8,8 @@ export type CatalogGroup = {
 		| '@atmo-dev/kit'
 		| '@atmo-dev/kit/events'
 		| '@atmo-dev/kit/articles'
-		| '@atmo-dev/kit/streamplace';
+		| '@atmo-dev/kit/streamplace'
+		| '@atmo-dev/kit/tiles';
 	guide?: string;
 	example?: {
 		href: '/' | '/examples' | '/navigation' | '/login' | '/legal' | '/data';
@@ -317,6 +318,19 @@ export const catalog: CatalogGroup[] = [
 				'VideoCard',
 				'A recording with thumbnail, length and views.',
 				'streamplace/VideoCard.svelte'
+			)
+		]
+	},
+	{
+		id: 'tiles',
+		title: 'Mini-apps',
+		entry: '@atmo-dev/kit/tiles',
+		guide: 'tiles.md',
+		components: [
+			component(
+				'TilePlayer',
+				'A DASL web tile: its card, and the tile running in place or over the page.',
+				'tiles/TilePlayer.svelte'
 			)
 		]
 	}

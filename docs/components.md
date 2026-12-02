@@ -205,3 +205,12 @@ the data helpers and the channel store.
 | `StreamCard`       | A live stream with picture, viewers and a hover preview              |
 | `VideoCard`        | A recording with thumbnail, length and views                         |
 | `StreamChatPopups` | New chat messages shown briefly while the chat is hidden             |
+
+## Mini-apps
+
+Import from **`@atmo-dev/kit/tiles`**. See the [mini-apps guide](tiles.md) for the security
+model, full screen and browser support.
+
+| Component    | Purpose                                                                   |
+| ------------ | ------------------------------------------------------------------------- |
+| `TilePlayer` | A DASL web tile: its card, and the tile running in place or over the page |

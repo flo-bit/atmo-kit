@@ -100,12 +100,13 @@ export function linkEmbedUrls(
 		if (depth > MAX_RENDER_DEPTH || value === null || typeof value !== 'object') return;
 		if (Array.isArray(value)) return value.forEach((item) => walk(item, depth + 1));
 		const node = value as Record<string, unknown>;
-		if (node.type === 'paragraph') return add(paragraphParts(node.children, isEmbed));
+		if (node.type === 'paragraph')
+			return add(paragraphParts(node.children, isEmbed, { atUri: true }));
 		walk(node.children, depth + 1);
 		walk(node.items, depth + 1);
 	};
 	if (document?.markdown) walk(document.children, 0);
-	else add(plainTextParts(document, isEmbed));
+	else add(plainTextParts(document, isEmbed, { atUri: true }));
 	return [...urls];
 }
 

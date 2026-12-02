@@ -218,7 +218,8 @@ export type {
 	LinkEmbed as LinkEmbedDefinition,
 	LinkEmbedProps,
 	LinkEmbedOptions,
-	LinkEmbedLoadOptions
+	LinkEmbedLoadOptions,
+	AtUriParts
 } from './embeds/types.js';
 export {
 	defaultExternalEmbedProviders,
