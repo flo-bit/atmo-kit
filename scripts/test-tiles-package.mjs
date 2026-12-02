@@ -41,3 +41,13 @@ test('the loader is only imported lazily, and never from the main entry', () => 
 	const main = readFileSync(new URL('../dist/index.js', import.meta.url), 'utf8');
 	assert.doesNotMatch(main, /tiles/);
 });
+
+test('the tile loader and lexicon are pinned to exact versions', () => {
+	// Their code runs in every host page: a new release is adopted here on purpose, not by
+	// whatever an app's install resolves a range to.
+	const { dependencies } = JSON.parse(
+		readFileSync(new URL('../package.json', import.meta.url), 'utf8')
+	);
+	for (const name of ['@dasl/tile-loader', '@dasl/tile-lexicon'])
+		assert.match(dependencies[name], /^\d+\.\d+\.\d+$/, `${name} is ${dependencies[name]}`);
+});
