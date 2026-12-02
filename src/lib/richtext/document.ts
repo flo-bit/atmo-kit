@@ -138,6 +138,33 @@ export function isBareLink(link: Record<string, unknown>): boolean {
 		: safeWebUrl(`https://${text}`) === url;
 }
 
+/** The parts of a bare at-URI, `at://<authority>/<collection>/<rkey>`. */
+export type AtUriParts = { uri: string; authority: string; collection: string; rkey: string };
+
+// A DID or a handle; an NSID; a record key. No query, no fragment, exactly three segments.
+const AT_URI =
+	/^at:\/\/([A-Za-z0-9._:%-]+)\/([a-zA-Z][a-zA-Z0-9-]*(?:\.[a-zA-Z0-9-]+)+)\/([A-Za-z0-9._:~-]{1,512})$/;
+
+/**
+ * The parts of text that is nothing but an at-URI to a record, e.g. a line on its own;
+ * undefined for anything else. Syntax only: the authority may be a DID or a handle.
+ */
+export function atUriParts(text: unknown): AtUriParts | undefined {
+	if (typeof text !== 'string') return undefined;
+	const trimmed = text.trim();
+	if (trimmed.length > 2048) return undefined;
+	const match = AT_URI.exec(trimmed);
+	if (!match) return undefined;
+	const [, authority, collection, rkey] = match;
+	if (rkey === '.' || rkey === '..') return undefined;
+	return { uri: `at://${authority}/${collection}/${rkey}`, authority, collection, rkey };
+}
+
+/** Text that is nothing but an at-URI to a record, as that URI; see `atUriParts`. */
+export function isBareAtUri(text: unknown): string | undefined {
+	return atUriParts(text)?.uri;
+}
+
 /** Plain text keeps its newlines inside text nodes; make them explicit breaks. */
 export function lineBreaks(children: unknown): Record<string, unknown>[] {
 	return nodes(children).flatMap((node) =>
@@ -154,7 +181,8 @@ export function lineBreaks(children: unknown): Record<string, unknown>[] {
 
 /**
  * Split a paragraph into runs of lines, so that a bare link alone on its line can be shown as
- * an embed. Labeled links and links inside a sentence stay ordinary links.
+ * an embed. Labeled links and links inside a sentence stay ordinary links. A line of plain text
+ * that is nothing but an at-URI is offered to `isEmbed` too; it stays text otherwise.
  */
 export function paragraphParts(
 	children: unknown,
@@ -170,7 +198,13 @@ export function paragraphParts(
 		const line = all.slice(start, end);
 		const content = line.filter((node) => node.type !== 'text' || string(node.value).trim());
 		const link = content.length === 1 && content[0].type === 'link' ? content[0] : undefined;
-		const url = link && isBareLink(link) ? safeWebUrl(link.url) : undefined;
+		const plain = content.length > 0 && line.every((node) => node.type === 'text');
+		const url =
+			link && isBareLink(link)
+				? safeWebUrl(link.url)
+				: plain
+					? isBareAtUri(line.map((node) => string(node.value)).join(''))
+					: undefined;
 		if (url && isEmbed(url)) {
 			parts.push({ children: line, embed: url });
 			text = undefined;

@@ -143,6 +143,8 @@ export const myEmbed: LinkEmbedDefinition<{ id: string }> = {
 };
 ```
 
+A line that is nothing but an at-URI (`at://<authority>/<collection>/<rkey>`) is text, not a link. An embed can take such lines too with `matchAtUri(parts)`, called with `{ uri, authority, collection, rkey }`; the component then gets the at-URI as `url`, and `embedData` is keyed by it. Embeds without `matchAtUri` never see at-URIs, so in an app without one such a line stays text, as before. The at-URI must be alone on its line: inside a sentence, in formatting or in code it stays text. In the editor such a line is typed, pasted and saved like a link, but an at-URI pasted onto a selection is never made a link. `tileLinkEmbed` from `@atmo-dev/kit/tiles` is one.
+
 Each embed decides when it contacts other servers. Posts, profiles and GIFs load when shown. YouTube sets `requests: 'click'`: its player is not loaded before its play button is pressed. A YouTube link embed does show the video's thumbnail, which comes from YouTube's image host; with `clickToLoad` set, it shows a plain play button instead and requests nothing. An app that wants a click before anything loads passes `clickToLoad: true` (or a function per embed) to `setLinkEmbeds` or `LinkEmbed`; embeds then show the link and a load button first, and embeds with their own play button are not gated twice. `playerLinkEmbed(provider)` turns an `ExternalEmbedProvider` (below) into a link embed. `eventLinkEmbed({ loadEvent, origins })` from `@atmo-dev/kit/events` shows links to event pages as event cards; `EventView` adds it when the host supplies `getEvent`.
 
 The older `embedLink` and `linkEmbed` snippet props of `RichText` still work for one-off custom rendering.

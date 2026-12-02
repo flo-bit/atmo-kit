@@ -1,6 +1,7 @@
 import type { JSONContent } from '@tiptap/core';
 import { detectTokens } from '../richtext/detect.js';
 import {
+	isBareAtUri,
 	isCallout,
 	paragraphParts,
 	safeWebUrl,
@@ -55,6 +56,14 @@ function labelOf(nodes: readonly RichTextInline[], depth = 0): string {
 export function bareUrl(text: string): string | undefined {
 	const trimmed = text.trim();
 	return /^https?:\/\/\S+$/i.test(trimmed) ? safeWebUrl(trimmed) : undefined;
+}
+
+/**
+ * What a line alone could be shown as an embed of: a URL, or an at-URI (for embeds with
+ * `matchAtUri`). Never use it for a link mark: an at-URI is not a link.
+ */
+export function bareEmbedTarget(text: string): string | undefined {
+	return bareUrl(text) ?? isBareAtUri(text);
 }
 
 function inlineContent(nodes: readonly RichTextInline[], marks: Marks, depth = 0): JSONContent[] {
@@ -268,7 +277,7 @@ function plainContent(document: RichTextDocument, isEmbed: EmbedTest): JSONConte
 	return lines.map((content) => {
 		const url =
 			isEmbed && content.length === 1 && content[0].type === 'text'
-				? bareUrl(content[0].text ?? '')
+				? bareEmbedTarget(content[0].text ?? '')
 				: undefined;
 		return url && isEmbed!(url)
 			? { type: LINK_EMBED, attrs: { url } }
@@ -319,7 +328,7 @@ function blockNodes(content: JSONContent[] | undefined, depth = 0): RichTextBloc
 			case 'paragraph':
 				return [{ type: 'paragraph', children: inlineNodes(node.content) }];
 			case LINK_EMBED: {
-				const url = safeWebUrl(node.attrs?.url);
+				const url = safeWebUrl(node.attrs?.url) ?? isBareAtUri(node.attrs?.url);
 				return url ? [{ type: 'paragraph', children: [{ type: 'text', value: url }] }] : [];
 			}
 			case 'heading':

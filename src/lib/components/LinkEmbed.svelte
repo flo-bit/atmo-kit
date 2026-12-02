@@ -64,7 +64,9 @@
 				class="text-accent-700 underline decoration-accent-700/40 underline-offset-2 hover:decoration-accent-700 dark:text-accent-300 dark:decoration-accent-300/40 dark:hover:decoration-accent-300"
 				>{url}</a
 			>
-		</p>{/if}
+		</p>
+		<!-- Not a web address (an at-URI): its text, never a link. -->
+	{:else if url}<p class="wrap-anywhere">{url}</p>{/if}
 {/snippet}
 
 {#if match && gated && accepted !== match.url}

@@ -239,3 +239,47 @@ describe('embeds while editing', () => {
 		expect(last()?.text).toBe(`Hi\n${post}\n*bye*`);
 	});
 });
+
+describe('at-URI embeds while editing', () => {
+	const tile = 'at://did:plc:izttpdp3l6vss5crelt5kcux/ing.dasl.masl/3n3p2o7y7g22o';
+	const atEmbed: LinkEmbed<{ id: string }> = {
+		...testEmbed,
+		id: 'at',
+		matchAtUri: ({ rkey }) => ({ id: rkey })
+	};
+
+	it('embeds a pasted or typed at-URI line only for an embed that takes it', async () => {
+		const { box, last } = setup({ embeds: [atEmbed] });
+		await expect.element(box).toBeVisible();
+		await box.click();
+		pasteText(box.element(), tile);
+		await expect.element(page.getByTestId('link-embed-fixture')).toHaveTextContent('3n3p2o7y7g22o');
+		await userEvent.keyboard(`${tile.replace('3n3p2o7y7g22o', 'typed')}{Enter}`);
+		await expect.element(page.getByText('typed', { exact: true })).toBeVisible();
+		expect(last()?.text).toBe(`${tile}
+
+${tile.replace('3n3p2o7y7g22o', 'typed')}`);
+	});
+
+	it('loads an at-URI line as its embed and leaves it text without one', async () => {
+		const { container } = setup({ embeds: [testEmbed], value: tile });
+		await expect.element(page.getByRole('textbox')).toHaveTextContent(tile);
+		expect(container.querySelector('[data-link-embed]')).toBeNull();
+		const other = setup({ embeds: [atEmbed], value: `Hi\n${tile}` });
+		await expect.element(page.getByTestId('link-embed-fixture')).toBeVisible();
+		other.unmount();
+	});
+
+	it('never makes a pasted at-URI a link on a selection', async () => {
+		const { box, last, container } = setup({ embeds: [atEmbed], value: 'a word' });
+		await expect.element(box).toHaveTextContent('a word');
+		await box.click();
+		const text = box.element().querySelector('p')!.firstChild!;
+		window.getSelection()!.setBaseAndExtent(text, 2, text, 6);
+		await new Promise((resolve) => setTimeout(resolve, 50));
+		pasteText(box.element(), tile);
+		expect(container.querySelector('a')).toBeNull();
+		expect(container.querySelector('[data-link-embed]')).toBeNull();
+		expect(last()?.text).toBe(`a ${tile}`);
+	});
+});

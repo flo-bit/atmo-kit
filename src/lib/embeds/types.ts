@@ -1,7 +1,11 @@
 import type { Component, Snippet } from 'svelte';
+import type { AtUriParts } from '../richtext/document.js';
 import type { PreferredSocialClient } from '../social/preferred-client.js';
 
+export type { AtUriParts };
+
 export type LinkEmbedProps<Ref = unknown, Data = unknown> = {
+	/** The link, or the at-URI for an embed matched by `matchAtUri`. */
 	url: string;
 	/** What `match` extracted from the link. */
 	ref: Ref;
@@ -28,6 +32,12 @@ export type LinkEmbed<Ref = any, Data = any> = {
 	label: string;
 	/** Trusted app-owned code. Return a reference when this embed can render the link, otherwise null. */
 	match: (url: URL) => Ref | null;
+	/**
+	 * Also show a line that is nothing but an at-URI (`at://<authority>/<collection>/<rkey>`),
+	 * which is text and not a link. Called with its parts; return a reference, or null. Syntax
+	 * only, no IO. Embeds without it never see at-URIs, and such a line stays text.
+	 */
+	matchAtUri?: (uri: AtUriParts) => Ref | null;
 	/** Loaded on first use, so an embed costs nothing until one is on screen. */
 	load: () => Promise<{ default: Component<LinkEmbedProps<Ref, Data>> }>;
 	/**
@@ -38,7 +48,8 @@ export type LinkEmbed<Ref = any, Data = any> = {
 	data?: (ref: Ref, options: LinkEmbedLoadOptions) => Promise<Data | null>;
 	/**
 	 * When the embed contacts other servers: as soon as it is shown (the default), or only
-	 * after its own play or load button is clicked, as video players do.
+	 * after its own play or load button is clicked, as video players do. With `'click'`,
+	 * `data` is not loaded ahead either.
 	 */
 	requests?: 'mount' | 'click';
 };

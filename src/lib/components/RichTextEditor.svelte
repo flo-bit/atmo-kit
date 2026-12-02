@@ -11,6 +11,7 @@
 	import type { ActorSearch } from './login/types.js';
 	import { DetectedTokens } from '../editor/detect-plugin.js';
 	import {
+		bareEmbedTarget,
 		bareUrl,
 		documentToEditor,
 		editorToDocument,
@@ -232,14 +233,16 @@
 			instance.commands.setLink({ href: url });
 			return;
 		}
-		if (url && empty && !from.parent.content.size && embedList.length && isEmbed(url)) {
+		// A URL, or an at-URI that an embed takes; an at-URI is never made a link.
+		const target = bareEmbedTarget(normalized);
+		if (target && empty && !from.parent.content.size && embedList.length && isEmbed(target)) {
 			// Typed first, so that undo turns the embed back into its link.
-			instance.view.dispatch(instance.state.tr.insertText(url));
+			instance.view.dispatch(instance.state.tr.insertText(target));
 			embedCurrentParagraph(instance, isEmbed);
 			return;
 		}
-		if (url) {
-			// Inside a sentence a link stays a link.
+		if (target) {
+			// Inside a sentence a link stays a link, and an at-URI text.
 			instance.commands.insertContent({ type: 'text', text: normalized.trim() });
 			return;
 		}
