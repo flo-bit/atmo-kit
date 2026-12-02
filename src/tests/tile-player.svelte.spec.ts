@@ -19,6 +19,7 @@ function fakeHost(code = 'not-found') {
 		loadDomain: 'load.example.test',
 		closeAfter: 3000,
 		closeAfterHidden: 30000,
+		scrollGuard: 'undo',
 		async load() {
 			calls.load++;
 			throw new TileHostError(code);

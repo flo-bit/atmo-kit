@@ -199,3 +199,96 @@ test.describe('the bar of a tile in place', () => {
 		});
 	}
 });
+
+test.describe('a tile that scrolls the page', () => {
+	/** A running tile with its top half in view, and the mouse resting on the page beside it. */
+	async function ready(page: Page, query = '') {
+		await page.setViewportSize({ width: 1280, height: 700 });
+		await open(page, `?above=900px${query}`);
+		await page.mouse.move(40, 300);
+		await page.mouse.wheel(0, 500);
+		await expect.poll(() => page.evaluate(() => scrollY)).toBe(500);
+		await play(page);
+		await page.mouse.move(40, 300);
+		await page.waitForTimeout(300);
+	}
+	const top = (page: Page) => page.evaluate(() => Math.round(scrollY));
+
+	test('unguarded, it moves the page: the fixture does what a tile can', async ({ page }) => {
+		await ready(page, '&guard=off');
+		const before = await top(page);
+		await page.evaluate(() => window.tileFixture.scroll());
+		await page.waitForTimeout(300);
+		expect(Math.abs((await top(page)) - before)).toBeGreaterThan(100);
+	});
+
+	test('its move is taken back', async ({ page }) => {
+		await ready(page);
+		const before = await top(page);
+		await page.evaluate(() => window.tileFixture.scroll());
+		await page.waitForTimeout(300);
+		expect(await top(page)).toBe(before);
+		await expect(page.locator('[data-tile] iframe')).toBeVisible();
+	});
+
+	test('a second move right after one was taken back is taken back too', async ({ page }) => {
+		await ready(page);
+		const before = await top(page);
+		await page.evaluate(() => window.tileFixture.scroll());
+		await page.waitForTimeout(120);
+		await page.evaluate(() => window.tileFixture.scroll());
+		await page.waitForTimeout(300);
+		expect(await top(page)).toBe(before);
+	});
+
+	test('the user’s own scrolling, and the page’s, are left alone', async ({ page }) => {
+		await ready(page);
+		await page.mouse.wheel(0, 200);
+		await expect.poll(() => top(page)).toBe(700);
+		await page.keyboard.press('PageDown');
+		await expect.poll(() => top(page)).toBeGreaterThan(900);
+		// Once the page has come to rest, what the page does itself.
+		await page.waitForTimeout(800);
+		await page.evaluate(() => scrollTo({ top: 400, behavior: 'instant' }));
+		await page.waitForTimeout(300);
+		expect(await top(page)).toBe(400);
+		await page.evaluate(() => document.querySelector('[data-tile]')!.scrollIntoView());
+		await page.waitForTimeout(300);
+		expect(await top(page)).toBeGreaterThan(800);
+		await expect(page.locator('[data-tile] iframe')).toBeVisible();
+	});
+
+	test('one that keeps pulling the page back against the user is stopped', async ({ page }) => {
+		await ready(page);
+		for (let pull = 0; pull < 5; pull++) {
+			if (!(await page.locator('[data-tile] iframe').count())) break;
+			await page.mouse.wheel(0, -60);
+			await page.waitForTimeout(150);
+			await page.evaluate(() => window.tileFixture.scroll()).catch(() => {});
+			await page.waitForTimeout(250);
+		}
+		await expect(page.locator('[data-tile] iframe')).toHaveCount(0);
+		await expect(page.getByRole('alert')).toHaveText('Stopped: it kept moving the page.');
+	});
+
+	test('with only the gate, a move stands and a press right after it is not taken', async ({
+		page
+	}) => {
+		await ready(page, '&guard=gate');
+		const before = await top(page);
+		await page.evaluate(() => window.tileFixture.scroll());
+		await page.waitForTimeout(150);
+		expect(await top(page)).not.toBe(before);
+		// The page's Like button has been slid to somewhere new. A press there does nothing yet.
+		const like = page.getByRole('button', { name: /^Like/ });
+		const box = (await like.boundingBox())!;
+		expect(box.y).toBeGreaterThan(0);
+		expect(box.y).toBeLessThan(680);
+		await page.mouse.click(box.x + 5, box.y + 5);
+		await expect(like).toHaveText('Like (0)');
+		// Later it does.
+		await page.waitForTimeout(2800);
+		await page.mouse.click(box.x + 5, box.y + 5);
+		await expect(like).toHaveText('Like (1)');
+	});
+});

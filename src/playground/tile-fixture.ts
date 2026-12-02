@@ -10,7 +10,12 @@ import type { TileSizing } from '#lib/tiles/sizing.js';
  * (add history entries, scroll the page). The player's own code runs as it is.
  */
 export function fixtureTileHost(
-	options: { name?: string; sizing?: TileSizing; cid?: string } = {}
+	options: {
+		name?: string;
+		sizing?: TileSizing;
+		cid?: string;
+		scrollGuard?: 'undo' | 'gate' | false;
+	} = {}
 ): TileHost {
 	const runs = new TileRuns<object>(2);
 	const stops = new Map<object, (unwind: boolean) => Promise<void> | void>();
@@ -56,6 +61,7 @@ export function fixtureTileHost(
 		loadDomain: 'fixture.invalid',
 		closeAfter: 3000,
 		closeAfterHidden: 30_000,
+		scrollGuard: options.scrollGuard ?? 'undo',
 		async load(pointer) {
 			const guard = await import('@dasl/tile-loader/guard');
 			const kit: TileToolkit = {
@@ -79,6 +85,15 @@ export function fixtureTileHost(
 				linkPrompt: () => () => false,
 				guardFocus: () => ({ stop() {}, focus() {} }),
 				// The library's own, on the fixture's frame.
+				// The library's own, with each move and its verdict kept for the tests to read.
+				guardScroll: (tile, frame, given = {}) =>
+					guard.guardScroll(tile, frame, {
+						...given,
+						onMove: (move) => {
+							const log = ((window as unknown as { tileMoves?: unknown[] }).tileMoves ??= []);
+							log.push({ ...move, from: Math.round(move.from), to: Math.round(move.to) });
+						}
+					}),
 				engage: guard.engage,
 				refusable: []
 			};

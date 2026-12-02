@@ -21,6 +21,17 @@ export type TileHostOptions = {
 	/** How long a tile gets to start, in ms. 20000 unless given. */
 	startDeadline?: number;
 	/**
+	 * What is done about a tile that scrolls the page (it can, by asking for something of its
+	 * own to be brought into view). `'undo'`, the default: its moves are taken back, presses
+	 * are kept off what an unexplained move slid under the pointer, and a tile that keeps
+	 * pulling the page back against the user is stopped. `'gate'`: nothing is taken back, and
+	 * only presses are kept off. `false`: nothing.
+	 *
+	 * While a tile runs, the page's own `scrollTo`, `scrollBy`, `scroll`, `scrollIntoView` and
+	 * `focus` are wrapped so that the page's own scrolling is known for its own.
+	 */
+	scrollGuard?: 'undo' | 'gate' | false;
+	/**
 	 * Whether this person has already been told what their browser does not contain, and what
 	 * to do once they have. Kept in `localStorage` unless given.
 	 */
@@ -34,6 +45,7 @@ export type TileToolkit = {
 	tileLinks: typeof import('@dasl/tile-loader/link').tileLinks;
 	linkPrompt: typeof import('@dasl/tile-loader/link').linkPrompt;
 	guardFocus: typeof import('@dasl/tile-loader/guard').guardFocus;
+	guardScroll: typeof import('@dasl/tile-loader/guard').guardScroll;
 	engage: typeof import('@dasl/tile-loader/guard').engage;
 	/** The browser features a tile's frame can be refused. */
 	refusable: readonly string[];
@@ -44,6 +56,7 @@ export type TileHost = {
 	readonly loadDomain: string;
 	readonly closeAfter: number;
 	readonly closeAfterHidden: number;
+	readonly scrollGuard: 'undo' | 'gate' | false;
 	/**
 	 * Loads a tile's record with the library's own AT loader. `pinned` holds it to the CID the
 	 * pointer carries: a record that changed since is refused (`record-changed`).
@@ -123,6 +136,7 @@ export function createTileHost(options: TileHostOptions = {}): TileHost {
 					tileLinks: link.tileLinks,
 					linkPrompt: link.linkPrompt,
 					guardFocus: guard.guardFocus,
+					guardScroll: guard.guardScroll,
 					engage: guard.engage,
 					refusable: core.REFUSABLE
 				}
@@ -136,6 +150,7 @@ export function createTileHost(options: TileHostOptions = {}): TileHost {
 		loadDomain,
 		closeAfter: options.closeAfter ?? 3000,
 		closeAfterHidden: options.closeAfterHidden ?? 30_000,
+		scrollGuard: options.scrollGuard ?? 'undo',
 		async load(pointer, { pinned = true } = {}) {
 			const { mothership, kit } = await boot();
 			const tile = await mothership.loadTile(

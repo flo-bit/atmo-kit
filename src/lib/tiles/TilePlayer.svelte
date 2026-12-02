@@ -67,6 +67,7 @@
 	import { safeHttpUrl } from '../urls.js';
 	import { cn } from '../utils.js';
 	import { tileHistory } from './history.js';
+	import { declareOwnScrolling } from './own-scroll.js';
 	import { defaultTileHost, type TileToolkit } from './host.js';
 	import { needsFullscreen, tileLimits, tilePresentation, tileStartSize } from './sizing.js';
 	import { tileProblem, tileSupport } from './support.js';
@@ -243,6 +244,13 @@
 		};
 		pick();
 		const engaged = () => picking?.engaged ?? true;
+		// A tile can scroll the page it is in. Its moves are taken back, presses are kept off
+		// what an unexplained move slid under the pointer, and one that keeps pulling the page
+		// back to itself is stopped.
+		const scrolling = host.scrollGuard
+			? kit.guardScroll(tile, frame, { engaged, undo: host.scrollGuard === 'undo' })
+			: undefined;
+		const undeclare = scrolling && declareOwnScrolling(scrolling);
 		// The keyboard only goes into the tile when the user takes it there.
 		const focusing = kit.guardFocus(tile, frame, {
 			engaged,
@@ -325,6 +333,8 @@
 			links.stop();
 			picking?.stop();
 			focusing.stop();
+			undeclare?.();
+			scrolling?.stop();
 			// Removes the frame, unregisters the tile's worker and has its origin wiped.
 			host.closing(tile.close());
 		};

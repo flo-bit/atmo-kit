@@ -11,19 +11,27 @@
 		uri: 'at://did:plc:izttpdp3l6vss5crelt5kcux/ing.dasl.masl/fixture',
 		cid: 'bafyreiethszxf7fkrwuozaw24qdek3t27qr7l4up2q43n3lehyqkypk4za'
 	})!;
-	const host = fixtureTileHost();
 	const query = page.url.searchParams;
+	const guard = query.get('guard');
+	const host = fixtureTileHost({
+		scrollGuard: guard === 'off' ? false : guard === 'gate' ? 'gate' : 'undo'
+	});
 	let shown = $state(true);
 	let liked = $state(0);
 
 	const frame = () => document.querySelector<HTMLIFrameElement>('[data-tile] iframe');
 	const ask = (message: object, answer: string) =>
 		new Promise<void>((resolve) => {
-			const on = (event: MessageEvent) => {
-				if (event.data !== answer) return;
+			const done = () => {
+				clearTimeout(timer);
 				removeEventListener('message', on);
 				resolve();
 			};
+			const on = (event: MessageEvent) => {
+				if (event.data === answer) done();
+			};
+			// A tile that was stopped meanwhile never answers.
+			const timer = setTimeout(done, 1000);
 			addEventListener('message', on);
 			frame()?.contentWindow?.postMessage(message, '*');
 		});
