@@ -55,6 +55,7 @@ running frame.
 | `playable`, `reason`            | The app's moderation verdict. `false` leaves the card without a way to start it, with `reason` under it                                           |
 | `warning`                       | A content warning: the picture is covered until "Show", which takes one more click before Play                                                    |
 | `presentation`                  | `'inline'` (default) or `'fullscreen'`: where a tile opens                                                                                        |
+| `compact`                       | The small card for tight places (see "In a chat, a description or a comment"). Opens over the page                                                |
 | `allowFullscreen`               | `false` keeps every tile in place and hides the expand button                                                                                     |
 | `chrome`                        | Height of the app's own bars in pixels. A tile in place is at most the window's height less this                                                  |
 | `top`                           | Height of what the app keeps at the top of the window, in pixels or as a CSS length. The bar of a tile in place stops there when the page scrolls |
@@ -130,12 +131,13 @@ export const linkEmbeds = [
 On the server, `loadLinkEmbedData(content, linkEmbeds, { fetch })` with the request's `fetch`
 reaches the endpoint without a network round trip.
 
-| Option                                                     | Purpose                                                                                                                                                                     |
-| ---------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `loadCard(pointer, { fetch, signal })`                     | The card: `{ title?, description?, image?, author?: { did, handle? }, playable?, reason?, warning? }`, or null for no such tile                                             |
-| `verdict(pointer, card)`                                   | `{ playable?, reason?, warning? }` by `pointer.did`, wherever the card renders (server and browser). Either it or the card can block; its `reason` and `warning` come first |
-| `authorHref(did, handle?)`                                 | The author line's link, a path in the app                                                                                                                                   |
-| `host`, `presentation`, `allowFullscreen`, `chrome`, `top` | As for `TilePlayer`                                                                                                                                                         |
+| Option                                                     | Purpose                                                                                                                                                                                                                         |
+| ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `loadCard(pointer, { fetch, signal })`                     | The card: `{ title?, description?, image?, author?: { did, handle? }, playable?, reason?, warning? }`, or null for no such tile                                                                                                 |
+| `verdict(pointer, card, { by })`                           | `{ playable?, reason?, warning?, pending?, hidden? }` by `pointer.did` and `by`, wherever the card renders (server and browser). Either it or the card can block; its `reason` and `warning` come first. See "Moderation" below |
+| `authorHref(did, handle?)`                                 | The author line's link, a path in the app                                                                                                                                                                                       |
+| `compact`                                                  | Always the small card. A chat (`StreamChat`) asks for it itself                                                                                                                                                                 |
+| `host`, `presentation`, `allowFullscreen`, `chrome`, `top` | As for `TilePlayer`                                                                                                                                                                                                             |
 
 Only `at://<did>/ing.dasl.masl/<rkey>` matches (`parseTilePointer`): an at-URI with a handle
 stays text. Without `loadCard` the card shows "Mini-app" and the author's DID; with it, the
@@ -159,6 +161,80 @@ redirects, reads at most 1 MB a response and gives up after `timeout` (3 s). It 
 public HTTPS hosts by name, not IP addresses, ports, `localhost` or other local names, but a
 public name can still lead to a private address: outside Cloudflare Workers, run it where the
 server cannot reach internal services. It does not moderate.
+
+## In a chat, a description or a comment
+
+Where space is tight a tile is a small card: its picture, its name and its author on one row,
+56 pixels high. Nothing runs before the click, which opens the tile over the page, as
+`presentation="fullscreen"` does. The card stays where it is meanwhile, so nothing around it
+moves, and Stop, Escape or Back puts the keyboard back on it. The page underneath goes on: a
+stream keeps playing and its chat keeps taking messages.
+
+In `StreamChat` a tile is always this card. Two lines give a chat tile cards:
+
+```ts
+const embeds = [tileLinkEmbed({ host: tileHost, loadCard, verdict }), ...defaultLinkEmbeds];
+```
+
+```svelte
+<StreamChat {channel} {embeds} />
+```
+
+Or put the embed in `setLinkEmbeds`, which the chat uses when it is given no `embeds`. An
+at-URI in a message (`at://<did>/ing.dasl.masl/<rkey>`, written as a word) gets a card under
+the message: one for each, at most three, besides the message's first link. It is left out of
+the text where it ends it. While a card loads, its room is kept, so the chat does not jump.
+
+In descriptions and comments, pass `compact: true` and say who wrote the text:
+
+```svelte
+<RichText
+	text={video.record.description}
+	facets={video.record.descriptionFacets}
+	detectLinks
+	embeds={[
+		tileLinkEmbed({ compact: true, host: tileHost, loadCard, verdict }),
+		...defaultLinkEmbeds
+	]}
+	by={video.author.did}
+/>
+```
+
+A tile at-URI alone on its line becomes the card. `<TilePlayer compact />` is the same card for
+an app that finds its tiles itself.
+
+### Moderation
+
+`verdict(pointer, card, { by })` is asked about every card, with `by` the DID of whoever wrote
+the link: a chat message's sender, which `StreamChat` gives, or `RichText`'s `by`. It runs
+inside the card, so it can read the app's own state, and it is asked again when that changes.
+It is asked first with no card: `loadCard` is only called once it is neither pending nor hidden,
+so no card is asked for a tile that will not be shown.
+
+| The verdict                   | The card                                                        |
+| ----------------------------- | --------------------------------------------------------------- |
+| `{ pending: true }`           | Not known yet: a compact card's room, nothing of the tile       |
+| `{ hidden: true }`            | The link as written: for hiding labels, and lookups that failed |
+| `{ warning }`                 | Covered: the reason, and Show                                   |
+| `{ playable: false, reason }` | The card, which cannot be started, with the reason              |
+| `{}` or nothing               | The card                                                        |
+
+```ts
+// The app's moderation by account, as reactive state: undefined while it is looked up,
+// null when the lookup failed.
+verdict: (pointer, _card, { by }) => {
+	const writer = by ? accounts[by] : {};
+	const owner = accounts[pointer.did];
+	if (writer === undefined || owner === undefined) return { pending: true };
+	if (!writer || !owner || writer.hide || owner.hide) return { hidden: true };
+	return { warning: writer.warn ?? owner.warn };
+};
+```
+
+A chat message that is hidden, deleted or banned (also with `channel.banLocally`) takes its card
+with it and stops its tile, if one runs; so does a message pushed out of the chat by 500 newer
+ones. A card that failed to load, a tile that is gone (`loadCard` resolves to null) and, for the
+compact card, a browser that cannot run tiles at all: the link as written, never a card.
 
 ## What it guarantees
 
