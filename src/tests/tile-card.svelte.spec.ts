@@ -241,6 +241,27 @@ describe('tileLinkEmbed, compact', () => {
 		expect(loads).toBe(1);
 	});
 
+	it('is the plain link when the verdict throws: moderation fails closed', async () => {
+		let loads = 0;
+		const { container } = render(LinkEmbed, {
+			url: uri,
+			embeds: [
+				tileLinkEmbed(
+					options({
+						compact: true,
+						loadCard: async () => (loads++, card),
+						verdict: () => {
+							throw new Error('moderation broke');
+						}
+					})
+				)
+			]
+		});
+		await expect.element(page.getByText(uri)).toBeVisible();
+		expect(container.querySelector('button, img')).toBeNull();
+		expect(loads).toBe(0);
+	});
+
 	it('is the plain link when moderation hides it', async () => {
 		const { container } = render(LinkEmbed, {
 			url: uri,
@@ -441,6 +462,23 @@ describe('StreamChat with tile links', () => {
 		expect(rows()[0].textContent).toContain(post);
 		expect(rows()[1].textContent).toContain(uri);
 		expect(mounted).toBe(0);
+	});
+
+	it('keeps the link in the text when the app’s verdict throws', async () => {
+		const embed = tileLinkEmbed({
+			host: fakeHost().host,
+			loadCard: async () => card,
+			verdict: () => {
+				throw new Error('moderation broke');
+			}
+		});
+		await render(StreamChat, {
+			channel: chat(message('alice.example', `Try this ${uri}`)),
+			embeds: [embed]
+		});
+		await expect.poll(() => rows()[0]?.textContent).toContain(uri);
+		expect(document.body.textContent).not.toContain('Protist');
+		expect(rows()[0].querySelector('button[aria-label^="Play"]')).toBeNull();
 	});
 
 	it('takes the card away with a hidden message, and stops its tile', async () => {

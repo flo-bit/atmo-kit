@@ -347,6 +347,38 @@ describe('tileLinkEmbed', () => {
 		expect(seen).toEqual(['did:plc:known', 'did:plc:unknown']);
 	});
 
+	it('loads no card ahead while the verdict is pending or hidden, and asks it with the writer', async () => {
+		const doc = parseRichText(tile, { markdown: true });
+		const asked: (string | undefined)[] = [];
+		let loads = 0;
+		const embed = (answer: (by?: string) => object) =>
+			tileLinkEmbed({
+				loadCard: async () => (loads++, { title: 'Protist' }),
+				verdict: (_pointer, card, { by }) => {
+					asked.push(by);
+					expect(card).toBeUndefined();
+					return answer(by);
+				}
+			});
+		// Not known on the server: left to the browser, which asks again once it is.
+		expect(await loadLinkEmbedData(doc, [embed(() => ({ pending: true }))])).toEqual({});
+		expect(await loadLinkEmbedData(doc, [embed(() => ({ hidden: true }))])).toEqual({});
+		expect(
+			await loadLinkEmbedData(doc, [
+				embed(() => {
+					throw new Error('broken');
+				})
+			])
+		).toEqual({});
+		expect(loads).toBe(0);
+		const known = embed((by) => (by === 'did:plc:writer' ? {} : { pending: true }));
+		expect(await loadLinkEmbedData(doc, [known], { by: 'did:plc:writer' })).toEqual({
+			[tile]: { title: 'Protist' }
+		});
+		expect(loads).toBe(1);
+		expect(asked.at(-1)).toBe('did:plc:writer');
+	});
+
 	it('is never put behind a load button, and its card is loaded ahead', async () => {
 		const embed = tileLinkEmbed({ loadCard: async () => ({ title: 'Protist' }) });
 		expect(isClickToLoad(embed, true)).toBe(false);

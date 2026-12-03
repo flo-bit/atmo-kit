@@ -130,6 +130,8 @@ export async function loadLinkEmbedData(
 		limit?: number;
 		/** The app's setting: embeds behind a load button are loaded by that button. */
 		clickToLoad?: LinkEmbedOptions['clickToLoad'];
+		/** Who wrote the document, as given to `RichText`'s `by`: for the embeds' moderation. */
+		by?: string;
 	} = {}
 ): Promise<LinkEmbedData> {
 	const data: LinkEmbedData = {};
@@ -155,7 +157,11 @@ export async function loadLinkEmbedData(
 			Promise.all(
 				wanted.slice(0, options.limit ?? 20).map(async ({ url, load, ref }) => {
 					try {
-						const loaded = await load(ref, { fetch: options.fetch, signal: controller.signal });
+						const loaded = await load(ref, {
+							fetch: options.fetch,
+							signal: controller.signal,
+							by: options.by
+						});
 						if (!controller.signal.aborted) data[url] = loaded ?? null;
 					} catch {
 						// Left to the browser.

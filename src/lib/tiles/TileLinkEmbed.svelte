@@ -5,7 +5,7 @@
 	import { line } from '../styles.js';
 	import { cn } from '../utils.js';
 	import type { TileCard } from './card.js';
-	import type { TileLinkEmbedRef } from './link-embed.js';
+	import { askVerdict, type TileLinkEmbedRef } from './link-embed.js';
 	import { TILE_COMPACT_HEIGHT } from './sizing.js';
 	import { tileSupport } from './support.js';
 	import TilePlayer from './TilePlayer.svelte';
@@ -39,9 +39,10 @@
 		if (data !== undefined || !loadCard || held) return;
 		const pointer = ref.pointer;
 		const link = url;
-		if (untrack(() => found?.url === link)) return;
+		// Loaded once; one that failed is tried again when what it depends on changes.
+		if (untrack(() => found?.url === link && found.card !== 'failed')) return;
 		const controller = new AbortController();
-		loadCard(pointer, { signal: controller.signal })
+		loadCard(pointer, { signal: controller.signal, by })
 			.then((value) => {
 				if (!controller.signal.aborted) found = { url: link, card: value ?? null };
 			})
@@ -53,7 +54,7 @@
 
 	// Moderation only gets stricter: a block in the card (e.g. from the server) stands.
 	let verdict = $derived.by(() => {
-		const own = ref.options.verdict?.(ref.pointer, card, { by });
+		const own = askVerdict(ref.options, ref.pointer, card, { by });
 		return {
 			playable: card?.playable !== false && own?.playable !== false,
 			reason: own?.reason ?? card?.reason,

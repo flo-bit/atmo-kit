@@ -58,6 +58,20 @@ export type TileLinkEmbedOptions = {
 
 export type TileLinkEmbedRef = { pointer: TilePointer; options: TileLinkEmbedOptions };
 
+/** The app's verdict. One that throws shows nothing of the tile: moderation fails closed. */
+export function askVerdict(
+	options: TileLinkEmbedOptions,
+	pointer: TilePointer,
+	card: TileCard | null | undefined,
+	context: TileVerdictContext
+): TileVerdict | undefined {
+	try {
+		return options.verdict?.(pointer, card, context);
+	} catch {
+		return { hidden: true };
+	}
+}
+
 // One function for every such embed, so that its component is loaded once.
 const load = () => import('./TileLinkEmbed.svelte');
 
@@ -82,6 +96,16 @@ export function tileLinkEmbed(
 		// The card is the app's (`loadCard`); the tile itself waits for Play.
 		requests: 'app',
 		compactHeight: TILE_COMPACT_HEIGHT,
-		...(loadCard ? { data: (ref, loadOptions) => loadCard(ref.pointer, loadOptions) } : {})
+		...(loadCard
+			? {
+					data: async (ref, loadOptions) => {
+						// Ahead, on the server, as in the browser: no card for a tile whose moderation is
+						// not known or says to show nothing. The browser asks again once it is known.
+						const verdict = askVerdict(options, ref.pointer, undefined, { by: loadOptions.by });
+						if (verdict?.pending || verdict?.hidden) throw new Error('Moderation not known');
+						return loadCard(ref.pointer, loadOptions);
+					}
+				}
+			: {})
 	};
 }

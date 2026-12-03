@@ -32,7 +32,12 @@ export type LinkEmbedProps<Ref = unknown, Data = unknown> = {
  * A richer rendering for links to a particular kind of page or record. Matching uses the URL
  * alone and performs no network IO, so it is safe on the server and for untrusted text.
  */
-export type LinkEmbedLoadOptions = { fetch?: typeof fetch; signal?: AbortSignal };
+export type LinkEmbedLoadOptions = {
+	fetch?: typeof fetch;
+	signal?: AbortSignal;
+	/** The DID of the account that wrote the text, when the place says: for moderation. */
+	by?: string;
+};
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- lists mix embeds with different refs
 export type LinkEmbed<Ref = any, Data = any> = {
