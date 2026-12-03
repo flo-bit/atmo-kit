@@ -41,6 +41,8 @@
 		highlightCode?: boolean;
 		/** Languages to highlight besides `CODE_LANGUAGES`. */
 		codeLanguages?: readonly CodeLanguage[];
+		/** Write a long `text` once typing pauses; then call `flush()` before saving. */
+		deferUpdates?: boolean;
 		disabled?: boolean;
 		/** A short note in the toolbar, such as "Saved in this browser". */
 		status?: string;
@@ -81,6 +83,7 @@
 		linkTargets,
 		highlightCode = true,
 		codeLanguages,
+		deferUpdates = false,
 		disabled = false,
 		status = '',
 		error = '',
@@ -127,12 +130,12 @@
 		}
 	}
 
-	/** Add image files to the text, at the cursor. */
-	/** Writes `text` now if an edit of a long text is waiting; see `RichTextEditor`'s `flush`. */
+	/** With `deferUpdates`: writes `text` now if an edit is waiting; see `RichTextEditor`. */
 	export function flush() {
 		editor?.flush();
 	}
 
+	/** Add image files to the text, at the cursor. */
 	export function insertImages(files: File[]) {
 		return editor?.insertImages(files);
 	}
@@ -351,6 +354,7 @@
 			{linkTargets}
 			{highlightCode}
 			{codeLanguages}
+			{deferUpdates}
 			{disabled}
 			onupdate={changed}
 			class="focus-within:outline-0 {articleEditorClass}"

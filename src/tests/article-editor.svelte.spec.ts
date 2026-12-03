@@ -328,17 +328,18 @@ describe('article menus', () => {
 	});
 });
 
-describe('a long text', () => {
-	it('is written once typing pauses, and at once on blur', async () => {
-		const para = 'Some **bold** text with a [link](https://example.com) and `code` in it.';
-		const value = Array.from({ length: 900 }, () => para).join('\n\n');
+describe('deferred updates', () => {
+	const para = 'Some **bold** text with a [link](https://example.com) and `code` in it.';
+	const long = Array.from({ length: 900 }, () => para).join('\n\n');
+
+	async function setup(props: Record<string, unknown>) {
 		const onupdate = vi.fn();
 		let instance: import('@tiptap/core').Editor | null = null;
-		render(RichTextEditor, {
+		const rendered = render(RichTextEditor, {
 			label: 'Article',
 			markdown: 'article',
-			value,
 			onupdate,
+			...props,
 			get editor() {
 				return instance;
 			},
@@ -346,17 +347,108 @@ describe('a long text', () => {
 				instance = next;
 			}
 		});
-		const editor = page.getByRole('textbox', { name: 'Article' });
-		await expect.element(editor).toBeVisible();
+		await expect.element(page.getByRole('textbox', { name: 'Article' })).toBeVisible();
 		await expect.poll(() => instance).toBeTruthy();
 		instance!.commands.focus('start');
+		await expect.element(page.getByRole('textbox', { name: 'Article' })).toHaveFocus();
+		return { onupdate, rendered, editor: () => instance! };
+	}
+	const first = (onupdate: ReturnType<typeof vi.fn>, at = -1) =>
+		String(onupdate.mock.calls.at(at)?.[0].text ?? '').slice(0, 8);
+
+	it('are off by default: a long text is written on every keystroke', async () => {
+		const { onupdate } = await setup({ value: long });
+		await userEvent.keyboard('abc');
+		expect(onupdate).toHaveBeenCalledTimes(3);
+		expect(first(onupdate)).toBe('abcSome ');
+	});
+
+	it('with deferUpdates, wait for a pause, and are written at once on blur', async () => {
+		const { onupdate, editor } = await setup({ value: long, deferUpdates: true });
 		await userEvent.keyboard('abc');
 		expect(onupdate).not.toHaveBeenCalled();
 		await expect.poll(() => onupdate.mock.calls.length).toBe(1);
-		expect(onupdate.mock.calls[0][0].text.slice(0, 30)).toBe('abcSome **bold** text with a [');
+		expect(first(onupdate)).toBe('abcSome ');
 		await userEvent.keyboard('d');
-		(editor.element() as HTMLElement).blur();
+		(editor().view.dom as HTMLElement).blur();
 		expect(onupdate).toHaveBeenCalledTimes(2);
-		expect(onupdate.mock.calls[1][0].text.startsWith('abcdSome')).toBe(true);
+		expect(first(onupdate)).toBe('abcdSome');
+	});
+
+	it('are written before the app sees unload, navigation and shortcuts', async () => {
+		const { onupdate } = await setup({ value: long, deferUpdates: true });
+		const seen: string[] = [];
+		const app = (name: string) => () => seen.push(`${name}:${first(onupdate)}`);
+		const handlers: [EventTarget, string, (event: Event) => void][] = [
+			[window, 'beforeunload', app('beforeunload')],
+			[window, 'pagehide', app('pagehide')],
+			[window, 'popstate', app('popstate')],
+			[
+				window,
+				'keydown',
+				(event: Event) => {
+					if ((event as KeyboardEvent).ctrlKey) app('keydown')();
+				}
+			]
+		];
+		for (const [target, type, handler] of handlers) target.addEventListener(type, handler);
+		try {
+			await userEvent.keyboard('a');
+			window.dispatchEvent(new Event('beforeunload'));
+			await userEvent.keyboard('b');
+			window.dispatchEvent(new Event('pagehide'));
+			await userEvent.keyboard('c');
+			window.dispatchEvent(new PopStateEvent('popstate'));
+			await userEvent.keyboard('d');
+			// Cmd/Ctrl+Enter submits a form or composer without blurring.
+			window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true }));
+		} finally {
+			for (const [target, type, handler] of handlers) target.removeEventListener(type, handler);
+		}
+		expect(seen).toEqual([
+			'beforeunload:aSome **',
+			'pagehide:abSome *',
+			'popstate:abcSome ',
+			'keydown:abcdSome'
+		]);
+	});
+
+	it('are written on unmount, before the editor goes', async () => {
+		const { onupdate, rendered } = await setup({ value: long, deferUpdates: true });
+		await userEvent.keyboard('xy');
+		expect(onupdate).not.toHaveBeenCalled();
+		rendered.unmount();
+		expect(first(onupdate)).toBe('xySome *');
+	});
+
+	it('start again from the new text when the app loads another one', async () => {
+		const { onupdate, rendered, editor } = await setup({ value: 'short', deferUpdates: true });
+		// A short text is written at once, then a long one loaded from outside counts as slow.
+		await userEvent.keyboard('a');
+		await expect.poll(() => onupdate.mock.calls.length).toBe(1);
+		expect(onupdate.mock.calls[0][0].text).toBe('ashort');
+		await rendered.rerender({ value: long });
+		await expect.element(page.getByRole('textbox', { name: 'Article' })).toHaveTextContent(/^Some/);
+		onupdate.mockClear();
+		editor().commands.focus('start');
+		await userEvent.keyboard('z');
+		expect(onupdate).not.toHaveBeenCalled();
+		// And back to a short one: written at once again.
+		await rendered.rerender({ value: 'tiny' });
+		await expect.element(page.getByRole('textbox', { name: 'Article' })).toHaveTextContent('tiny');
+		onupdate.mockClear();
+		editor().commands.focus('end');
+		await userEvent.keyboard('!');
+		expect(onupdate).toHaveBeenCalledTimes(1);
+	});
+
+	it('keep an edit not written yet when only the facets change', async () => {
+		const { onupdate, rendered } = await setup({ value: long, deferUpdates: true });
+		await userEvent.keyboard('q');
+		await rendered.rerender({ value: long, facets: [] });
+		expect(first(onupdate)).toBe('qSome **');
+		await expect
+			.element(page.getByRole('textbox', { name: 'Article' }))
+			.toHaveTextContent(/^qSome/);
 	});
 });

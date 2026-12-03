@@ -98,6 +98,14 @@
 		highlightCode?: boolean;
 		/** Languages to offer and highlight besides `CODE_LANGUAGES`; read once. */
 		codeLanguages?: readonly CodeLanguage[];
+		/**
+		 * With `markdown`: write a long text to `value` (and call `onupdate`) once typing pauses
+		 * instead of on every keystroke. Off by default. When on, call `flush()` before reading
+		 * `value` to save; the editor flushes by itself on blur, on Ctrl, Cmd and Alt shortcuts, on
+		 * `beforeunload`, `pagehide`, `visibilitychange` and `popstate` (before the app's own
+		 * handlers) and on unmount. Read once, when the editor is created.
+		 */
+		deferUpdates?: boolean;
 		singleLine?: boolean;
 		disabled?: boolean;
 		/** Enables @-mention suggestions. */
@@ -120,6 +128,7 @@
 		linkTargets,
 		highlightCode = true,
 		codeLanguages: extraLanguages,
+		deferUpdates = false,
 		singleLine = false,
 		disabled = false,
 		searchActors,
@@ -218,11 +227,16 @@
 		return { text, facets: markdownFacets(text, json), json };
 	}
 
+	/** With `deferUpdates`: a slow text is written once typing pauses. */
+	const defer = untrack(() => !!markdown && deferUpdates);
+	/** A text this long counts as slow before it was first written. */
+	const LONG = 50_000;
 	/**
-	 * Writing the text took this long last time; a slow one is written once typing pauses.
-	 * Until it is known, a long text counts as slow.
+	 * Slow writes in a row; from two on, the text is written once typing pauses. Two, so that
+	 * one pause of the browser (garbage collection) does not hold back the next keystroke.
 	 */
-	let cost = untrack(() => (value.length > 50_000 ? Infinity : 0));
+	const initialSlow = (text: string) => (text.length > LONG ? 2 : 0);
+	let slow = untrack(() => initialSlow(value));
 	let pending: Editor | undefined;
 	let timer: ReturnType<typeof setTimeout> | undefined;
 	let since = 0;
@@ -233,14 +247,14 @@
 	function write(instance: Editor): void {
 		const start = performance.now();
 		const content = read(instance.getJSON());
-		cost = performance.now() - start;
+		slow = performance.now() - start >= SLOW ? slow + 1 : 0;
 		current = content.text;
 		value = content.text;
 		onupdate?.(content);
 	}
 
 	function changed(instance: Editor): void {
-		if (cost < SLOW) return write(instance);
+		if (!defer || slow < 2) return write(instance);
 		pending = instance;
 		since ||= performance.now();
 		clearTimeout(timer);
@@ -249,9 +263,8 @@
 	}
 
 	/**
-	 * Writes `value` and calls `onupdate` now if an edit is waiting. A long text is written
-	 * once typing pauses (and on blur, when the page is hidden and on unmount), not on every
-	 * keystroke; call this before reading `value` at other times, e.g. on a shortcut that saves.
+	 * Writes `value` and calls `onupdate` now if an edit is waiting (only with `deferUpdates`).
+	 * Call it before reading `value` to save.
 	 */
 	export function flush(): void {
 		clearTimeout(timer);
@@ -471,15 +484,28 @@
 				create();
 			});
 		else create();
+		// Before the app's own handlers (capture phase), so that they see the latest text.
+		const capture = { capture: true };
 		const hidden = () => {
 			if (document.visibilityState === 'hidden') flush();
 		};
-		window.addEventListener('pagehide', flush);
-		document.addEventListener('visibilitychange', hidden);
+		const shortcut = (event: KeyboardEvent) => {
+			if (event.metaKey || event.ctrlKey || event.altKey) flush();
+		};
+		const events: [EventTarget, string, EventListener][] = defer
+			? [
+					[window, 'beforeunload', flush],
+					[window, 'pagehide', flush],
+					[window, 'popstate', flush],
+					[window, 'keydown', shortcut as EventListener],
+					[document, 'visibilitychange', hidden]
+				]
+			: [];
+		for (const [target, type, listener] of events) target.addEventListener(type, listener, capture);
 		return () => {
 			flush();
-			window.removeEventListener('pagehide', flush);
-			document.removeEventListener('visibilitychange', hidden);
+			for (const [target, type, listener] of events)
+				target.removeEventListener(type, listener, capture);
 			destroyed = true;
 			instance?.destroy();
 			editor = null;
@@ -488,10 +514,17 @@
 	$effect(() => {
 		const facetsKey = JSON.stringify(facets ?? null);
 		if (editor && (value !== current || facetsKey !== currentFacets)) {
+			// New facets for the same text: an edit not written yet is written first, and kept.
+			if (value === current && pending) {
+				flush();
+				currentFacets = facetsKey;
+				return;
+			}
 			// The app's text replaces an edit not written yet.
 			clearTimeout(timer);
 			pending = undefined;
 			since = 0;
+			if (value !== current) slow = initialSlow(value);
 			current = value;
 			currentFacets = facetsKey;
 			imageOpen = false;
