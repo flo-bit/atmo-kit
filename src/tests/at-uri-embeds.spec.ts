@@ -8,7 +8,7 @@ import { isClickToLoad, resolveLinkEmbed } from '../lib/embeds/resolve.js';
 import type { LinkEmbed as Definition } from '../lib/embeds/types.js';
 import { documentToEditor, editorToDocument } from '../lib/editor/document.js';
 import { isBareAtUri, paragraphParts, parseRichText, richTextToMarkdown } from '../lib/richtext.js';
-import { loadTileCard } from '../lib/tiles/card.js';
+import { loadTileCard, tileCardFrom } from '../lib/tiles/card.js';
 import { tileLinkEmbed } from '../lib/tiles/link-embed.js';
 import { parseTilePointer } from '../lib/tiles/pointer.js';
 
@@ -386,6 +386,45 @@ describe('tileLinkEmbed', () => {
 		expect(await loadLinkEmbedData(doc, [embed], { clickToLoad: true })).toEqual({
 			[tile]: { title: 'Protist' }
 		});
+	});
+});
+
+describe('tileCardFrom', () => {
+	const pointer = parseTilePointer(tile)!;
+
+	it('asks the app’s endpoint, and only that, for the card', async () => {
+		const fetch = vi.fn(async (url: RequestInfo | URL) => {
+			expect(String(url)).toBe(`/api/tile-card?uri=${encodeURIComponent(tile)}`);
+			return Response.json({
+				title: 'Protist',
+				image: 'javascript:alert(1)',
+				author: { did, handle: 'robin.example.com', extra: 1 },
+				playable: false,
+				reason: 'Blocked account',
+				more: 'ignored'
+			});
+		});
+		expect(await tileCardFrom('/api/tile-card')(pointer, { fetch })).toEqual({
+			title: 'Protist',
+			author: { did, handle: 'robin.example.com' },
+			playable: false,
+			reason: 'Blocked account'
+		});
+		expect(fetch).toHaveBeenCalledTimes(1);
+	});
+
+	it('is null for no such tile, and throws when it could not be found out', async () => {
+		const answer = (response: Response) =>
+			tileCardFrom('/c?v=1')(pointer, {
+				fetch: async (url) => {
+					expect(String(url)).toContain('/c?v=1&uri=');
+					return response;
+				}
+			});
+		expect(await answer(new Response(null, { status: 404 }))).toBeNull();
+		expect(await answer(new Response(null, { status: 400 }))).toBeNull();
+		expect(await answer(Response.json(null))).toBeNull();
+		await expect(answer(new Response(null, { status: 503 }))).rejects.toThrow();
 	});
 });
 

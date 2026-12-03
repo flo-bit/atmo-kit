@@ -238,3 +238,42 @@ async function readTileCard(
 		author: { did: pointer.did, ...(handle ? { handle } : {}) }
 	};
 }
+
+/**
+ * A `loadCard` for `tileLinkEmbed` that asks the app's own endpoint for the card:
+ * `<endpoint>?uri=<at-URI>`, answered with a card, or with `null`, 400 or 404 for no such tile.
+ * Every viewer's browser asks as soon as a card is shown (in a chat, the moment a message
+ * arrives), so it must ask the app and never the tile author's servers: those could log the
+ * address of everyone who saw the link. Serve the endpoint with `loadTileCard`, cached.
+ */
+export function tileCardFrom(endpoint: string) {
+	return async (
+		pointer: TilePointer,
+		{ fetch: get = globalThis.fetch, signal }: { fetch?: typeof fetch; signal?: AbortSignal } = {}
+	): Promise<TileCard | null> => {
+		const url = `${endpoint}${endpoint.includes('?') ? '&' : '?'}uri=${encodeURIComponent(pointer.uri)}`;
+		const response = await get(url, { signal, headers: { accept: 'application/json' } });
+		if (response.status === 400 || response.status === 404) return null;
+		if (!response.ok) throw new Error('Could not load the mini-app card.');
+		const value = (await response.json()) as Record<string, unknown> | null;
+		if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+		const text = (key: string) => (typeof value[key] === 'string' ? value[key] : undefined);
+		const author = value.author as { did?: unknown; handle?: unknown } | undefined;
+		return {
+			title: text('title'),
+			description: text('description'),
+			image: safeHttpUrl(value.image),
+			...(author && typeof author.did === 'string'
+				? {
+						author: {
+							did: author.did,
+							...(typeof author.handle === 'string' ? { handle: author.handle } : {})
+						}
+					}
+				: {}),
+			...(typeof value.playable === 'boolean' ? { playable: value.playable } : {}),
+			reason: text('reason'),
+			warning: text('warning')
+		};
+	};
+}
