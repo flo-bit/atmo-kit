@@ -30,9 +30,9 @@ describe('code languages', () => {
 
 	it('have colours that meet 4.5:1 on the code backgrounds', () => {
 		const css = readFileSync(new URL('../lib/articles/code-theme.css', import.meta.url), 'utf8');
-		const pairs = [...css.matchAll(/(?<!-)color: light-dark\((#[0-9a-f]{6}), (#[0-9a-f]{6})\)/g)].map(
-			([, light, dark]) => [light, dark]
-		);
+		const pairs = [
+			...css.matchAll(/(?<!-)color: light-dark\((#[0-9a-f]{6}), (#[0-9a-f]{6})\)/g)
+		].map(([, light, dark]) => [light, dark]);
 		expect(pairs.length).toBeGreaterThan(10);
 		for (const [light, dark] of pairs) {
 			// zinc-100 and the editor's mix of zinc-100 and zinc-200; zinc-950.
