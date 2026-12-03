@@ -164,8 +164,8 @@ describe('TilePlayer compact', () => {
 		await expect.element(play()).toHaveFocus();
 	});
 
-	it('asks first, over the page, in a browser that does not contain tiles', async () => {
-		const { host, calls } = fakeHost();
+	it('opens over the page at once in a browser that does not contain tiles', async () => {
+		const { host, calls } = pendingHost();
 		await render(TilePlayer, {
 			pointer,
 			author,
@@ -175,19 +175,9 @@ describe('TilePlayer compact', () => {
 			compact: true
 		});
 		await play().click();
-		const note = page.getByRole('alertdialog', { name: 'Before you run this mini-app' });
-		await expect.element(note).toHaveFocus();
-		expect(modal()).not.toBeNull();
-		// The modal is the note: no dialog inside a dialog.
-		expect(modal()!.getAttribute('role')).toBe('alertdialog');
-		expect(modal()!.querySelector('[role]')).toBeNull();
-		await userEvent.keyboard('{Escape}');
-		await expect.poll(() => modal()).toBeNull();
-		await expect.element(play()).toHaveFocus();
-		await play().click();
-		await page.getByRole('button', { name: 'Run anyway' }).click();
 		await expect.poll(() => calls.load).toBe(1);
-		expect(calls.notice).toBe(1);
+		expect(page.getByRole('alertdialog').query()).toBeNull();
+		await expect.poll(() => modal()?.getAttribute('aria-label')).toMatch(/^Mini-app by /);
 	});
 });
 

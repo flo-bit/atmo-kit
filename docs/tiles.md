@@ -66,15 +66,14 @@ running frame.
 
 `createTileHost(options)`:
 
-| Option                      | Default          | Purpose                                                                        |
-| --------------------------- | ---------------- | ------------------------------------------------------------------------------ |
-| `loadDomain`                | `load.webtil.es` | The loading server: a host, or a full origin when not https on 443             |
-| `maxRunning`                | 2                | Tiles running at once. Starting another stops the one longest out of view      |
-| `closeAfter`                | 3000 ms          | How long a running tile may be scrolled out of view                            |
-| `closeAfterHidden`          | 30000 ms         | How long one may run in a tab that is not shown, in Chromium (see below)       |
-| `startDeadline`             | 20000 ms         | How long a tile gets to start before it is reported as failed                  |
-| `scrollGuard`               | `'undo'`         | What is done about a tile that scrolls the page: `'undo'`, `'gate'` or `false` |
-| `noticeSeen`/`onNoticeSeen` | `localStorage`   | Where "this person has read the browser note" is kept                          |
+| Option             | Default          | Purpose                                                                        |
+| ------------------ | ---------------- | ------------------------------------------------------------------------------ |
+| `loadDomain`       | `load.webtil.es` | The loading server: a host, or a full origin when not https on 443             |
+| `maxRunning`       | 2                | Tiles running at once. Starting another stops the one longest out of view      |
+| `closeAfter`       | 3000 ms          | How long a running tile may be scrolled out of view                            |
+| `closeAfterHidden` | 30000 ms         | How long one may run in a tab that is not shown, in Chromium (see below)       |
+| `startDeadline`    | 20000 ms         | How long a tile gets to start before it is reported as failed                  |
+| `scrollGuard`      | `'undo'`         | What is done about a tile that scrolls the page: `'undo'`, `'gate'` or `false` |
 
 `host.stopAll()` stops every running tile: call it when the app navigates, so that nothing
 keeps running or sounding under the next screen. See "The history" below for what a
@@ -368,9 +367,9 @@ iOS included) do not block WebRTC and ignore credentialless frames, so a tile th
 a server its author chose: it can learn the viewer's IP address and send out what is typed
 into it. Kit's choice:
 
-- Tiles still run there, with the same boundary, label, click to start and link prompt.
-- Before the **first** run in such a browser, the card shows a short note naming the author
-  and the risk, with "Run anyway" and "Cancel". It is remembered on the device.
+- Tiles still run there, with the same boundary, label, click to start and link prompt, and
+  no note before they start. An app whose privacy text covers mini-apps should say so.
+- A tile in a tab that is not shown is stopped as soon as one scrolled away is.
 
 An app that would rather not run tiles there at all passes `playable={tileSupport().contained}`.
 
@@ -398,8 +397,8 @@ It never sees the app's own origin data, cookies or sessions.
 - `playable` defaults to `true`: an app that passes no moderation verdict plays everything.
 - `author.href` is only used when it is a path in the app (`/…`); anything else is not linked.
 - "Contained" means any Chromium, whatever its version (`tileSupport`). A Chromium too old to
-  enforce `Connection-Allowlist` gets no note; the loader's WebRTC budget guard still runs
-  there.
+  enforce `Connection-Allowlist` is taken for contained all the same; the loader's WebRTC
+  budget guard still runs there.
 
 ## Not included
 

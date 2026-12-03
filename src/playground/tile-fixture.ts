@@ -120,8 +120,6 @@ export function fixtureTileHost(
 		async stopAll({ unwind = false } = {}) {
 			await Promise.all([...stops.values()].map((stop) => stop(unwind)));
 		},
-		historyDirty: false,
-		noticeSeen: () => true,
-		markNoticeSeen() {}
+		historyDirty: false
 	};
 }

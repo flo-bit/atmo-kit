@@ -2,8 +2,7 @@ import { TileHostError, type TileHost } from '../lib/tiles/host.js';
 
 /** A host that loads nothing: it records what was asked of it and fails with `code`. */
 export function fakeHost(code = 'not-found') {
-	const calls = { load: 0, begin: 0, end: 0, notice: 0 };
-	let seen = false;
+	const calls = { load: 0, begin: 0, end: 0 };
 	const host: TileHost = {
 		loadDomain: 'load.example.test',
 		closeAfter: 3000,
@@ -20,12 +19,7 @@ export function fakeHost(code = 'not-found') {
 		settled: async () => {},
 		running: 0,
 		stopAll: async () => {},
-		historyDirty: false,
-		noticeSeen: () => seen,
-		markNoticeSeen: () => {
-			seen = true;
-			calls.notice++;
-		}
+		historyDirty: false
 	};
 	return { host, calls };
 }
