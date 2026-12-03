@@ -130,9 +130,9 @@
 		}
 	}
 
-	/** With `deferUpdates`: writes `text` now if an edit is waiting; see `RichTextEditor`. */
-	export function flush() {
-		editor?.flush();
+	/** With `deferUpdates`: writes `text` now if an edit is waiting, and returns it. */
+	export function flush(): string {
+		return editor?.flush() ?? text;
 	}
 
 	/** Add image files to the text, at the cursor. */

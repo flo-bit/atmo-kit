@@ -28,6 +28,7 @@
 	import { parsePlainText } from '../richtext/plain.js';
 	import { bareLinkTarget, type LinkTargets } from '../richtext/link-targets.js';
 	import { isBareAtUri } from '../richtext/document.js';
+	import { flushOnLeave } from '../editor/defer.js';
 	import type { CodeLanguage } from '../richtext/code-languages.js';
 	import { mentionSuggestions } from '../social/mention-suggestions.svelte.js';
 	import type { PreferredSocialClient } from '../social/preferred-client.js';
@@ -101,10 +102,12 @@
 		codeLanguages?: readonly CodeLanguage[];
 		/**
 		 * With `markdown`: write a long text to `value` (and call `onupdate`) once typing pauses
-		 * instead of on every keystroke. Off by default. When on, call `flush()` before reading
-		 * `value` to save; the editor flushes by itself on blur, on Ctrl, Cmd and Alt shortcuts, on
-		 * `beforeunload`, `pagehide`, `visibilitychange` and `popstate` (before the app's own
-		 * handlers) and on unmount. Read once, when the editor is created.
+		 * instead of on every keystroke. Off by default. When on, `value` can be behind: call
+		 * `flush()` (it returns the text) before reading it in a save, export, `beforeNavigate`
+		 * or `onDestroy`. The editor writes by itself on blur, on Ctrl, Cmd and Alt shortcuts, and
+		 * on `visibilitychange`, `beforeunload`, `pagehide` and `popstate` before handlers the
+		 * page added after the editor's code loaded (not SvelteKit's own, nor earlier ones).
+		 * Read once, when the editor is created.
 		 */
 		deferUpdates?: boolean;
 		singleLine?: boolean;
@@ -264,16 +267,17 @@
 	}
 
 	/**
-	 * Writes `value` and calls `onupdate` now if an edit is waiting (only with `deferUpdates`).
-	 * Call it before reading `value` to save.
+	 * Writes `value` and calls `onupdate` now if an edit is waiting (only with `deferUpdates`),
+	 * and returns the text. Call it before reading `value` to save.
 	 */
-	export function flush(): void {
+	export function flush(): string {
 		clearTimeout(timer);
 		timer = undefined;
 		since = 0;
 		const instance = pending;
 		pending = undefined;
 		if (instance && !instance.isDestroyed) write(instance);
+		return current;
 	}
 
 	function imageFiles(data: DataTransfer | null | undefined): File[] {
@@ -489,28 +493,11 @@
 				create();
 			});
 		else create();
-		// Before the app's own handlers (capture phase), so that they see the latest text.
-		const capture = { capture: true };
-		const hidden = () => {
-			if (document.visibilityState === 'hidden') flush();
-		};
-		const shortcut = (event: KeyboardEvent) => {
-			if (event.metaKey || event.ctrlKey || event.altKey) flush();
-		};
-		const events: [EventTarget, string, EventListener][] = defer
-			? [
-					[window, 'beforeunload', flush],
-					[window, 'pagehide', flush],
-					[window, 'popstate', flush],
-					[window, 'keydown', shortcut as EventListener],
-					[document, 'visibilitychange', hidden]
-				]
-			: [];
-		for (const [target, type, listener] of events) target.addEventListener(type, listener, capture);
+		// Leaving or hiding the page and save shortcuts are heard where they run first.
+		const stopLeave = defer ? flushOnLeave(flush) : undefined;
 		return () => {
 			flush();
-			for (const [target, type, listener] of events)
-				target.removeEventListener(type, listener, capture);
+			stopLeave?.();
 			destroyed = true;
 			instance?.destroy();
 			editor = null;

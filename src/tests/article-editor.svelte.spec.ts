@@ -376,13 +376,18 @@ describe('deferred updates', () => {
 	});
 
 	it('are written before the app sees unload, navigation and shortcuts', async () => {
-		const { onupdate } = await setup({ value: long, deferUpdates: true });
+		// The app's handlers come first, as a parent component's or a layout's do; the editor's
+		// code is loaded already, as it is in an app that imports it.
+		await import('../lib/editor/defer.js');
 		const seen: string[] = [];
-		const app = (name: string) => () => seen.push(`${name}:${first(onupdate)}`);
+		let read = () => '';
+		const app = (name: string) => () => seen.push(`${name}:${read()}`);
+		const hidden = Object.getOwnPropertyDescriptor(Document.prototype, 'visibilityState')!;
 		const handlers: [EventTarget, string, (event: Event) => void][] = [
 			[window, 'beforeunload', app('beforeunload')],
 			[window, 'pagehide', app('pagehide')],
 			[window, 'popstate', app('popstate')],
+			[document, 'visibilitychange', app('visibilitychange')],
 			[
 				window,
 				'keydown',
@@ -393,6 +398,8 @@ describe('deferred updates', () => {
 		];
 		for (const [target, type, handler] of handlers) target.addEventListener(type, handler);
 		try {
+			const { onupdate } = await setup({ value: long, deferUpdates: true });
+			read = () => first(onupdate);
 			await userEvent.keyboard('a');
 			window.dispatchEvent(new Event('beforeunload'));
 			await userEvent.keyboard('b');
@@ -400,17 +407,32 @@ describe('deferred updates', () => {
 			await userEvent.keyboard('c');
 			window.dispatchEvent(new PopStateEvent('popstate'));
 			await userEvent.keyboard('d');
+			Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true });
+			document.dispatchEvent(new Event('visibilitychange'));
+			delete (document as { visibilityState?: unknown }).visibilityState;
+			await userEvent.keyboard('e');
 			// Cmd/Ctrl+Enter submits a form or composer without blurring.
 			window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true }));
 		} finally {
 			for (const [target, type, handler] of handlers) target.removeEventListener(type, handler);
+			Object.defineProperty(Document.prototype, 'visibilityState', hidden);
 		}
 		expect(seen).toEqual([
 			'beforeunload:aSome **',
 			'pagehide:abSome *',
 			'popstate:abcSome ',
-			'keydown:abcdSome'
+			'visibilitychange:abcdSome',
+			'keydown:abcdeSom'
 		]);
+	});
+
+	it('flush() writes at once and returns the text', async () => {
+		const { onupdate, rendered } = await setup({ value: long, deferUpdates: true });
+		await userEvent.keyboard('fl');
+		expect(onupdate).not.toHaveBeenCalled();
+		const text = (rendered.component as unknown as { flush: () => string }).flush();
+		expect(text.slice(0, 8)).toBe('flSome *');
+		expect(first(onupdate)).toBe('flSome *');
 	});
 
 	it('are written on unmount, before the editor goes', async () => {
