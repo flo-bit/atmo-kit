@@ -5,7 +5,7 @@ import type { PreferredSocialClient } from '../social/preferred-client.js';
 export type { AtUriParts };
 
 export type LinkEmbedProps<Ref = unknown, Data = unknown> = {
-	/** The link, or the at-URI for an embed matched by `matchAtUri`. */
+	/** The link, or the at-URI or other target for an embed matched by `matchAtUri` or `matchTarget`. */
 	url: string;
 	/** What `match` extracted from the link. */
 	ref: Ref;
@@ -52,6 +52,13 @@ export type LinkEmbed<Ref = any, Data = any> = {
 	 * only, no IO. Embeds without it never see at-URIs, and such a line stays text.
 	 */
 	matchAtUri?: (uri: AtUriParts) => Ref | null;
+	/**
+	 * Also show a line that is nothing but another destination that is not HTTP(S), such as a
+	 * Spaces record URI (`at:space/…`) or an at-URI `matchAtUri` did not take, written as text
+	 * or as a link labeled with itself. Called with it as written; return a reference, or null.
+	 * Syntax only, no IO. `javascript:`, `data:` and the like never reach it.
+	 */
+	matchTarget?: (url: string) => Ref | null;
 	/** Loaded on first use, so an embed costs nothing until one is on screen. */
 	load: () => Promise<{ default: Component<LinkEmbedProps<Ref, Data>> }>;
 	/**

@@ -35,6 +35,9 @@
 	import { ArrowLeft, Moon, Sun, Link, ArrowRight, X } from '@sketchyicons/svelte';
 	import MediaExamples from '../../playground/components/MediaExamples.svelte';
 	import { parseRichText } from '#lib/richtext.js';
+	import { parseArticleText } from '#lib/articles-data.js';
+	import type { LinkTargets } from '#lib';
+	import PageChip from '../../playground/components/PageChip.svelte';
 	import coastAsset from '../../playground/assets/coast.webp';
 	import forestAsset from '../../playground/assets/forest.webp';
 	import {
@@ -60,6 +63,18 @@
 	let description = $state(
 		'## A small gathering\n\nBring **snacks**, a *friend* and your #atmosphere stories.\n\nhttps://www.youtube.com/watch?v=M7lc1UVf-VE'
 	);
+	// Links to an app's own pages, stored as their Spaces record URI.
+	const pageLinks: LinkTargets = {
+		match: (url) => url.startsWith('at:space/'),
+		href: (url) => `#page-${url.split('/')[3]}`,
+		component: PageChip
+	};
+	const pageUri = (key: string) =>
+		`at:space/did:plc:example/works.atmo.notes.page/${key}/did:plc:example/works.atmo.notes.document/self`;
+	let note = $state(
+		`See the [project plan](${pageUri('plan')}) before Friday.\n\n\`\`\`ts\nexport function greet(name: string): string {\n\treturn \`Hello, \${name}!\`; // a template\n}\n\`\`\``
+	);
+	const noteContent = $derived(parseArticleText(note, null, pageLinks));
 	// The real public typeahead, so mentions can be tried with actual accounts.
 	const searchBluesky = createActorSearch();
 	let typeahead = $state<keyof typeof actorSearchProviders>('bluesky');
@@ -312,6 +327,18 @@
 				<pre
 					data-testid="description-markdown"
 					class="mt-5 overflow-x-auto rounded-ui border border-base-300 p-3 font-mono text-xs whitespace-pre-wrap text-base-600 dark:border-base-800 dark:text-base-400">{description}</pre>
+			</section>
+			<section aria-labelledby="article-text-heading">
+				<Subheading id="article-text-heading" class="mb-5">Code and page links</Subheading>
+				<RichTextEditor
+					label="Note"
+					bind:value={note}
+					markdown="article"
+					menus
+					linkTargets={pageLinks}
+					class="text-sm"
+				/>
+				<RichText content={noteContent} linkTargets={pageLinks} class="mt-5 text-sm" />
 			</section>
 			<section aria-labelledby="comments-heading">
 				<Subheading id="comments-heading" class="mb-5">Nested comments</Subheading><NestedComments

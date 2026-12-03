@@ -7,4 +7,11 @@ export { default as ArticleCard } from './articles/ArticleCard.svelte';
 export { default as ArticleCodeBlock } from './articles/ArticleCodeBlock.svelte';
 export { default as PublicationIcon } from './articles/PublicationIcon.svelte';
 export { articleLinkEmbed } from './articles/article-link-embed.js';
+export {
+	CODE_LANGUAGES,
+	codeLanguages,
+	resolveCodeLanguage,
+	type CodeLanguage
+} from './richtext/code-languages.js';
+export type { LinkTargets, LinkTargetProps } from './richtext/link-targets.js';
 export type { ArticleLinkEmbedRef, LinkedArticle } from './articles/article-link-embed.js';

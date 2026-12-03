@@ -102,7 +102,8 @@ Parse on the server and pass the document on, as with any `RichText`:
 />
 ```
 
-- `content`: `parseArticleText(article.text)`.
+- `content`: `parseArticleText(article.text)`. Pass `null` as the second argument for the
+  default `cid:` images, and `linkTargets` third to keep links to the app's records.
 - `imageSrc`: where a `cid:` image loads from. Return `undefined` for images the record does
   not hold.
 - `cover`, and what `imageSrc` returns, may be a `SizedImage` instead of an address:
@@ -163,6 +164,46 @@ Pasting a whole Markdown file works: front matter is dropped, and its `title` or
 
 The editor publishes nothing. On publishing, upload the images the text refers to, rewrite
 their destinations to `cid:{cid}`, and write `articleRecord(…)`.
+
+## Code in the editor
+
+Code blocks are highlighted as they are written, with the highlight.js class names and colours
+`ArticleCodeBlock` shows when reading, in light and dark. Each block has a language menu and a
+copy button:
+
+- **Auto** (no info string) guesses among a small set of common languages.
+- A language writes its name as the fence's info string (` ```typescript `). A name other
+  editors give it (`ts`, `shellscript`, …) is recognised and kept as written.
+- **Plain text** writes `text` and is not highlighted. **Math** is a displayed formula.
+- A name Kit does not know is kept, shown in the menu, and not highlighted.
+
+The highlighter is [lowlight](https://github.com/wooorm/lowlight) (highlight.js, as atmo.blog
+uses on its server). It loads with the first code block an editor shows, and each language with
+the first block in it: an editor without code downloads none of it. A change highlights only
+the block it touched, and blocks over 50,000 characters stay plain.
+
+```svelte
+<ArticleEditor bind:text codeLanguages={[elixir]} />
+<!-- or <RichTextEditor markdown="article" highlightCode={false} /> -->
+```
+
+`CODE_LANGUAGES` and the `CodeLanguage` type (from `@atmo-dev/kit/articles` or
+`@atmo-dev/kit`) are the defaults: highlight.js's common set, with the names other editors give
+them (`ts`, `ts-tags`, `shellscript`, …). An app adds others as
+`{ name, label, aliases?, auto?, load }`, where `load` returns a highlight.js grammar, e.g.
+`() => import('highlight.js/lib/languages/elixir')`. `highlightCode={false}` keeps the menu and
+copy button but highlights nothing.
+
+When reading, highlighting is still the app's, through `code` (above), so that it happens on the
+server. Highlight with highlight.js and the same aliases so both look the same. A block with no
+language is guessed in the editor (Auto); to show it highlighted when reading too, use
+`highlightAuto` on the server, or it is shown plain.
+
+## Links to an app's records
+
+`parseArticleText(text, allowImage, linkTargets)`, and `linkTargets` on `ArticleView` and
+`ArticleEditor`, keep links whose destination is not a web address, such as at-URIs of the
+app's own pages. See [Link targets](social.md#link-targets).
 
 ## Link embed
 

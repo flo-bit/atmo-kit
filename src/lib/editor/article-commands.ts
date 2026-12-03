@@ -26,12 +26,15 @@ import {
 	type IconNode
 } from '@sketchyicons/svelte';
 import { isCallout, type RichTextCallout } from '../richtext/document.js';
+import type { LinkTargets } from '../richtext/link-targets.js';
 import { FOOTNOTE_DEFINITION, FOOTNOTE_REFERENCE, HIGHLIGHT, MATH } from './document.js';
 
 /** What the commands need from the app around the editor. */
 export type ArticleCommandContext = {
 	/** Opens the file picker; undefined when images cannot be added. */
 	pickImages?: () => void;
+	/** Link destinations besides HTTP(S) the link dialog takes. */
+	linkTargets?: LinkTargets;
 };
 
 export type ArticleCommand = {

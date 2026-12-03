@@ -1,14 +1,25 @@
 import { parseRichText, richTextToPlainText } from '../richtext.js';
 import type { RichTextDocument } from '../richtext/document.js';
+import type { LinkTargets } from '../richtext/link-targets.js';
 
 const uploaded = (url: string) => /^cid:[a-z2-7]{20,200}$/.test(url);
 
-/** Article Markdown as stored in a document. Uploaded images are `cid:` destinations. */
+/**
+ * Article Markdown as stored in a document. Uploaded images are `cid:` destinations.
+ * `linkTargets` keeps links that are not HTTP(S), such as at-URIs of the app's records.
+ */
 export function parseArticleText(
 	text: string,
-	allowImage: (url: string) => boolean = uploaded
+	allowImage: ((url: string) => boolean) | null = uploaded,
+	linkTargets?: LinkTargets
 ): RichTextDocument {
-	return parseRichText(text, { markdown: true, article: true, detectLinks: true, allowImage });
+	return parseRichText(text, {
+		markdown: true,
+		article: true,
+		detectLinks: true,
+		allowImage: allowImage ?? uploaded,
+		linkTargets
+	});
 }
 
 /** Destinations of the images in a document, in order, wherever a block can be. */

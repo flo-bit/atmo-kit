@@ -9,6 +9,7 @@ import {
 	type RichTextDocument,
 	type RichTextInline
 } from '../richtext/document.js';
+import { bareTarget, keptLink, type LinkTargets } from '../richtext/link-targets.js';
 import type { Facet } from '../social/richtext.js';
 
 export const LINK_EMBED = 'linkEmbed';
@@ -59,11 +60,12 @@ export function bareUrl(text: string): string | undefined {
 }
 
 /**
- * What a line alone could be shown as an embed of: a URL, or an at-URI (for embeds with
- * `matchAtUri`). Never use it for a link mark: an at-URI is not a link.
+ * What a line alone could be shown as an embed of: a URL, an at-URI (for embeds with
+ * `matchAtUri`) or another destination (`matchTarget`). Never use it for a link mark: such
+ * text is not a link unless the app allows it (`LinkTargets`).
  */
 export function bareEmbedTarget(text: string): string | undefined {
-	return bareUrl(text) ?? isBareAtUri(text);
+	return bareUrl(text) ?? isBareAtUri(text) ?? bareTarget(text);
 }
 
 function inlineContent(nodes: readonly RichTextInline[], marks: Marks, depth = 0): JSONContent[] {
@@ -99,9 +101,11 @@ function inlineContent(nodes: readonly RichTextInline[], marks: Marks, depth = 0
 			case 'tag':
 				return text(node.text);
 			case 'link': {
-				// A link labeled with its own address is typed as plain text and detected again.
+				// A web link labeled with its own address is typed as plain text and detected again.
+				// Other destinations are not detected, so they stay links.
 				const label = labelOf(node.children);
-				if (label === node.url || bareUrl(label) === node.url) return text(label);
+				if (bareUrl(node.url) && (label === node.url || bareUrl(label) === node.url))
+					return text(label);
 				return inlineContent(
 					node.children,
 					marks.some((mark) => mark.type === 'link')
@@ -296,7 +300,10 @@ export function documentToEditor(document: RichTextDocument, isEmbed?: EmbedTest
 	};
 }
 
-function inlineNodes(content: JSONContent[] | undefined): RichTextInline[] {
+function inlineNodes(
+	content: JSONContent[] | undefined,
+	targets: LinkTargets | undefined
+): RichTextInline[] {
 	return (content ?? []).flatMap((node): RichTextInline[] => {
 		if (node.type === 'hardBreak') return [{ type: 'break' }];
 		if (node.type === 'mention') {
@@ -317,19 +324,26 @@ function inlineNodes(content: JSONContent[] | undefined): RichTextInline[] {
 			const style = STYLES[mark.type as keyof typeof STYLES];
 			if (style) inline = { type: style, children: [inline] };
 		}
-		const href = safeWebUrl(marks.find((mark) => mark.type === 'link')?.attrs?.href);
+		const href = keptLink(marks.find((mark) => mark.type === 'link')?.attrs?.href, targets);
 		return [href ? { type: 'link', url: href, children: [inline] } : inline];
 	});
 }
 
-function blockNodes(content: JSONContent[] | undefined, depth = 0): RichTextBlock[] {
+function blockNodes(
+	content: JSONContent[] | undefined,
+	targets: LinkTargets | undefined,
+	depth = 0
+): RichTextBlock[] {
 	if (depth > MAX_DEPTH) return [];
 	return (content ?? []).flatMap((node): RichTextBlock[] => {
 		switch (node.type) {
 			case 'paragraph':
-				return [{ type: 'paragraph', children: inlineNodes(node.content) }];
+				return [{ type: 'paragraph', children: inlineNodes(node.content, targets) }];
 			case LINK_EMBED: {
-				const url = safeWebUrl(node.attrs?.url) ?? isBareAtUri(node.attrs?.url);
+				const url =
+					safeWebUrl(node.attrs?.url) ??
+					isBareAtUri(node.attrs?.url) ??
+					bareTarget(node.attrs?.url);
 				return url ? [{ type: 'paragraph', children: [{ type: 'text', value: url }] }] : [];
 			}
 			case 'heading':
@@ -337,14 +351,14 @@ function blockNodes(content: JSONContent[] | undefined, depth = 0): RichTextBloc
 					{
 						type: 'heading',
 						depth: Math.min(6, Math.max(1, Number(node.attrs?.level) || 1)) as 1,
-						children: inlineNodes(node.content)
+						children: inlineNodes(node.content, targets)
 					}
 				];
 			case 'blockquote':
 				return [
 					{
 						type: 'blockquote',
-						children: blockNodes(node.content, depth + 1),
+						children: blockNodes(node.content, targets, depth + 1),
 						...(isCallout(node.attrs?.callout) ? { callout: node.attrs.callout } : {})
 					}
 				];
@@ -358,7 +372,7 @@ function blockNodes(content: JSONContent[] | undefined, depth = 0): RichTextBloc
 						...(node.type === 'orderedList' && Number.isInteger(start) && start !== 1
 							? { start }
 							: {}),
-						items: (node.content ?? []).map((item) => blockNodes(item.content, depth + 1)),
+						items: (node.content ?? []).map((item) => blockNodes(item.content, targets, depth + 1)),
 						...((node.content ?? []).some((item) => typeof item.attrs?.checked === 'boolean')
 							? {
 									checked: (node.content ?? []).map((item) =>
@@ -374,14 +388,20 @@ function blockNodes(content: JSONContent[] | undefined, depth = 0): RichTextBloc
 					{
 						type: 'list',
 						ordered: false,
-						items: (node.content ?? []).map((item) => blockNodes(item.content, depth + 1)),
+						items: (node.content ?? []).map((item) => blockNodes(item.content, targets, depth + 1)),
 						checked: (node.content ?? []).map((item) => item.attrs?.checked === true)
 					}
 				];
 			case FOOTNOTE_DEFINITION: {
 				const id = typeof node.attrs?.id === 'string' ? node.attrs.id : '';
 				return id
-					? [{ type: 'footnoteDefinition', id, children: blockNodes(node.content, depth + 1) }]
+					? [
+							{
+								type: 'footnoteDefinition',
+								id,
+								children: blockNodes(node.content, targets, depth + 1)
+							}
+						]
 					: [];
 			}
 			case 'codeBlock': {
@@ -411,7 +431,7 @@ function blockNodes(content: JSONContent[] | undefined, depth = 0): RichTextBloc
 					(row.content ?? []).map((cell) =>
 						(cell.content ?? []).flatMap((child, index) => [
 							...(index ? [{ type: 'text' as const, value: ' ' }] : []),
-							...inlineNodes(child.content)
+							...inlineNodes(child.content, targets)
 						])
 					)
 				);
@@ -435,9 +455,12 @@ function blockNodes(content: JSONContent[] | undefined, depth = 0): RichTextBloc
 	});
 }
 
-/** Editor content as a Markdown document, ready for `richTextToMarkdown`. */
-export function editorToDocument(json: JSONContent): RichTextDocument {
-	return { version: 1, markdown: true, children: blockNodes(json.content) };
+/**
+ * Editor content as a Markdown document, ready for `richTextToMarkdown`. Links keep HTTP(S)
+ * destinations and those `linkTargets` allows.
+ */
+export function editorToDocument(json: JSONContent, linkTargets?: LinkTargets): RichTextDocument {
+	return { version: 1, markdown: true, children: blockNodes(json.content, linkTargets) };
 }
 
 function mentionDids(node: JSONContent, dids = new Map<string, string>()): Map<string, string> {

@@ -21,6 +21,7 @@
 		highlightClass
 	} from '../richtext/article-styles.js';
 	import { parsePlainText } from '../richtext/plain.js';
+	import { isLinkTarget } from '../richtext/link-targets.js';
 	import { linkEmbedOptions, selectLinkEmbeds } from '../embeds/context.js';
 	import { resolveLinkEmbed } from '../embeds/resolve.js';
 	import type { LinkEmbed as LinkEmbedDefinition } from '../embeds/types.js';
@@ -85,6 +86,7 @@
 		detectLinks = false,
 		socialClient,
 		mentionUrl,
+		linkTargets,
 		headingOffset = 0,
 		embeds,
 		embedLink,
@@ -155,7 +157,7 @@
 	}
 
 	function href(node: Node): string | undefined {
-		return inlineHref(node, { socialClient, mentionUrl });
+		return inlineHref(node, { socialClient, mentionUrl, linkTargets });
 	}
 
 	function heading(depth: unknown): string {
@@ -197,12 +199,16 @@
 						>{number}</a
 					></sup
 				>{:else}[^{string(node.id)}]{/if}
+		{:else if node.type === 'link' && !inLink && linkTargets?.component && isLinkTarget(node.url, linkTargets)}
+			{@const Target = linkTargets.component}
+			{#snippet label()}{@render inlines(node.children, true, depth + 1)}{/snippet}
+			<Target url={node.url} href={href(node)} children={label} />
 		{:else if node.type === 'link' || node.type === 'mention' || node.type === 'tag'}
 			{@const url = inLink ? undefined : href(node)}
 			{#if url}<a
 					href={url}
-					target={url.startsWith('/') ? undefined : '_blank'}
-					rel={url.startsWith('/') ? undefined : 'noopener noreferrer nofollow ugc'}
+					target={safeHttpUrl(url) ? '_blank' : undefined}
+					rel={safeHttpUrl(url) ? 'noopener noreferrer nofollow ugc' : undefined}
 					class={linkClass}
 					>{#if node.type === 'link'}{@render inlines(
 							node.children,
@@ -289,7 +295,10 @@
 				{/each}
 			</svelte:element>
 		{:else if node.type === 'footnoteDefinition'}<!-- Shown with the others, below. -->
-		{:else if node.type === 'math'}{#if math}{@render math(string(node.value), true)}{:else}<pre
+		{:else if node.type === 'math'}{#if math}{@render math(string(node.value), true)}{:else}
+				<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+				<pre
+					tabindex="0"
 					class="overflow-x-auto rounded-md bg-[color-mix(in_srgb,var(--base-100)_75%,var(--base-200))] p-3 font-mono text-[0.875em] dark:bg-base-950"><code
 						>{string(node.value)}</code
 					></pre>{/if}
@@ -297,7 +306,11 @@
 				string(node.value),
 				string(node.lang) || undefined
 			)}
-		{:else if node.type === 'codeBlock'}<pre
+		{:else if node.type === 'codeBlock'}
+			<!-- A scrolling region needs keyboard access. -->
+			<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+			<pre
+				tabindex="0"
 				class="overflow-x-auto rounded-md bg-[color-mix(in_srgb,var(--base-100)_75%,var(--base-200))] p-3 font-mono text-[0.875em] dark:bg-base-950"><code
 					>{string(node.value)}</code
 				></pre>

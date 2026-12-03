@@ -20,6 +20,26 @@ const png = () =>
 	);
 
 describe('PostComposer', () => {
+	it('submits the last keystroke on Cmd/Ctrl+Enter, after a slow write too', async () => {
+		const onsubmit = vi.fn(async (content: ComposerContent) => void content);
+		render(PostComposer, { onsubmit });
+		await editor().click();
+		// A pause of the browser while writing (garbage collection) must not hold back keystrokes.
+		const now = performance.now.bind(performance);
+		let slow = true;
+		const spy = vi
+			.spyOn(performance, 'now')
+			.mockImplementation(() => now() + (slow ? ((slow = false), 0) : 50));
+		try {
+			await userEvent.keyboard('abc');
+		} finally {
+			spy.mockRestore();
+		}
+		await userEvent.keyboard('d{Control>}{Enter}{/Control}');
+		await expect.poll(() => onsubmit.mock.calls.length).toBe(1);
+		expect(onsubmit.mock.calls[0][0].posts[0].text).toBe('abcd');
+	});
+
 	it('hands over the text with facets, then clears', async () => {
 		const onsubmit = vi.fn(async (content: ComposerContent) => void content);
 		render(PostComposer, { onsubmit, languages: ['en'] });

@@ -6,6 +6,7 @@ import type { LinkEmbedOptions } from '../embeds/types.js';
 import type { PreferredSocialClient } from '../social/preferred-client.js';
 import { safeHttpUrl } from '../urls.js';
 import { isBareAtUri } from '../richtext/document.js';
+import { bareTarget } from '../richtext/link-targets.js';
 import { bareEmbedTarget, LINK_EMBED } from './document.js';
 import EditorLinkEmbed from './EditorLinkEmbed.svelte';
 
@@ -27,10 +28,13 @@ export function embedCurrentParagraph(editor: Editor, isEmbed: (url: string) => 
 		$from.depth < 1 ||
 		paragraph.type.name !== 'paragraph' ||
 		paragraph.childCount !== 1 ||
-		!paragraph.firstChild?.isText ||
-		paragraph.firstChild.marks.length
+		!paragraph.firstChild?.isText
 	)
 		return false;
+	// Plain text, or a link to itself (`[at:…](at:…)`, as an app's link target is pasted).
+	const marks = paragraph.firstChild.marks;
+	const link = marks.length === 1 && marks[0].type.name === 'link' ? marks[0] : undefined;
+	if (marks.length && link?.attrs.href !== paragraph.textContent) return false;
 	const url = bareEmbedTarget(paragraph.textContent);
 	if (!url || !isEmbed(url)) return false;
 	const depth = $from.depth;
@@ -58,16 +62,23 @@ export const LinkEmbedNode = Node.create<LinkEmbedNodeOptions>({
 	selectable: true,
 	addOptions: () => ({ isEmbed: () => false, embedOptions: () => ({}) }),
 	addAttributes: () => ({ url: { default: '' } }),
-	parseHTML: () => [
-		{
-			tag: 'div[data-link-embed]',
-			getAttrs: (element) => {
-				const value = element.getAttribute('data-link-embed');
-				const url = safeHttpUrl(value) ?? isBareAtUri(value);
-				return url ? { url } : false;
+	parseHTML() {
+		return [
+			{
+				tag: 'div[data-link-embed]',
+				getAttrs: (element) => {
+					const value = element.getAttribute('data-link-embed');
+					const target = bareTarget(value);
+					// Another destination only when an embed takes it, as typed text would be.
+					const url =
+						safeHttpUrl(value) ??
+						isBareAtUri(value) ??
+						(target === value && this.options.isEmbed(target) ? target : undefined);
+					return url ? { url } : false;
+				}
 			}
-		}
-	],
+		];
+	},
 	renderHTML: ({ node }) => ['div', { 'data-link-embed': node.attrs.url }, node.attrs.url],
 	renderText: ({ node }) => node.attrs.url,
 	addKeyboardShortcuts() {

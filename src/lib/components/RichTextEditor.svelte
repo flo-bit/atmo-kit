@@ -26,6 +26,10 @@
 	import { resolveLinkEmbed } from '../embeds/resolve.js';
 	import type { LinkEmbed } from '../embeds/types.js';
 	import { parsePlainText } from '../richtext/plain.js';
+	import { bareLinkTarget, type LinkTargets } from '../richtext/link-targets.js';
+	import { isBareAtUri } from '../richtext/document.js';
+	import { flushOnLeave } from '../editor/defer.js';
+	import type { CodeLanguage } from '../richtext/code-languages.js';
 	import { mentionSuggestions } from '../social/mention-suggestions.svelte.js';
 	import type { PreferredSocialClient } from '../social/preferred-client.js';
 	import { editorJsonToBlueskyPost, type Facet } from '../social/richtext.js';
@@ -80,6 +84,32 @@
 		 * the app's embeds (see `setLinkEmbeds`) or an explicit list.
 		 */
 		embeds?: boolean | readonly LinkEmbed[];
+		/**
+		 * With `markdown`: link destinations to keep besides HTTP(S), such as at-URIs of the app's
+		 * records, as `RichText` and the parser take them. They can be typed, pasted and entered
+		 * in the link dialog, and are written to the Markdown as they are. In the editor such a
+		 * link gets what `href` returns (or none) and carries the target in `data-link-target`.
+		 * Read once, when the editor is created.
+		 */
+		linkTargets?: LinkTargets;
+		/**
+		 * With `markdown="article"`: highlight code blocks while they are written, as
+		 * `ArticleCodeBlock` shows them (on by default). The highlighter and each language load
+		 * with the first block that needs them. Read once, when the editor is created.
+		 */
+		highlightCode?: boolean;
+		/** Languages to offer and highlight besides `CODE_LANGUAGES`; read once. */
+		codeLanguages?: readonly CodeLanguage[];
+		/**
+		 * With `markdown`: write a long text to `value` (and call `onupdate`) once typing pauses
+		 * instead of on every keystroke. Off by default. When on, `value` can be behind: call
+		 * `flush()` (it returns the text) before reading it in a save, export, `beforeNavigate`
+		 * or `onDestroy`. The editor writes by itself on blur, on Ctrl, Cmd and Alt shortcuts, and
+		 * on `visibilitychange`, `beforeunload`, `pagehide` and `popstate` before handlers the
+		 * page added after the editor's code loaded (not SvelteKit's own, nor earlier ones).
+		 * Read once, when the editor is created.
+		 */
+		deferUpdates?: boolean;
 		singleLine?: boolean;
 		disabled?: boolean;
 		/** Enables @-mention suggestions. */
@@ -99,6 +129,10 @@
 		images,
 		menus = false,
 		embeds = false,
+		linkTargets,
+		highlightCode = true,
+		codeLanguages: extraLanguages,
+		deferUpdates = false,
 		singleLine = false,
 		disabled = false,
 		searchActors,
@@ -126,11 +160,14 @@
 
 	const article = untrack(() => markdown === 'article');
 	const withMenus = untrack(() => article && menus);
+	const targets = untrack(() => linkTargets);
+	const code = untrack(() => ({ highlight: highlightCode, extra: extraLanguages }));
 	/** What the menus' commands can use; read when a command runs. */
 	const commandContext = {
 		get pickImages() {
 			return images?.upload && !disabled ? () => picker?.click() : undefined;
-		}
+		},
+		linkTargets: targets
 	};
 	const imageSrc = (url: string) => safeHttpUrl(url) ?? images?.src?.(url);
 
@@ -176,7 +213,8 @@
 					facets: textFacets,
 					detectLinks: true,
 					article,
-					allowImage: (url) => !!images?.src?.(url)
+					allowImage: (url) => !!images?.src?.(url),
+					linkTargets: targets
 				})
 			: parsePlainText(text, { facets: textFacets });
 		const content = documentToEditor(document, embedList.length ? isEmbed : undefined);
@@ -189,8 +227,57 @@
 
 	function read(json: JSONContent): RichTextEditorContent {
 		if (!markdownTools) return { ...editorJsonToBlueskyPost(json), json };
-		const text = markdownTools.richTextToMarkdown(editorToDocument(json), { article });
+		const text = markdownTools.richTextToMarkdown(editorToDocument(json, targets), { article });
 		return { text, facets: markdownFacets(text, json), json };
+	}
+
+	/** With `deferUpdates`: a slow text is written once typing pauses. */
+	const defer = untrack(() => !!markdown && deferUpdates);
+	/** A text this long counts as slow before it was first written. */
+	const LONG = 50_000;
+	/**
+	 * Slow writes in a row; from two on, the text is written once typing pauses. Two, so that
+	 * one pause of the browser (garbage collection) does not hold back the next keystroke.
+	 */
+	const initialSlow = (text: string) => (text.length > LONG ? 2 : 0);
+	let slow = untrack(() => initialSlow(value));
+	let pending: Editor | undefined;
+	let timer: ReturnType<typeof setTimeout> | undefined;
+	let since = 0;
+	const SLOW = 24;
+	const PAUSE = 400;
+	const MAX_WAIT = 2000;
+
+	function write(instance: Editor): void {
+		const start = performance.now();
+		const content = read(instance.getJSON());
+		slow = performance.now() - start >= SLOW ? slow + 1 : 0;
+		current = content.text;
+		value = content.text;
+		onupdate?.(content);
+	}
+
+	function changed(instance: Editor): void {
+		if (!defer || slow < 2) return write(instance);
+		pending = instance;
+		since ||= performance.now();
+		clearTimeout(timer);
+		const wait = Math.max(0, Math.min(PAUSE, since + MAX_WAIT - performance.now()));
+		timer = setTimeout(flush, wait);
+	}
+
+	/**
+	 * Writes `value` and calls `onupdate` now if an edit is waiting (only with `deferUpdates`),
+	 * and returns the text. Call it before reading `value` to save.
+	 */
+	export function flush(): string {
+		clearTimeout(timer);
+		timer = undefined;
+		since = 0;
+		const instance = pending;
+		pending = undefined;
+		if (instance && !instance.isDestroyed) write(instance);
+		return current;
 	}
 
 	function imageFiles(data: DataTransfer | null | undefined): File[] {
@@ -227,7 +314,8 @@
 			instance.view.dispatch(instance.state.tr.insertText(normalized));
 			return;
 		}
-		const url = bareUrl(normalized);
+		const url =
+			bareUrl(normalized) ?? (markdownTools ? bareLinkTarget(normalized, targets) : undefined);
 		const { empty, $from: from } = instance.state.selection;
 		if (url && !empty && instance.schema.marks.link) {
 			instance.commands.setLink({ href: url });
@@ -241,8 +329,21 @@
 			embedCurrentParagraph(instance, isEmbed);
 			return;
 		}
-		if (target) {
-			// Inside a sentence a link stays a link, and an at-URI text.
+		if (url && !bareUrl(normalized)) {
+			// An app's own target is a link to itself, labeled with it.
+			instance.commands.insertContent({
+				type: 'text',
+				text: url,
+				marks: [{ type: 'link', attrs: { href: url } }]
+			});
+			return;
+		}
+		// Inside a sentence a link stays a link, and an at-URI text. Other text with a colon
+		// (`note:**bold**`) is Markdown like any other.
+		if (
+			target &&
+			(bareUrl(normalized) || isBareAtUri(normalized) || (embedList.length && isEmbed(target)))
+		) {
 			instance.commands.insertContent({ type: 'text', text: normalized.trim() });
 			return;
 		}
@@ -278,7 +379,7 @@
 				extensions: [
 					...(markdownTools
 						? [
-								...markdownTools.markdownExtensions(article),
+								...markdownTools.markdownExtensions(article, targets, code),
 								...(article ? [ImageNode.configure({ src: imageSrc, edit: editImage })] : [])
 							]
 						: ([Document, Paragraph, Text, HardBreak, History] as AnyExtension[])),
@@ -376,12 +477,8 @@
 						}
 					}
 				},
-				onUpdate: ({ editor: updated }) => {
-					const content = read(updated.getJSON());
-					current = content.text;
-					value = content.text;
-					onupdate?.(content);
-				}
+				onUpdate: ({ editor: updated }) => changed(updated),
+				onBlur: () => flush()
 			});
 			instance = created;
 			editor = created;
@@ -396,7 +493,11 @@
 				create();
 			});
 		else create();
+		// Leaving or hiding the page and save shortcuts are heard where they run first.
+		const stopLeave = defer ? flushOnLeave(flush) : undefined;
 		return () => {
+			flush();
+			stopLeave?.();
 			destroyed = true;
 			instance?.destroy();
 			editor = null;
@@ -405,6 +506,17 @@
 	$effect(() => {
 		const facetsKey = JSON.stringify(facets ?? null);
 		if (editor && (value !== current || facetsKey !== currentFacets)) {
+			// New facets for the same text: an edit not written yet is written first, and kept.
+			if (value === current && pending) {
+				flush();
+				currentFacets = facetsKey;
+				return;
+			}
+			// The app's text replaces an edit not written yet.
+			clearTimeout(timer);
+			pending = undefined;
+			since = 0;
+			if (value !== current) slow = initialSlow(value);
 			current = value;
 			currentFacets = facetsKey;
 			imageOpen = false;

@@ -3,6 +3,8 @@
 	import type { Editor } from '@tiptap/core';
 	import type { ActorSearch } from '../components/login/types.js';
 	import type { LinkEmbed } from '../embeds/types.js';
+	import type { LinkTargets } from '../richtext/link-targets.js';
+	import type { CodeLanguage } from '../richtext/code-languages.js';
 
 	/** How the images of an article being written are stored and loaded. */
 	export type ArticleEditorImages = {
@@ -33,6 +35,14 @@
 		embeds?: boolean | readonly LinkEmbed[];
 		/** Enables @-mention suggestions. */
 		searchActors?: ActorSearch;
+		/** Link destinations besides HTTP(S) the text keeps; see `RichTextEditor`. */
+		linkTargets?: LinkTargets;
+		/** Highlight code while it is written (default). */
+		highlightCode?: boolean;
+		/** Languages to highlight besides `CODE_LANGUAGES`. */
+		codeLanguages?: readonly CodeLanguage[];
+		/** Write a long `text` once typing pauses; then call `flush()` before saving. */
+		deferUpdates?: boolean;
 		disabled?: boolean;
 		/** A short note in the toolbar, such as "Saved in this browser". */
 		status?: string;
@@ -70,6 +80,10 @@
 		placeholder = 'Start typing.',
 		embeds = true,
 		searchActors,
+		linkTargets,
+		highlightCode = true,
+		codeLanguages,
+		deferUpdates = false,
 		disabled = false,
 		status = '',
 		error = '',
@@ -114,6 +128,11 @@
 		} catch (reason) {
 			failed(reason);
 		}
+	}
+
+	/** With `deferUpdates`: writes `text` now if an edit is waiting, and returns it. */
+	export function flush(): string {
+		return editor?.flush() ?? text;
 	}
 
 	/** Add image files to the text, at the cursor. */
@@ -332,6 +351,10 @@
 			{embeds}
 			images={images ? { upload, src: images.src } : undefined}
 			{searchActors}
+			{linkTargets}
+			{highlightCode}
+			{codeLanguages}
+			{deferUpdates}
 			{disabled}
 			onupdate={changed}
 			class="focus-within:outline-0 {articleEditorClass}"

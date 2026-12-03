@@ -18,6 +18,7 @@
 	} from '@sketchyicons/svelte';
 	import Icon from '../components/Icon.svelte';
 	import { safeHttpUrl } from '../urls.js';
+	import { isLinkTarget, linkTargetHref } from '../richtext/link-targets.js';
 	import {
 		ARTICLE_COMMANDS,
 		ARTICLE_MARKS,
@@ -205,7 +206,9 @@
 		event.preventDefault();
 		const typed = address.trim();
 		if (!typed) return removeLink();
-		const href = safeHttpUrl(/^[a-z][a-z0-9+.-]*:/i.test(typed) ? typed : `https://${typed}`);
+		const href = isLinkTarget(typed, context.linkTargets)
+			? typed
+			: safeHttpUrl(/^[a-z][a-z0-9+.-]*:/i.test(typed) ? typed : `https://${typed}`);
 		if (!href) return void (invalid = true);
 		linking = false;
 		const chain = editor.chain().focus();
@@ -322,19 +325,30 @@
 				{#if now.href}{@render button('Remove link', Unlink, removeLink)}{/if}
 			</form>
 		{:else if mode === 'preview'}
+			{@const href = isLinkTarget(now.href, context.linkTargets)
+				? linkTargetHref(now.href, context.linkTargets)
+				: safeHttpUrl(now.href)}
+			{@const external = !!href && !!safeHttpUrl(href)}
 			<div class="flex items-center gap-1">
-				<a
-					href={safeHttpUrl(now.href)}
-					target="_blank"
-					rel="noopener noreferrer nofollow ugc"
-					onmousedown={hold}
-					class="flex h-8 max-w-64 min-w-0 items-center gap-1.5 rounded-md px-2 text-accent-700 hover:underline dark:text-accent-300"
-					><span class="truncate">{now.href.replace(/^https?:\/\//, '')}</span><Icon
-						img={ExternalLink}
-						size={14}
-						class="shrink-0"
-					/></a
-				>
+				{#if href}
+					<a
+						{href}
+						target={external ? '_blank' : undefined}
+						rel={external ? 'noopener noreferrer nofollow ugc' : undefined}
+						onmousedown={hold}
+						class="flex h-8 max-w-64 min-w-0 items-center gap-1.5 rounded-md px-2 text-accent-700 hover:underline dark:text-accent-300"
+						><span class="truncate">{now.href.replace(/^https?:\/\//, '')}</span>{#if external}<Icon
+								img={ExternalLink}
+								size={14}
+								class="shrink-0"
+							/>{/if}</a
+					>
+				{:else}
+					<!-- A target the app gives no address: shown, not followed. -->
+					<span class="flex h-8 max-w-64 min-w-0 items-center px-2 text-base-600 dark:text-base-400"
+						><span class="truncate">{now.href}</span></span
+					>
+				{/if}
 				{@render button('Edit link', Pencil, editLink)}
 				{@render button('Remove link', Unlink, removeLink)}
 			</div>

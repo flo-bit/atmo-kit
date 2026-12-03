@@ -12,6 +12,7 @@
 	import { sizedImage, type SizedImage } from '../media.js';
 	import type { ArticleSummary } from './records.js';
 	import { articleClass } from './styles.js';
+	import type { LinkTargets } from '../richtext/link-targets.js';
 
 	// An article as it is read: cover, title, byline and the text.
 	let {
@@ -25,6 +26,7 @@
 		math: formulas = {},
 		embeds = true,
 		embedData,
+		linkTargets,
 		header,
 		byline,
 		actions,
@@ -58,6 +60,8 @@
 		embeds?: boolean | readonly LinkEmbed[];
 		/** What `loadLinkEmbedData` loaded for the embeds, so that they are shown with the text. */
 		embedData?: Record<string, unknown>;
+		/** Links that are not HTTP(S) the text keeps, as given to `parseArticleText`. */
+		linkTargets?: LinkTargets;
 		/** Above the title, e.g. a link to the publication. */
 		header?: Snippet;
 		/** In place of the author, e.g. the publication. */
@@ -123,6 +127,7 @@
 			{content}
 			{embeds}
 			{embedData}
+			{linkTargets}
 			{imageSrc}
 			headingOffset={1}
 			class="mt-10 {articleClass}"

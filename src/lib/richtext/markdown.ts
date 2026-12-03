@@ -22,6 +22,7 @@ import {
 	type RichTextInline
 } from './document.js';
 import { applyRanges, detectLinks, hasFacets, resolveFacets, type FacetRange } from './facets.js';
+import { keptLink, type LinkTargets } from './link-targets.js';
 import { parsePlainText, type PlainTextOptions } from './plain.js';
 
 // Deeper nesting is shown as literal source instead of recursing further.
@@ -53,6 +54,11 @@ export type MarkdownOptions = PlainTextOptions & {
 	 * uploaded files. Such a destination is kept as written; rendering it is up to the app.
 	 */
 	allowImage?: (url: string) => boolean;
+	/**
+	 * Link destinations to keep besides HTTP(S), such as at-URIs of the app's records. They are
+	 * kept as written; without this, such links are text. See `LinkTargets`.
+	 */
+	linkTargets?: LinkTargets;
 };
 const CONTAINER_RE = /[ \t]*(?:>|(?:[-*+]|\d{1,9}[.)])(?=[ \t]|$))/y;
 const LIST_RE = /[ \t]*(?:[-*+]|\d{1,9}[.)])(?:[ \t]|$)/y;
@@ -90,6 +96,7 @@ type Context = {
 	definitions: Map<string, Definition>;
 	article: boolean;
 	allowImage?: (url: string) => boolean;
+	linkTargets?: LinkTargets;
 	/** Table cells still to give out; see `MAX_TABLE_CELLS`. */
 	cells: number;
 };
@@ -276,8 +283,9 @@ function phrases(
 				break;
 			case 'link':
 			case 'linkReference': {
-				const url = safeWebUrl(
-					node.type === 'link' ? node.url : context.definitions.get(node.identifier)?.url
+				const url = keptLink(
+					node.type === 'link' ? node.url : context.definitions.get(node.identifier)?.url,
+					context.linkTargets
 				);
 				const children = inline(node.children, context, depth + 1, true);
 				if (url && !inLink) result.push({ type: 'link', url, children });
@@ -494,7 +502,8 @@ function collectDefinitions(node: Nodes, definitions: Map<string, Definition>, d
 
 /**
  * CommonMark plus ~~strikethrough~~, with facets applied to the parsed text. Raw HTML is shown
- * literally, images become links and only HTTP(S) destinations are kept. With `article`,
+ * literally, images become links and only HTTP(S) destinations are kept (and the app's
+ * `linkTargets`). With `article`,
  * images, tables, footnotes, task lists, `$math$`, `==highlights==` and callouts (`> [!NOTE]`)
  * are kept and newlines inside a paragraph wrap. Text that exceeds the parser's limits is
  * returned as a plain-text document.
@@ -512,6 +521,7 @@ export function parseMarkdown(text: string, options: MarkdownOptions = {}): Rich
 		definitions,
 		article,
 		allowImage: options.allowImage,
+		linkTargets: options.linkTargets,
 		cells: MAX_TABLE_CELLS
 	};
 	return { version: 1, markdown: true, children: blocks(tree.children, context, 0) };
