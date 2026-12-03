@@ -368,7 +368,10 @@ a server its author chose: it can learn the viewer's IP address and send out wha
 into it. Kit's choice:
 
 - Tiles still run there, with the same boundary, label, click to start and link prompt, and
-  no note before they start. An app whose privacy text covers mini-apps should say so.
+  no note before they start.
+- The app's privacy text should say it instead: in Firefox and Safari (and every browser on
+  iOS), a mini-app can connect to servers its author chose, for example over WebRTC, and so
+  can learn the viewer's IP address and send out what they type into it.
 - A tile in a tab that is not shown is stopped as soon as one scrolled away is.
 
 An app that would rather not run tiles there at all passes `playable={tileSupport().contained}`.
