@@ -407,3 +407,10 @@ test.describe('a tile in a tab that is not shown', () => {
 		await expect(page.locator('[data-tile] iframe')).toHaveCount(1);
 	});
 });
+
+test('a tile starts at once where the browser does not contain it', async ({ page }) => {
+	// Firefox and Safari: no note before the first run.
+	await open(page, '?contained=0');
+	await play(page);
+	await expect(page.getByRole('alertdialog')).toHaveCount(0);
+});

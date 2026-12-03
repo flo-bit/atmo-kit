@@ -66,7 +66,6 @@
 	import { onDestroy, tick, untrack } from 'svelte';
 	import { Blocks, EyeOff, Maximize2, Minimize2, Play, X } from '@sketchyicons/svelte';
 	import type { Tile, TileErrorEvent, TileLoadErrorEvent, StoppedEvent } from '@dasl/tile-loader';
-	import Button from '../components/Button.svelte';
 	import Icon from '../components/Icon.svelte';
 	import IconButton from '../components/IconButton.svelte';
 	import { action, focus, hoverRecess, line, muted, recess } from '../styles.js';
@@ -117,7 +116,7 @@
 	let tileName = $state('');
 	let name = $derived(tileName || 'this mini-app');
 
-	let phase = $state<'idle' | 'note' | 'running'>('idle');
+	let phase = $state<'idle' | 'running'>('idle');
 	let loading = $state(false);
 	let mode = $state<TilePresentation>('inline');
 	let problem = $state<string>();
@@ -138,7 +137,6 @@
 	let box = $state<HTMLDivElement>();
 	let prompts = $state<HTMLDivElement>();
 	let playButton = $state<HTMLButtonElement | null>(null);
-	let note = $state<HTMLElement>();
 	let stopButton = $state<HTMLButtonElement | HTMLAnchorElement | null>(null);
 
 	const uid = $props.id();
@@ -161,22 +159,6 @@
 			problem = tileProblem('unsupported');
 			return;
 		}
-		if (!support.contained && !host.noticeSeen()) {
-			phase = 'note';
-			// The Play button is gone: the keyboard goes to the note, which is read out.
-			void tick().then(() => note?.focus({ preventScroll: true }));
-			return;
-		}
-		void start();
-	}
-
-	function cancel() {
-		phase = 'idle';
-		void tick().then(() => playButton?.focus({ preventScroll: true }));
-	}
-
-	function accept() {
-		host.markNoticeSeen();
 		void start();
 	}
 
@@ -591,18 +573,6 @@
 	</dialog>
 {/snippet}
 
-{#snippet notice()}
-	<p id="{uid}-note">
-		This browser does not fully isolate mini-apps. This one, by <span class="font-medium"
-			>{byline}</span
-		>, could see your IP address and send out what you type into it.
-	</p>
-	<div class="flex gap-2">
-		<Button size="sm" onclick={accept}>Run anyway</Button>
-		<Button size="sm" variant="ghost" onclick={cancel}>Cancel</Button>
-	</div>
-{/snippet}
-
 <div
 	bind:this={root}
 	data-tile={pointer.uri}
@@ -688,110 +658,74 @@
 		<!-- The bar's author link, followed from here once the tile has stopped (`visit`). The
 		     card itself is one button, with no room for a link of its own. -->
 		{#if profile}<a href={profile} data-tile-author hidden tabindex="-1">{byline}</a>{/if}
-		{#if phase === 'note'}
-			<!-- The note itself is the dialog: one role, one label. -->
-			<dialog
-				bind:this={note}
-				{@attach (dialog) => dialog.showModal()}
-				role="alertdialog"
-				tabindex="-1"
-				aria-label="Before you run this mini-app"
-				aria-describedby="{uid}-note"
-				oncancel={(event) => {
-					event.preventDefault();
-					cancel();
-				}}
-				class={cn(
-					'm-auto flex w-[min(24rem,calc(100%-2rem))] flex-col gap-3 overflow-hidden rounded-ui border bg-base-50 px-4 py-3.5 text-sm text-base-950 backdrop:bg-black/55 dark:bg-base-925 dark:text-base-50',
-					line,
-					focus
-				)}
-			>
-				{@render notice()}
-			</dialog>
-		{:else if phase === 'running'}
+		{#if phase === 'running'}
 			{@render stage()}
 		{/if}
 	{:else if phase === 'running'}
 		{@render stage()}
 	{:else}
 		<div class={cn('overflow-hidden rounded-ui border', line)}>
-			{#if phase === 'note'}
-				<div
-					bind:this={note}
-					role="alertdialog"
-					tabindex="-1"
-					aria-label="Before you run this mini-app"
-					aria-describedby="{uid}-note"
-					onkeydown={(event) => event.key === 'Escape' && cancel()}
-					class={cn('flex flex-col gap-3 px-4 py-3.5 text-sm', focus)}
-				>
-					{@render notice()}
-				</div>
-			{:else}
-				{#if covered}
-					<div class="flex items-center justify-between gap-3 border-b px-4 py-2.5 {line}">
-						<span class={cn('text-sm', muted)}>{warning}</span>
-						{#if playable}
-							<button
-								type="button"
-								class={cn('cursor-pointer text-sm font-medium', action, focus)}
-								onclick={reveal}>Show</button
-							>
-						{/if}
-					</div>
-				{:else}
-					<button
-						bind:this={playButton}
-						type="button"
-						disabled={!playable}
-						aria-label="Play mini-app by {byline}"
-						aria-describedby="{uid}-heading"
-						onclick={play}
-						class={cn(
-							'group relative block w-full cursor-pointer overflow-hidden disabled:cursor-default',
-							picture ? 'aspect-[1.91/1] bg-black' : cn('h-24', recess),
-							focus,
-							'focus-visible:-outline-offset-2'
-						)}
-					>
-						{#if picture}
-							<img
-								src={picture}
-								alt=""
-								decoding="async"
-								referrerpolicy="no-referrer"
-								class="absolute inset-0 size-full object-cover"
-								onerror={() => (failed = image)}
-							/>
-						{/if}
-						{#if playable}
-							<span
-								class="absolute top-1/2 left-1/2 flex size-12 -translate-1/2 items-center justify-center rounded-full bg-accent-400 text-base-950 transition-transform duration-(--atmo-duration) group-hover:scale-105 motion-reduce:transition-none"
-								><Icon img={Play} size={20} class="translate-x-px" /></span
-							>
-						{/if}
-					</button>
-				{/if}
-				<div class="flex flex-col gap-1 px-4 py-3">
-					<span
-						id="{uid}-heading"
-						class="line-clamp-2 text-[15px] leading-snug font-semibold wrap-anywhere"
-						>{heading}</span
-					>
-					{#if description}<span class={cn('line-clamp-2 text-sm leading-snug', muted)}
-							>{description}</span
-						>{/if}
-					<span class={cn('mt-1.5 border-t pt-2 text-xs', line, muted)}
-						>{@render credit('Runs a mini-app by')}</span
-					>
-					{#if problem || (!playable && reason)}
-						<span role={problem ? 'alert' : undefined} class={cn('text-sm', muted)}
-							>{problem ?? reason}</span
+			{#if covered}
+				<div class="flex items-center justify-between gap-3 border-b px-4 py-2.5 {line}">
+					<span class={cn('text-sm', muted)}>{warning}</span>
+					{#if playable}
+						<button
+							type="button"
+							class={cn('cursor-pointer text-sm font-medium', action, focus)}
+							onclick={reveal}>Show</button
 						>
 					{/if}
 				</div>
+			{:else}
+				<button
+					bind:this={playButton}
+					type="button"
+					disabled={!playable}
+					aria-label="Play mini-app by {byline}"
+					aria-describedby="{uid}-heading"
+					onclick={play}
+					class={cn(
+						'group relative block w-full cursor-pointer overflow-hidden disabled:cursor-default',
+						picture ? 'aspect-[1.91/1] bg-black' : cn('h-24', recess),
+						focus,
+						'focus-visible:-outline-offset-2'
+					)}
+				>
+					{#if picture}
+						<img
+							src={picture}
+							alt=""
+							decoding="async"
+							referrerpolicy="no-referrer"
+							class="absolute inset-0 size-full object-cover"
+							onerror={() => (failed = image)}
+						/>
+					{/if}
+					{#if playable}
+						<span
+							class="absolute top-1/2 left-1/2 flex size-12 -translate-1/2 items-center justify-center rounded-full bg-accent-400 text-base-950 transition-transform duration-(--atmo-duration) group-hover:scale-105 motion-reduce:transition-none"
+							><Icon img={Play} size={20} class="translate-x-px" /></span
+						>
+					{/if}
+				</button>
 			{/if}
+			<div class="flex flex-col gap-1 px-4 py-3">
+				<span
+					id="{uid}-heading"
+					class="line-clamp-2 text-[15px] leading-snug font-semibold wrap-anywhere">{heading}</span
+				>
+				{#if description}<span class={cn('line-clamp-2 text-sm leading-snug', muted)}
+						>{description}</span
+					>{/if}
+				<span class={cn('mt-1.5 border-t pt-2 text-xs', line, muted)}
+					>{@render credit('Runs a mini-app by')}</span
+				>
+				{#if problem || (!playable && reason)}
+					<span role={problem ? 'alert' : undefined} class={cn('text-sm', muted)}
+						>{problem ?? reason}</span
+					>
+				{/if}
+			</div>
 		</div>
 	{/if}
 </div>

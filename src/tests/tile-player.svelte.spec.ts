@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { page, userEvent } from 'vitest/browser';
+import { page } from 'vitest/browser';
 import { render } from 'vitest-browser-svelte';
 import '../routes/layout.css';
 import LinkEmbed from '../lib/components/LinkEmbed.svelte';
@@ -91,7 +91,7 @@ describe('TilePlayer', () => {
 		expect(calls.load).toBe(0);
 	});
 
-	it('shows a note before the first run in a browser that does not contain tiles', async () => {
+	it('starts at once in a browser that does not contain tiles', async () => {
 		const { host, calls } = fakeHost();
 		const props = {
 			pointer,
@@ -102,33 +102,9 @@ describe('TilePlayer', () => {
 		};
 		await render(TilePlayer, props);
 		await page.getByRole('button', { name: /^Play mini-app by/ }).click();
-		await expect.element(page.getByText(/does not fully isolate mini-apps/)).toBeVisible();
-		expect(calls.load).toBe(0);
-		// The note has the keyboard and is announced, with its text as its description.
-		const note = page.getByRole('alertdialog', { name: 'Before you run this mini-app' });
-		await expect.element(note).toHaveFocus();
-		await expect
-			.element(note)
-			.toHaveAccessibleDescription(/does not fully isolate mini-apps.*@robin\.example\.com/);
-		await page.getByRole('button', { name: 'Cancel' }).click();
-		// Cancel puts the keyboard back on Play.
-		await expect.element(page.getByRole('button', { name: /^Play mini-app by/ })).toHaveFocus();
-		expect(calls.notice).toBe(0);
-		// Escape cancels as well.
-		await page.getByRole('button', { name: /^Play mini-app by/ }).click();
-		await expect.element(note).toHaveFocus();
-		await userEvent.keyboard('{Escape}');
-		await expect.element(page.getByRole('button', { name: /^Play mini-app by/ })).toHaveFocus();
-		expect(calls.load).toBe(0);
-
-		await page.getByRole('button', { name: /^Play mini-app by/ }).click();
-		await page.getByRole('button', { name: 'Run anyway' }).click();
 		await expect.poll(() => calls.load).toBe(1);
-		expect(calls.notice).toBe(1);
-		// The second time there is no note.
+		expect(page.getByRole('alertdialog').query()).toBeNull();
 		await expect.element(page.getByText('This mini-app no longer exists.')).toBeVisible();
-		await page.getByRole('button', { name: /^Play mini-app by/ }).click();
-		await expect.poll(() => calls.load).toBe(2);
 	});
 
 	it('says so plainly when the browser cannot run tiles, and asks for nothing', async () => {

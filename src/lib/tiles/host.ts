@@ -31,12 +31,6 @@ export type TileHostOptions = {
 	 * `focus` are wrapped so that the page's own scrolling is known for its own.
 	 */
 	scrollGuard?: 'undo' | 'gate' | false;
-	/**
-	 * Whether this person has already been told what their browser does not contain, and what
-	 * to do once they have. Kept in `localStorage` unless given.
-	 */
-	noticeSeen?: () => boolean;
-	onNoticeSeen?: () => void;
 };
 
 /** The parts of `@dasl/tile-loader` a player uses, loaded with the first tile. */
@@ -91,8 +85,6 @@ export type TileHost = {
 	 * awaits `stopAll({ unwind: true })`, and navigates again.
 	 */
 	readonly historyDirty: boolean;
-	noticeSeen(): boolean;
-	markNoticeSeen(): void;
 };
 
 /** A failure with one of the loader's codes, where the loader gave none itself. */
@@ -102,14 +94,11 @@ export class TileHostError extends Error {
 	}
 }
 
-const NOTICE_KEY = 'atmo-kit:tiles:notice';
-
 export function createTileHost(options: TileHostOptions = {}): TileHost {
 	const loadDomain = options.loadDomain || DEFAULT_TILE_LOAD_DOMAIN;
 	const runs = new TileRuns<object>(options.maxRunning ?? 2);
 	const stops = new Map<object, (unwind: boolean) => Promise<void> | void>();
 	let booting: Promise<{ mothership: TileMothership; kit: TileToolkit }> | undefined;
-	let told = false;
 	const closings = new Set<Promise<unknown>>();
 
 	// The loader is only fetched when someone first runs a tile.
@@ -200,24 +189,6 @@ export function createTileHost(options: TileHostOptions = {}): TileHost {
 		},
 		get historyDirty() {
 			return runs.size > 0 && tileHistory().dirty;
-		},
-		noticeSeen() {
-			if (options.noticeSeen) return options.noticeSeen();
-			if (told) return true;
-			try {
-				return localStorage.getItem(NOTICE_KEY) === '1';
-			} catch {
-				return false;
-			}
-		},
-		markNoticeSeen() {
-			told = true;
-			if (options.onNoticeSeen) return options.onNoticeSeen();
-			try {
-				localStorage.setItem(NOTICE_KEY, '1');
-			} catch {
-				// Private mode: the note is shown again next time.
-			}
 		}
 	};
 }
