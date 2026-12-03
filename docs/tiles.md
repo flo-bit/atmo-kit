@@ -86,9 +86,11 @@ navigation leaves behind.
 `RichText` and in `RichTextEditor`, loaded ahead on the server like other link embeds.
 
 `loadCard` runs on the server (`loadLinkEmbedData`) and, whenever nothing was loaded ahead, in
-the browser: in the editor and after client-side navigation. Do not call `loadTileCard` there
-directly, or readers contact the author's DID directory and PDS before they press Play. Serve
-the card from the app instead:
+the browser: in the editor, after client-side navigation, and always in a chat. Never call
+`loadTileCard` there: every reader's browser would contact the author's DID host and PDS, so
+whoever posts a tile link from a server of their own could log the address of everyone who
+sees it (in a live chat, every viewer, the moment the message arrives). Serve the card from the
+app instead, and ask it with `tileCardFrom`:
 
 ```ts
 // src/routes/api/tile-card/+server.ts: the card, cached, with the app's verdict
@@ -107,20 +109,14 @@ export async function GET({ url, fetch }) {
 ```ts
 // src/lib/link-embeds.ts: the same list for the layout, +page.ts and +page.server.ts
 import { defaultLinkEmbeds } from '@atmo-dev/kit';
-import { createTileHost, tileLinkEmbed } from '@atmo-dev/kit/tiles';
+import { createTileHost, tileCardFrom, tileLinkEmbed } from '@atmo-dev/kit/tiles';
 
 export const tileHost = createTileHost();
 export const linkEmbeds = [
 	tileLinkEmbed({
 		host: tileHost,
-		loadCard: async (pointer, { fetch = globalThis.fetch, signal }) => {
-			const response = await fetch(`/api/tile-card?uri=${encodeURIComponent(pointer.uri)}`, {
-				signal
-			});
-			if (response.status === 400 || response.status === 404) return null;
-			if (!response.ok) throw new Error('No card');
-			return response.json();
-		},
+		// `/api/tile-card?uri=…`: a card, or null (or 400/404) for no such tile.
+		loadCard: tileCardFrom('/api/tile-card'),
 		authorHref: (did, handle) => `/profile/${handle ?? did}`,
 		top: 64
 	}),
@@ -129,7 +125,8 @@ export const linkEmbeds = [
 ```
 
 On the server, `loadLinkEmbedData(content, linkEmbeds, { fetch })` with the request's `fetch`
-reaches the endpoint without a network round trip.
+reaches the endpoint without a network round trip. Pass `by`, the text's writer, as to
+`RichText`: the verdict is asked there too (see "Moderation").
 
 | Option                                                     | Purpose                                                                                                                                                                                                                         |
 | ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -141,7 +138,8 @@ reaches the endpoint without a network round trip.
 
 Only `at://<did>/ing.dasl.masl/<rkey>` matches (`parseTilePointer`): an at-URI with a handle
 stays text. Without `loadCard` the card shows "Mini-app" and the author's DID; with it, the
-line stays text until the card has loaded, and when `loadCard` resolves to null. The tile
+line stays text until the card has loaded (a compact card keeps its room instead, empty), and
+when `loadCard` resolves to null or fails. The tile
 itself still waits for Play: the embed loads its card when shown, so `loadLinkEmbedData` loads
 cards ahead, but nothing of the tile. The embed has `requests: 'app'`: the card comes from
 the app, so `clickToLoad` puts no load button before it (Play is the click) and only leaves out
@@ -173,7 +171,10 @@ stream keeps playing and its chat keeps taking messages.
 In `StreamChat` a tile is always this card. Two lines give a chat tile cards:
 
 ```ts
-const embeds = [tileLinkEmbed({ host: tileHost, loadCard, verdict }), ...defaultLinkEmbeds];
+const embeds = [
+	tileLinkEmbed({ host: tileHost, loadCard: tileCardFrom('/api/tile-card'), verdict }),
+	...defaultLinkEmbeds
+];
 ```
 
 ```svelte
@@ -184,6 +185,13 @@ Or put the embed in `setLinkEmbeds`, which the chat uses when it is given no `em
 at-URI in a message (`at://<did>/ing.dasl.masl/<rkey>`, written as a word) gets a card under
 the message: one for each, at most three, besides the message's first link. It is left out of
 the text where it ends it. While a card loads, its room is kept, so the chat does not jump.
+Only embeds with a compact form take at-URIs from a chat message; other embeds with
+`matchAtUri` (a post's card, a full-size tile line) are left to articles.
+
+Every viewer asks for every card as soon as a message arrives, so `loadCard` must ask the app's
+own server (`tileCardFrom`, above), never the tile author's. Without a `verdict`, every
+chatter's tile link is a playable card with the tile's name, picture and author, moderated only
+by what the card itself says and by the chat's moderation of whole messages.
 
 In descriptions and comments, pass `compact: true` and say who wrote the text:
 
@@ -209,7 +217,9 @@ an app that finds its tiles itself.
 the link: a chat message's sender, which `StreamChat` gives, or `RichText`'s `by`. It runs
 inside the card, so it can read the app's own state, and it is asked again when that changes.
 It is asked first with no card: `loadCard` is only called once it is neither pending nor hidden,
-so no card is asked for a tile that will not be shown.
+so no card is asked for a tile that will not be shown. The same holds ahead of time:
+`loadLinkEmbedData(…, { by })` asks the verdict, with no card, and leaves a pending or hidden
+tile's card to the browser. A verdict that throws counts as hidden.
 
 | The verdict                   | The card                                                        |
 | ----------------------------- | --------------------------------------------------------------- |
@@ -231,9 +241,10 @@ verdict: (pointer, _card, { by }) => {
 };
 ```
 
-A chat message that is hidden, deleted or banned (also with `channel.banLocally`) takes its card
-with it and stops its tile, if one runs; so does a message pushed out of the chat by 500 newer
-ones. A card that failed to load, a tile that is gone (`loadCard` resolves to null) and, for the
+A verdict that turns pending or hidden while the tile runs stops it, as a block does: while an
+account is checked again, keep answering with what was known. A chat message that is hidden,
+deleted or banned (also with `channel.banLocally`) takes its card with it and stops its tile, if
+one runs; so does a message pushed out of the chat by 500 newer ones. A card that failed to load, a tile that is gone (`loadCard` resolves to null) and, for the
 compact card, a browser that cannot run tiles at all: the link as written, never a card.
 
 ## What it guarantees

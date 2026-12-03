@@ -129,7 +129,7 @@ await preloadLinkEmbeds(data.content, linkEmbeds);
 
 An embed is a URL matcher and a lazily loaded component. Matching uses the URL alone and does no network IO; the component receives `{ url, ref, data, fallback, socialClient, clickToLoad, compact, by }` and renders `fallback` (the ordinary link) until it has something to show and whenever it can't. An optional `data(ref, { fetch, signal })` returns what the component shows as plain data (`null` for nothing to show); the component then gets it as `data` and renders it right away.
 
-`by` is the DID of the account that wrote the text the link is in, for the embed's moderation: `RichText`, `LinkEmbed` and `StreamChat` (the sender) pass it on. `compact` asks for a small form where space is tight; `StreamChat` sets it. An embed that has one says how tall it is with `compactHeight`: a chat keeps that room while it loads, and shows one for every such link of a message.
+`by` is the DID of the account that wrote the text the link is in, for the embed's moderation: `RichText`, `LinkEmbed` and `StreamChat` (the sender) pass it on, and `loadLinkEmbedData(…, { by })` gives it to `data`. `compact` asks for a small form where space is tight; `StreamChat` sets it. An embed that has one says how tall it is with `compactHeight`: a chat keeps that room while it loads, and shows one for each such link of a message, at most three. Only such embeds get at-URIs from a chat message.
 
 ```ts
 import type { LinkEmbedDefinition } from '@atmo-dev/kit';
