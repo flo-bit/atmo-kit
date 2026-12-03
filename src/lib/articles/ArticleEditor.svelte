@@ -128,6 +128,11 @@
 	}
 
 	/** Add image files to the text, at the cursor. */
+	/** Writes `text` now if an edit of a long text is waiting; see `RichTextEditor`'s `flush`. */
+	export function flush() {
+		editor?.flush();
+	}
+
 	export function insertImages(files: File[]) {
 		return editor?.insertImages(files);
 	}

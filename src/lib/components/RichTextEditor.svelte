@@ -218,6 +218,50 @@
 		return { text, facets: markdownFacets(text, json), json };
 	}
 
+	/**
+	 * Writing the text took this long last time; a slow one is written once typing pauses.
+	 * Until it is known, a long text counts as slow.
+	 */
+	let cost = untrack(() => (value.length > 50_000 ? Infinity : 0));
+	let pending: Editor | undefined;
+	let timer: ReturnType<typeof setTimeout> | undefined;
+	let since = 0;
+	const SLOW = 24;
+	const PAUSE = 400;
+	const MAX_WAIT = 2000;
+
+	function write(instance: Editor): void {
+		const start = performance.now();
+		const content = read(instance.getJSON());
+		cost = performance.now() - start;
+		current = content.text;
+		value = content.text;
+		onupdate?.(content);
+	}
+
+	function changed(instance: Editor): void {
+		if (cost < SLOW) return write(instance);
+		pending = instance;
+		since ||= performance.now();
+		clearTimeout(timer);
+		const wait = Math.max(0, Math.min(PAUSE, since + MAX_WAIT - performance.now()));
+		timer = setTimeout(flush, wait);
+	}
+
+	/**
+	 * Writes `value` and calls `onupdate` now if an edit is waiting. A long text is written
+	 * once typing pauses (and on blur, when the page is hidden and on unmount), not on every
+	 * keystroke; call this before reading `value` at other times, e.g. on a shortcut that saves.
+	 */
+	export function flush(): void {
+		clearTimeout(timer);
+		timer = undefined;
+		since = 0;
+		const instance = pending;
+		pending = undefined;
+		if (instance && !instance.isDestroyed) write(instance);
+	}
+
 	function imageFiles(data: DataTransfer | null | undefined): File[] {
 		return article && images?.upload
 			? Array.from(data?.files ?? []).filter((file) => file.type.startsWith('image/'))
@@ -411,12 +455,8 @@
 						}
 					}
 				},
-				onUpdate: ({ editor: updated }) => {
-					const content = read(updated.getJSON());
-					current = content.text;
-					value = content.text;
-					onupdate?.(content);
-				}
+				onUpdate: ({ editor: updated }) => changed(updated),
+				onBlur: () => flush()
 			});
 			instance = created;
 			editor = created;
@@ -431,7 +471,15 @@
 				create();
 			});
 		else create();
+		const hidden = () => {
+			if (document.visibilityState === 'hidden') flush();
+		};
+		window.addEventListener('pagehide', flush);
+		document.addEventListener('visibilitychange', hidden);
 		return () => {
+			flush();
+			window.removeEventListener('pagehide', flush);
+			document.removeEventListener('visibilitychange', hidden);
 			destroyed = true;
 			instance?.destroy();
 			editor = null;
@@ -440,6 +488,10 @@
 	$effect(() => {
 		const facetsKey = JSON.stringify(facets ?? null);
 		if (editor && (value !== current || facetsKey !== currentFacets)) {
+			// The app's text replaces an edit not written yet.
+			clearTimeout(timer);
+			pending = undefined;
+			since = 0;
 			current = value;
 			currentFacets = facetsKey;
 			imageOpen = false;

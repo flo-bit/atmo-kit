@@ -327,3 +327,36 @@ describe('article menus', () => {
 		expect(document.querySelector('[role="listbox"]')).toBeNull();
 	});
 });
+
+describe('a long text', () => {
+	it('is written once typing pauses, and at once on blur', async () => {
+		const para = 'Some **bold** text with a [link](https://example.com) and `code` in it.';
+		const value = Array.from({ length: 900 }, () => para).join('\n\n');
+		const onupdate = vi.fn();
+		let instance: import('@tiptap/core').Editor | null = null;
+		render(RichTextEditor, {
+			label: 'Article',
+			markdown: 'article',
+			value,
+			onupdate,
+			get editor() {
+				return instance;
+			},
+			set editor(next) {
+				instance = next;
+			}
+		});
+		const editor = page.getByRole('textbox', { name: 'Article' });
+		await expect.element(editor).toBeVisible();
+		await expect.poll(() => instance).toBeTruthy();
+		instance!.commands.focus('start');
+		await userEvent.keyboard('abc');
+		expect(onupdate).not.toHaveBeenCalled();
+		await expect.poll(() => onupdate.mock.calls.length).toBe(1);
+		expect(onupdate.mock.calls[0][0].text.slice(0, 30)).toBe('abcSome **bold** text with a [');
+		await userEvent.keyboard('d');
+		(editor.element() as HTMLElement).blur();
+		expect(onupdate).toHaveBeenCalledTimes(2);
+		expect(onupdate.mock.calls[1][0].text.startsWith('abcdSome')).toBe(true);
+	});
+});
