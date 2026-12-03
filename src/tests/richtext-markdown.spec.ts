@@ -120,7 +120,9 @@ describe('Markdown rich text', () => {
 		const document = markdown(
 			'[js](javascript:alert(1)) [rel](/admin) [ok](https://example.com) [ref][r] ![alt](https://example.com/a.png) ![x](javascript:1)\n\n[r]: https://example.org'
 		);
+		// A relative link is kept, without an href unless the app resolves it.
 		expect(links(document)).toEqual([
+			{ text: 'rel', href: undefined },
 			{ text: 'ok', href: 'https://example.com/' },
 			{ text: 'ref', href: 'https://example.org/' },
 			{ text: 'alt', href: 'https://example.com/a.png' }

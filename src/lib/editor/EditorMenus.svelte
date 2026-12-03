@@ -18,7 +18,12 @@
 	} from '@sketchyicons/svelte';
 	import Icon from '../components/Icon.svelte';
 	import { safeHttpUrl } from '../urls.js';
-	import { isLinkTarget, linkTargetHref } from '../richtext/link-targets.js';
+	import {
+		isKeptTarget,
+		isLinkTarget,
+		linkTargetHref,
+		relativeLink
+	} from '../richtext/link-targets.js';
 	import {
 		ARTICLE_COMMANDS,
 		ARTICLE_MARKS,
@@ -208,7 +213,9 @@
 		if (!typed) return removeLink();
 		const href = isLinkTarget(typed, context.linkTargets)
 			? typed
-			: safeHttpUrl(/^[a-z][a-z0-9+.-]*:/i.test(typed) ? typed : `https://${typed}`);
+			: /^(?:\/(?!\/)|#|\?|\.\.?\/)/.test(typed) && relativeLink(typed)
+				? typed
+				: safeHttpUrl(/^[a-z][a-z0-9+.-]*:/i.test(typed) ? typed : `https://${typed}`);
 		if (!href) return void (invalid = true);
 		linking = false;
 		const chain = editor.chain().focus();
@@ -325,7 +332,7 @@
 				{#if now.href}{@render button('Remove link', Unlink, removeLink)}{/if}
 			</form>
 		{:else if mode === 'preview'}
-			{@const href = isLinkTarget(now.href, context.linkTargets)
+			{@const href = isKeptTarget(now.href, context.linkTargets)
 				? linkTargetHref(now.href, context.linkTargets)
 				: safeHttpUrl(now.href)}
 			{@const external = !!href && !!safeHttpUrl(href)}

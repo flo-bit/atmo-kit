@@ -1,10 +1,11 @@
 import { Extension, InputRule, mergeAttributes, type AnyExtension } from '@tiptap/core';
+import Code from '@tiptap/extension-code';
 import Link, { type LinkOptions } from '@tiptap/extension-link';
 import StarterKit from '@tiptap/starter-kit';
 import { Table, TableCell, TableHeader, TableRow } from '@tiptap/extension-table';
 import { safeHttpUrl } from '../urls.js';
 import {
-	isLinkTarget,
+	isKeptTarget,
 	keptLink,
 	linkTargetHref,
 	type LinkTargets
@@ -13,8 +14,8 @@ import { articleExtensions } from './article-extensions.js';
 import { codeLanguages, type CodeLanguage } from '../richtext/code-languages.js';
 
 /**
- * Typing `[label](https://…)` makes a link, like the other Markdown shortcuts; with
- * `linkTargets`, also `[label](at://…)` and the like.
+ * Typing `[label](https://…)` makes a link, like the other Markdown shortcuts, and so does a
+ * relative one (`[label](/docs)`); with `linkTargets`, also `[label](at://…)` and the like.
  */
 const MarkdownLink = Extension.create<{ linkTargets?: LinkTargets }>({
 	name: 'markdownLink',
@@ -23,7 +24,8 @@ const MarkdownLink = Extension.create<{ linkTargets?: LinkTargets }>({
 		const targets = this.options.linkTargets;
 		return [
 			new InputRule({
-				find: /\[([^[\]\n]+)\]\(([a-z][a-z0-9+.-]*:[^\s()]+)\)$/i,
+				// A scheme, or a path that is plainly one: `[note](see)` stays text.
+				find: /\[([^[\]\n]+)\]\(((?:[a-z][a-z0-9+.-]*:|\/|#|\?|\.\.?\/)[^\s()]*)\)$/i,
 				handler: ({ state, range, match }) => {
 					const href = keptLink(match[2], targets);
 					const link = state.schema.marks.link;
@@ -74,9 +76,9 @@ function tableExtensions(): AnyExtension[] {
 type TargetLinkOptions = LinkOptions & { linkTargets?: LinkTargets };
 
 /**
- * Links to HTTP(S), and to the app's `linkTargets`. Such a target is never an `href` by
- * itself: the link gets what the app's `href` makes of it, or none, and keeps the target in
- * `data-link-target`.
+ * Links to HTTP(S), to the app's `linkTargets` and relative links. Such a target is never an
+ * `href` by itself: the link gets what the app's `href` (or `relative`) makes of it, or none,
+ * and keeps the target in `data-link-target`.
  */
 const TargetLink = Link.extend<TargetLinkOptions>({
 	addOptions() {
@@ -92,7 +94,7 @@ const TargetLink = Link.extend<TargetLinkOptions>({
 				default: null,
 				parseHTML: (element: HTMLElement) => {
 					const target = element.getAttribute('data-link-target');
-					if (isLinkTarget(target, targets)) return target;
+					if (isKeptTarget(target, targets)) return target;
 					return safeHttpUrl(element.getAttribute('href')) ?? null;
 				}
 			}
@@ -105,7 +107,7 @@ const TargetLink = Link.extend<TargetLinkOptions>({
 				tag: 'a[data-link-target]',
 				getAttrs: (element) => {
 					const url = element.getAttribute('data-link-target');
-					return isLinkTarget(url, targets) ? { href: url } : false;
+					return isKeptTarget(url, targets) ? { href: url } : false;
 				}
 			},
 			{
@@ -117,7 +119,7 @@ const TargetLink = Link.extend<TargetLinkOptions>({
 	renderHTML({ HTMLAttributes }) {
 		const targets = this.options.linkTargets;
 		const url = HTMLAttributes.href;
-		if (isLinkTarget(url, targets)) {
+		if (isKeptTarget(url, targets)) {
 			const href = linkTargetHref(url, targets);
 			// A new tab and `rel` only for a web address; an app route opens in place.
 			const external = !!href && !!safeHttpUrl(href);
@@ -153,6 +155,7 @@ export function markdownExtensions(
 	return [
 		StarterKit.configure({
 			underline: false,
+			code: false,
 			// Article Markdown brings a list item that can carry a task's box, and its own quote
 			// and code block.
 			...(article
@@ -169,6 +172,10 @@ export function markdownExtensions(
 			linkTargets
 		}),
 		MarkdownLink.configure({ linkTargets }),
+		// Inline code keeps the link and formatting around it, as Markdown does (`**\`x\`**`,
+		// ``[`x`](…)``). Tiptap's own excludes every other mark.
+		// Last among the marks, so that it is drawn innermost: `<strong><code>`.
+		Code.extend({ excludes: article ? 'code math' : 'code', priority: 50 }),
 		...(article
 			? [
 					...tableExtensions(),
