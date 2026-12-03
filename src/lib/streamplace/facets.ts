@@ -1,3 +1,4 @@
+import { atUriParts } from '../richtext/document.js';
 import { safeHttpUrl } from '../urls.js';
 import type { Facet } from './types.js';
 
@@ -86,13 +87,27 @@ export function linksOf(facets?: Facet[], text = ''): string[] {
 	return links;
 }
 
+/**
+ * At-URIs written into a message (`at://<did>/<collection>/<rkey>`), which are text and no
+ * link facet. A full stop or comma after one ends the sentence and is not part of it.
+ */
+export function atUrisOf(text = ''): string[] {
+	const found: string[] = [];
+	for (const match of text.matchAll(/(?:^|[\s(])(at:\/\/[^\s<>"']+)/g)) {
+		const uri = atUriParts(match[1].replace(/[.,;:!?)]+$/, ''))?.uri;
+		if (uri && !found.includes(uri)) found.push(uri);
+	}
+	return found;
+}
+
 const decoder = new TextDecoder();
 const isSpace = (byte: number) => byte === 0x20 || byte === 0x0a || byte === 0x0d || byte === 0x09;
 
 /**
  * The message without a link that ends it (or is all of it), for when that link is shown as
  * an embed instead. A link with words after it is part of the sentence and stays, as does the
- * whole text when the link is not found.
+ * whole text when the link is not found. A link without a facet of its own (an at-URI) is
+ * looked for in the text.
  */
 export function withoutLink(text: string, facets: Facet[] | undefined, uri: string) {
 	const data = encoder.encode(text);
@@ -102,8 +117,8 @@ export function withoutLink(text: string, facets: Facet[] | undefined, uri: stri
 	if (facet) {
 		start = facet.index?.byteStart;
 		end = facet.index?.byteEnd;
-	} else if (!facets?.length) {
-		const at = text.indexOf(uri);
+	} else {
+		const at = text.lastIndexOf(uri);
 		if (at >= 0) {
 			start = bytes(text.slice(0, at));
 			end = start + bytes(uri);

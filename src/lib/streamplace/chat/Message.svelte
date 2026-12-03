@@ -2,6 +2,7 @@
 	import { tick } from 'svelte';
 	import Icon from '../../components/Icon.svelte';
 	import RichText from '../../components/RichText.svelte';
+	import { resolveLinkEmbed } from '../../embeds/resolve.js';
 	import type { LinkEmbed } from '../../embeds/types.js';
 	import type { ComposerLinkPreview } from '../../social/composer.js';
 	import {
@@ -19,11 +20,13 @@
 		type IconNode
 	} from '@sketchyicons/svelte';
 	import { handleOf } from '../api.js';
-	import { linksOf, withoutLink } from '../facets.js';
+	import { atUrisOf, linksOf, withoutLink } from '../facets.js';
 	import { quickReactions, type Reaction } from '../reactions.js';
 	import type { ChatMessage } from '../types.js';
 	import { nameColor, shortHandle } from './color.js';
 	import Embeds from './Embeds.svelte';
+
+	const MAX_CARDS = 3;
 
 	export type MessageAction =
 		'reply' | 'pin' | 'hide' | 'ban' | 'delete' | 'user' | 'jump' | 'emoji';
@@ -50,7 +53,7 @@
 		/** The current time, shared so all messages age together. */
 		now?: number;
 		reactions?: Reaction[];
-		/** Show the first link of a message as an embed, image or card. */
+		/** Show the first link of a message as an embed, image or card, and compact embeds. */
 		previews?: boolean;
 		times?: boolean;
 		embeds?: readonly LinkEmbed[];
@@ -79,16 +82,38 @@
 				facet.features?.some((feature) => feature.did === viewerDid)
 			)
 	);
-	const link = $derived(
-		previews ? linksOf(message.record.facets, message.record.text)[0] : undefined
-	);
-	// A link that is on screen as an embed is not repeated in the text.
-	let embedded = $state(false);
-	const body = $derived(
-		link && embedded
-			? withoutLink(message.record.text, message.record.facets, link)
-			: { text: message.record.text, facets: message.record.facets }
-	);
+	// The first link, and every link that has a compact embed (a mini-app's card), up to three
+	// of those. At-URIs in the text count where an embed takes them.
+	const links = $derived.by(() => {
+		if (!previews) return [];
+		const { facets, text } = message.record;
+		const found = [
+			...new Set([
+				...linksOf(facets, text),
+				...atUrisOf(text).filter((uri) => resolveLinkEmbed(uri, embeds))
+			])
+		];
+		let cards = 0;
+		return found.filter((url, index) =>
+			resolveLinkEmbed(url, embeds)?.embed.compactHeight ? ++cards <= MAX_CARDS : !index
+		);
+	});
+	// Links that are on screen as embeds are not repeated in the text where they end it.
+	let embedded = $state<Record<string, boolean>>({});
+	const body = $derived.by(() => {
+		let body = { text: message.record.text, facets: message.record.facets };
+		const shown = links.filter((url) => embedded[url]);
+		for (let removed = true; removed;) {
+			removed = false;
+			for (const url of shown) {
+				const next = withoutLink(body.text, body.facets, url);
+				if (next.text === body.text) continue;
+				body = next;
+				removed = true;
+			}
+		}
+		return body;
+	});
 	// A record can carry any string as its date; the node's own timestamp is the fallback.
 	const created = $derived(
 		Date.parse(message.record.createdAt) || Date.parse(message.indexedAt) || now
@@ -204,7 +229,13 @@
 				class="inline leading-[1.45] whitespace-pre-wrap"
 			/>
 		</div>
-		{#if link}<Embeds url={link} {embeds} {linkPreview} bind:shown={embedded} />{/if}
+		{#each links as url (url)}<Embeds
+				{url}
+				{embeds}
+				{linkPreview}
+				by={message.author.did}
+				bind:shown={() => embedded[url] ?? false, (value) => (embedded[url] = value)}
+			/>{/each}
 		{#if reactions.length}
 			<ul class="mt-1 mb-0.5 flex flex-wrap gap-1" aria-label="Reactions">
 				{#each reactions as reaction (reaction.emoji)}

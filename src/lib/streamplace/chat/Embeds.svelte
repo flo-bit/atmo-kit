@@ -2,6 +2,7 @@
 	import Icon from '../../components/Icon.svelte';
 	import LinkCard from '../../components/LinkCard.svelte';
 	import LinkEmbed from '../../components/LinkEmbed.svelte';
+	import { loadLinkEmbed, loadedLinkEmbed } from '../../embeds/load.js';
 	import { resolveLinkEmbed } from '../../embeds/resolve.js';
 	import type { LinkEmbed as LinkEmbedDefinition } from '../../embeds/types.js';
 	import type { ComposerLinkPreview } from '../../social/composer.js';
@@ -13,25 +14,26 @@
 		url,
 		embeds = [],
 		linkPreview,
+		by,
 		shown = $bindable(false)
 	}: {
+		/** A web address, or an at-URI that an embed takes (`matchAtUri`). */
 		url: string;
 		embeds?: readonly LinkEmbedDefinition[];
 		/** Looks up title and image for ordinary links; without it they get no card. */
 		linkPreview?: ComposerLinkPreview;
+		/** The sender's DID, for the embeds' moderation. */
+		by?: string;
 		/** Whether the link is on screen as an embed, so the message need not repeat it. */
 		shown?: boolean;
 	} = $props();
 
-	const safeUrl = $derived(safeHttpUrl(url));
+	const web = $derived(safeHttpUrl(url));
+	const match = $derived(resolveLinkEmbed(url, embeds));
+	// An at-URI is no web address: it is shown only by an embed that takes it.
+	const safeUrl = $derived(web ?? match?.url);
 	const kind = $derived(
-		!safeUrl
-			? 'none'
-			: isImageUrl(safeUrl)
-				? 'image'
-				: resolveLinkEmbed(safeUrl, embeds)
-					? 'embed'
-					: 'card'
+		!safeUrl ? 'none' : web && isImageUrl(web) ? 'image' : match ? 'embed' : 'card'
 	);
 	let dismissedFor = $state<string>();
 	let imageShownFor = $state<string>();
@@ -52,6 +54,25 @@
 			waiting = count > 0;
 		};
 	}
+	// A compact embed's room is kept while its component loads, so the chat does not jump.
+	// From then on the embed holds it itself, until it shows itself or the link.
+	const room = $derived(kind === 'embed' ? match?.embed.compactHeight : undefined);
+	let readyFor = $state.raw<LinkEmbedDefinition>();
+	const ready = $derived(
+		!room || !match || readyFor === match.embed || !!loadedLinkEmbed(match.embed)
+	);
+	$effect(() => {
+		const embed = match?.embed;
+		const key = url;
+		if (!embed || ready) return;
+		let current = true;
+		loadLinkEmbed(embed).then(
+			() => current && (readyFor = embed),
+			// It can never show: the link stays in the text.
+			() => current && (failedFor = key)
+		);
+		return () => (current = false);
+	});
 	let host = $derived.by(() => {
 		if (!safeUrl) return '';
 		try {
@@ -110,7 +131,11 @@
 				</a>
 			{:else if kind === 'embed'}
 				<div class="max-h-80 overflow-hidden rounded-xl text-[13px]">
-					<LinkEmbed url={safeUrl} {embeds} fallback={pending} />
+					{#if ready}
+						<LinkEmbed url={safeUrl} {embeds} fallback={pending} compact {by} />
+					{:else}
+						<div aria-hidden="true" style:height="{room}px"></div>
+					{/if}
 				</div>
 			{:else if preview}
 				<LinkCard
