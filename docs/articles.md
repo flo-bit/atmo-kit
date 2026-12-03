@@ -187,13 +187,17 @@ the block it touched, and blocks over 50,000 characters stay plain.
 <!-- or <RichTextEditor markdown="article" highlightCode={false} /> -->
 ```
 
-`CODE_LANGUAGES` are the defaults (highlight.js's common set). An app adds others as
+`CODE_LANGUAGES` and the `CodeLanguage` type (from `@atmo-dev/kit/articles` or
+`@atmo-dev/kit`) are the defaults: highlight.js's common set, with the names other editors give
+them (`ts`, `ts-tags`, `shellscript`, …). An app adds others as
 `{ name, label, aliases?, auto?, load }`, where `load` returns a highlight.js grammar, e.g.
 `() => import('highlight.js/lib/languages/elixir')`. `highlightCode={false}` keeps the menu and
 copy button but highlights nothing.
 
 When reading, highlighting is still the app's, through `code` (above), so that it happens on the
-server. Highlight with highlight.js and the same aliases so both look the same.
+server. Highlight with highlight.js and the same aliases so both look the same. A block with no
+language is guessed in the editor (Auto); to show it highlighted when reading too, use
+`highlightAuto` on the server, or it is shown plain.
 
 ## Links to an app's records
 

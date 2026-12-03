@@ -58,7 +58,7 @@
 	font-weight: 600;
 }
 .article-code .hljs-addition {
-	color: light-dark(#22863a, #aff5b4);
+	color: light-dark(#1e7733, #aff5b4);
 	background-color: light-dark(#f0fff4, #033a16);
 }
 .article-code .hljs-deletion {

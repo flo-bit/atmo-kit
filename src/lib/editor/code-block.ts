@@ -1,8 +1,8 @@
-import type { Editor } from '@tiptap/core';
+import { mergeAttributes, type Editor } from '@tiptap/core';
 import CodeBlock from '@tiptap/extension-code-block';
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model';
-import { Plugin, PluginKey, type EditorState, type Transaction } from '@tiptap/pm/state';
-import { Decoration, DecorationSet } from '@tiptap/pm/view';
+import { Plugin, PluginKey, type Transaction } from '@tiptap/pm/state';
+import { Decoration, DecorationSet, type EditorView } from '@tiptap/pm/view';
 import { Check, Copy } from '@sketchyicons/svelte';
 import {
 	CODE_LANGUAGES,
@@ -27,6 +27,8 @@ type Highlighter = typeof import('./highlight.js');
 const key = new PluginKey<DecorationSet>('atmoCodeHighlight');
 /** Blocks longer than this are left plain, as when reading. */
 const MAX_LENGTH = 50_000;
+/** A grammar that failed to load is tried again after this long, or when back online. */
+const RETRY = 30_000;
 const BUTTON =
 	'inline-flex size-7 cursor-pointer items-center justify-center rounded-md text-base-600 hover:bg-base-200 hover:text-base-900 focus-visible:outline-2 focus-visible:outline-accent-700 dark:text-base-400 dark:hover:bg-base-800 dark:hover:text-base-100 dark:focus-visible:outline-accent-300';
 
@@ -61,12 +63,13 @@ function blockDecorations(
 		const auto = options.languages.filter((language) => language.auto);
 		const missing = auto.filter((language) => !tools.isLoaded(language));
 		if (missing.length) {
-			request('auto', () => Promise.all(missing.map(tools.loadLanguage)));
-			return [];
+			// Those that load are used even when some do not (offline, an app's grammar failing).
+			request('auto', () => Promise.allSettled(missing.map(tools.loadLanguage)));
+			if (!auto.some((language) => tools.isLoaded(language))) return [];
 		}
 		name = tools.detect(
 			node.textContent,
-			auto.map((language) => language.name)
+			auto.filter((language) => tools.isLoaded(language)).map((language) => language.name)
 		);
 	} else if (!tools.isLoaded(choice)) {
 		request(choice.name, () => tools.loadLanguage(choice));
@@ -102,27 +105,45 @@ function changedRanges(tr: Transaction): [number, number][] {
  */
 function highlightPlugin(options: CodeBlockOptions): Plugin<DecorationSet> {
 	let tools: Highlighter | undefined;
-	let view: { dispatch: (tr: Transaction) => void; state: EditorState } | undefined;
+	let view: EditorView | undefined;
 	const pending = new Set<string>();
+	/** What failed to load, with when; tried again after a while or when back online. */
+	const failed = new Map<string, number>();
+	const refresh = () => {
+		if (!view) return;
+		// Not while an input method is composing text: then once it is done.
+		if (view.composing) {
+			view.dom.addEventListener('compositionend', () => setTimeout(refresh), { once: true });
+			return;
+		}
+		// Not an edit: other plugins may append to it (a trailing paragraph), unseen.
+		view.dispatch(
+			view.state.tr
+				.setMeta(key, 'refresh')
+				.setMeta('addToHistory', false)
+				.setMeta('preventUpdate', true)
+		);
+	};
 	const request = (id: string, load: () => Promise<unknown>) => {
 		if (pending.has(id)) return;
+		const at = failed.get(id);
+		if (at !== undefined && Date.now() - at < RETRY) return;
 		pending.add(id);
 		// Once something has loaded, everything is highlighted again.
 		void Promise.resolve()
 			.then(load)
 			.then(async () => {
 				tools ??= await loadHighlighter();
-				// Not an edit: other plugins may append to it (a trailing paragraph), unseen.
-				if (view)
-					view.dispatch(
-						view.state.tr
-							.setMeta(key, 'refresh')
-							.setMeta('addToHistory', false)
-							.setMeta('preventUpdate', true)
-					);
+				failed.delete(id);
+				refresh();
 			})
-			.catch(() => {})
+			.catch(() => failed.set(id, Date.now()))
 			.finally(() => pending.delete(id));
+	};
+	const online = () => {
+		if (!failed.size) return;
+		failed.clear();
+		refresh();
 	};
 	const all = (doc: ProseMirrorNode) => {
 		const found: Decoration[] = [];
@@ -160,7 +181,13 @@ function highlightPlugin(options: CodeBlockOptions): Plugin<DecorationSet> {
 		},
 		view: (editorView) => {
 			view = editorView;
-			return { destroy: () => (view = undefined) };
+			window.addEventListener('online', online);
+			return {
+				destroy: () => {
+					view = undefined;
+					window.removeEventListener('online', online);
+				}
+			};
 		},
 		props: { decorations: (state) => key.getState(state) }
 	});
@@ -209,6 +236,15 @@ export const HighlightedCodeBlock = CodeBlock.extend<CodeBlockOptions & Record<s
 	addOptions() {
 		return { ...this.parent!(), highlight: true, languages: CODE_LANGUAGES };
 	},
+	// The fence's info string is the author's: it becomes a class only when it is a plain name.
+	renderHTML({ node, HTMLAttributes }) {
+		const language = fenceLanguage(node.attrs.language);
+		return [
+			'pre',
+			mergeAttributes(this.options.HTMLAttributes as Record<string, unknown>, HTMLAttributes),
+			['code', /^[a-z0-9_+#.-]{1,40}$/.test(language) ? { class: `language-${language}` } : {}, 0]
+		];
+	},
 	addProseMirrorPlugins() {
 		return [
 			...(this.parent?.() ?? []),
@@ -219,7 +255,7 @@ export const HighlightedCodeBlock = CodeBlock.extend<CodeBlockOptions & Record<s
 	},
 	addNodeView() {
 		const languages = this.options.languages as readonly CodeLanguage[];
-		return ({ node, editor, getPos }) => {
+		return ({ node, editor, getPos, view }) => {
 			let current = node;
 			const dom = document.createElement('div');
 			dom.className = 'group/code relative';
@@ -248,15 +284,27 @@ export const HighlightedCodeBlock = CodeBlock.extend<CodeBlockOptions & Record<s
 			bar.append(select, copy);
 			dom.append(pre, bar);
 
+			// Rebuilt only when the language changes, not on every keystroke.
+			let shown: unknown = Symbol();
 			const show = () => {
-				select.value = selectValue(select, current.attrs.language, languages);
+				if (current.attrs.language !== shown) {
+					shown = current.attrs.language;
+					select.value = selectValue(select, shown, languages);
+				}
 				select.disabled = !editor.isEditable;
 			};
 			show();
+			// `setEditable` updates no node view; the menu follows the editor's attribute instead.
+			const editable = new MutationObserver(() => show());
+			editable.observe(view.dom, { attributeFilter: ['contenteditable'] });
 
 			select.addEventListener('change', () => {
 				const pos = getPos();
-				if (typeof pos !== 'number' || !editor.isEditable) return;
+				if (typeof pos !== 'number' || !editor.isEditable) {
+					shown = Symbol();
+					show();
+					return;
+				}
 				editor.view.dispatch(
 					editor.state.tr.setNodeMarkup(pos, undefined, {
 						...current.attrs,
@@ -288,7 +336,10 @@ export const HighlightedCodeBlock = CodeBlock.extend<CodeBlockOptions & Record<s
 				stopEvent: (event) => event.target instanceof Node && bar.contains(event.target),
 				ignoreMutation: (mutation) =>
 					mutation.type !== 'selection' && !code.contains(mutation.target),
-				destroy: () => clearTimeout(timer)
+				destroy: () => {
+					clearTimeout(timer);
+					editable.disconnect();
+				}
 			};
 		};
 	}

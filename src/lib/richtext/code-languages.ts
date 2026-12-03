@@ -178,7 +178,7 @@ export const CODE_LANGUAGES: readonly CodeLanguage[] = [
 	{
 		name: 'typescript',
 		label: 'TypeScript',
-		aliases: ['ts', 'tsx', 'mts', 'cts'],
+		aliases: ['ts', 'tsx', 'mts', 'cts', 'ts-tags'],
 		auto: true,
 		load: () => import('highlight.js/lib/languages/typescript')
 	},

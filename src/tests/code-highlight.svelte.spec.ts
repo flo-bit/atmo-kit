@@ -109,3 +109,100 @@ describe('code highlighting in the article editor', () => {
 		expect(spans('[class*=hljs]')).toEqual([]);
 	});
 });
+
+describe('code blocks, edge cases', () => {
+	async function withEditor(props: Record<string, unknown>) {
+		const onupdate = vi.fn();
+		let instance: import('@tiptap/core').Editor | null = null;
+		const rendered = render(RichTextEditor, {
+			label: 'Article',
+			markdown: 'article',
+			onupdate,
+			...props,
+			get editor() {
+				return instance;
+			},
+			set editor(next) {
+				instance = next;
+			}
+		} as never);
+		await expect.poll(() => instance).toBeTruthy();
+		return { editor: () => instance!, rendered };
+	}
+
+	it('writes a fence name into HTML only when it is a plain name', async () => {
+		const { editor } = await withEditor({
+			value: '```ts\na\n```\n\n```x" onmouseover="alert(1)\nb\n```'
+		});
+		const html = editor().getHTML();
+		expect(html).toContain('<code class="language-ts">');
+		// Escaped either way; but the author's text is no class name.
+		const classes = [...html.matchAll(/class="([^"]*)"/g)].map(([, value]) => value);
+		expect(classes).toEqual(['language-ts']);
+	});
+
+	it('highlights with the grammars that loaded, and does not retry a failed one on every keystroke', async () => {
+		const broken = vi.fn(async () => {
+			throw new Error('offline');
+		});
+		const tiny = vi.fn(async () => ({
+			default: () => ({ name: 'Tiny', contains: [{ className: 'keyword', begin: /\bfoo\b/ }] })
+		}));
+		const { editor } = await withEditor({
+			value: '```\nfoo bar\n```\n\n```broken\nfoo\n```',
+			codeLanguages: [
+				{ name: 'tiny', label: 'Tiny', auto: true, load: tiny },
+				{ name: 'broken', label: 'Broken', auto: true, load: broken }
+			]
+		});
+		// Auto uses what loaded, though one of its languages failed.
+		await expect.poll(() => spans('.hljs-keyword')).toContain('foo');
+		const calls = broken.mock.calls.length;
+		editor().commands.focus('end');
+		await userEvent.keyboard('xyz');
+		await new Promise((resolve) => setTimeout(resolve, 100));
+		expect(broken.mock.calls.length).toBe(calls);
+		// Back online: tried again.
+		window.dispatchEvent(new Event('online'));
+		await expect.poll(() => broken.mock.calls.length).toBeGreaterThan(calls);
+	});
+
+	it('waits for an input method to finish before highlighting what loaded', async () => {
+		let release!: () => void;
+		const gate = new Promise<void>((resolve) => (release = resolve));
+		const load = vi.fn(async () => {
+			await gate;
+			return {
+				default: () => ({ name: 'Slow', contains: [{ className: 'keyword', begin: /\bfoo\b/ }] })
+			};
+		});
+		const { editor } = await withEditor({
+			value: '```slow\nfoo\n```',
+			codeLanguages: [{ name: 'slow', label: 'Slow', load }]
+		});
+		await expect.poll(() => load.mock.calls.length).toBe(1);
+		const view = editor().view;
+		Object.defineProperty(view, 'composing', { value: true, configurable: true });
+		release();
+		await new Promise((resolve) => setTimeout(resolve, 100));
+		expect(spans('.hljs-keyword')).toEqual([]);
+		Object.defineProperty(view, 'composing', { value: false, configurable: true });
+		view.dom.dispatchEvent(new CompositionEvent('compositionend'));
+		await expect.poll(() => spans('.hljs-keyword')).toEqual(['foo']);
+	});
+
+	it('keeps the menu of an unknown language, and follows the editor being disabled', async () => {
+		const { editor, rendered } = await withEditor({ value: '```zig\nconst\n```' });
+		const select = page.getByRole('combobox', { name: 'Language' });
+		await expect.element(select).toHaveValue('zig');
+		const option = select.element().querySelector('[data-custom]');
+		editor().commands.focus('end');
+		await userEvent.keyboard('abc');
+		// The same option, not one made anew on every keystroke.
+		expect(select.element().querySelector('[data-custom]')).toBe(option);
+		await rendered.rerender({ disabled: true });
+		await expect.element(select).toBeDisabled();
+		await rendered.rerender({ disabled: false });
+		await expect.element(select).toBeEnabled();
+	});
+});
