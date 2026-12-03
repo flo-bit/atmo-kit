@@ -27,6 +27,7 @@
 	import type { LinkEmbed } from '../embeds/types.js';
 	import { parsePlainText } from '../richtext/plain.js';
 	import { bareLinkTarget, type LinkTargets } from '../richtext/link-targets.js';
+	import { isBareAtUri } from '../richtext/document.js';
 	import type { CodeLanguage } from '../richtext/code-languages.js';
 	import { mentionSuggestions } from '../social/mention-suggestions.svelte.js';
 	import type { PreferredSocialClient } from '../social/preferred-client.js';
@@ -333,8 +334,12 @@
 			});
 			return;
 		}
-		if (target) {
-			// Inside a sentence a link stays a link, and an at-URI text.
+		// Inside a sentence a link stays a link, and an at-URI text. Other text with a colon
+		// (`note:**bold**`) is Markdown like any other.
+		if (
+			target &&
+			(bareUrl(normalized) || isBareAtUri(normalized) || (embedList.length && isEmbed(target)))
+		) {
 			instance.commands.insertContent({ type: 'text', text: normalized.trim() });
 			return;
 		}

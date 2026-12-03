@@ -328,19 +328,27 @@
 			{@const href = isLinkTarget(now.href, context.linkTargets)
 				? linkTargetHref(now.href, context.linkTargets)
 				: safeHttpUrl(now.href)}
+			{@const external = !!href && !!safeHttpUrl(href)}
 			<div class="flex items-center gap-1">
-				<a
-					{href}
-					target={href && safeHttpUrl(href) ? '_blank' : undefined}
-					rel="noopener noreferrer nofollow ugc"
-					onmousedown={hold}
-					class="flex h-8 max-w-64 min-w-0 items-center gap-1.5 rounded-md px-2 text-accent-700 hover:underline dark:text-accent-300"
-					><span class="truncate">{now.href.replace(/^https?:\/\//, '')}</span><Icon
-						img={ExternalLink}
-						size={14}
-						class="shrink-0"
-					/></a
-				>
+				{#if href}
+					<a
+						{href}
+						target={external ? '_blank' : undefined}
+						rel={external ? 'noopener noreferrer nofollow ugc' : undefined}
+						onmousedown={hold}
+						class="flex h-8 max-w-64 min-w-0 items-center gap-1.5 rounded-md px-2 text-accent-700 hover:underline dark:text-accent-300"
+						><span class="truncate">{now.href.replace(/^https?:\/\//, '')}</span>{#if external}<Icon
+								img={ExternalLink}
+								size={14}
+								class="shrink-0"
+							/>{/if}</a
+					>
+				{:else}
+					<!-- A target the app gives no address: shown, not followed. -->
+					<span class="flex h-8 max-w-64 min-w-0 items-center px-2 text-base-600 dark:text-base-400"
+						><span class="truncate">{now.href}</span></span
+					>
+				{/if}
 				{@render button('Edit link', Pencil, editLink)}
 				{@render button('Remove link', Unlink, removeLink)}
 			</div>

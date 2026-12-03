@@ -201,8 +201,8 @@
 			{@const url = inLink ? undefined : href(node)}
 			{#if url}<a
 					href={url}
-					target={/^[/#]/.test(url) ? undefined : '_blank'}
-					rel={/^[/#]/.test(url) ? undefined : 'noopener noreferrer nofollow ugc'}
+					target={safeHttpUrl(url) ? '_blank' : undefined}
+					rel={safeHttpUrl(url) ? 'noopener noreferrer nofollow ugc' : undefined}
 					class={linkClass}
 					>{#if node.type === 'link'}{@render inlines(
 							node.children,

@@ -28,10 +28,13 @@ export function embedCurrentParagraph(editor: Editor, isEmbed: (url: string) => 
 		$from.depth < 1 ||
 		paragraph.type.name !== 'paragraph' ||
 		paragraph.childCount !== 1 ||
-		!paragraph.firstChild?.isText ||
-		paragraph.firstChild.marks.length
+		!paragraph.firstChild?.isText
 	)
 		return false;
+	// Plain text, or a link to itself (`[at:…](at:…)`, as an app's link target is pasted).
+	const marks = paragraph.firstChild.marks;
+	const link = marks.length === 1 && marks[0].type.name === 'link' ? marks[0] : undefined;
+	if (marks.length && link?.attrs.href !== paragraph.textContent) return false;
 	const url = bareEmbedTarget(paragraph.textContent);
 	if (!url || !isEmbed(url)) return false;
 	const depth = $from.depth;

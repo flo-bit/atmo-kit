@@ -82,6 +82,22 @@ const TargetLink = Link.extend<TargetLinkOptions>({
 	addOptions() {
 		return { ...this.parent!(), linkTargets: undefined };
 	},
+	addAttributes() {
+		const targets = this.options.linkTargets;
+		return {
+			...this.parent?.(),
+			// Read after `parseHTML`'s rules and merged over them, so the target is read here too:
+			// from `data-link-target` when the app allows it, never from the rendered `href`.
+			href: {
+				default: null,
+				parseHTML: (element: HTMLElement) => {
+					const target = element.getAttribute('data-link-target');
+					if (isLinkTarget(target, targets)) return target;
+					return safeHttpUrl(element.getAttribute('href')) ?? null;
+				}
+			}
+		};
+	},
 	parseHTML() {
 		const targets = this.options.linkTargets;
 		return [

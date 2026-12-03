@@ -149,4 +149,16 @@ describe('link targets', () => {
 		expect(json.content?.[0]).toEqual({ type: 'linkEmbed', attrs: { url: page } });
 		expect(richTextToMarkdown(editorToDocument(json, targets), { article: true })).toBe(page);
 	});
+
+	it('refuse C1 control characters, and open mail and phone links in place', () => {
+		expect(bareTarget('at:a\u0085b')).toBeUndefined();
+		expect(bareTarget('at:a\u009bb')).toBeUndefined();
+		expect(bareTarget('at:a\u00a9b')).toBe('at:a\u00a9b');
+		const content = parse(`[mail](${page})`, targets);
+		const body = render(RichText, {
+			props: { content, linkTargets: { match: ['at'], href: () => 'mailto:a@example.com' } }
+		}).body;
+		expect(body).toContain('href="mailto:a@example.com"');
+		expect(body).not.toContain('target="_blank"');
+	});
 });

@@ -53,7 +53,8 @@ export function bareTarget(text: unknown): string | undefined {
 	if (!scheme || scheme === 'http' || scheme === 'https' || NEVER.has(scheme)) return undefined;
 	for (const char of url) {
 		const code = char.charCodeAt(0);
-		if (char === '\\' || code <= 0x20 || code === 0x7f || /\s/u.test(char)) return undefined;
+		if (char === '\\' || code <= 0x20 || (code >= 0x7f && code <= 0x9f) || /\s/u.test(char))
+			return undefined;
 	}
 	return url;
 }
