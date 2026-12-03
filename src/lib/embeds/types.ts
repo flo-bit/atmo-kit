@@ -22,6 +22,10 @@ export type LinkEmbedProps<Ref = unknown, Data = unknown> = {
 	 * embed. Embeds that are not put behind a load button leave out third-party pictures then.
 	 */
 	clickToLoad?: boolean;
+	/** Space is tight here, as in a chat: an embed with a compact form (`compactHeight`) uses it. */
+	compact?: boolean;
+	/** The DID of the account that wrote the text the link is in, for the embed's moderation. */
+	by?: string;
 };
 
 /**
@@ -59,6 +63,12 @@ export type LinkEmbed<Ref = any, Data = any> = {
 	 * load button; with `clickToLoad` the component should leave out third-party pictures.
 	 */
 	requests?: 'mount' | 'click' | 'app';
+	/**
+	 * The height in pixels of the embed's compact form (`LinkEmbedProps.compact`), when it has
+	 * one. A chat keeps that room while such an embed loads, and shows one for each such link in
+	 * a message, not only for the first link.
+	 */
+	compactHeight?: number;
 };
 
 export type LinkEmbedOptions = {
