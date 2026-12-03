@@ -26,6 +26,7 @@
 	import { resolveLinkEmbed } from '../embeds/resolve.js';
 	import type { LinkEmbed } from '../embeds/types.js';
 	import { parsePlainText } from '../richtext/plain.js';
+	import { bareLinkTarget, type LinkTargets } from '../richtext/link-targets.js';
 	import { mentionSuggestions } from '../social/mention-suggestions.svelte.js';
 	import type { PreferredSocialClient } from '../social/preferred-client.js';
 	import { editorJsonToBlueskyPost, type Facet } from '../social/richtext.js';
@@ -80,6 +81,14 @@
 		 * the app's embeds (see `setLinkEmbeds`) or an explicit list.
 		 */
 		embeds?: boolean | readonly LinkEmbed[];
+		/**
+		 * With `markdown`: link destinations to keep besides HTTP(S), such as at-URIs of the app's
+		 * records, as `RichText` and the parser take them. They can be typed, pasted and entered
+		 * in the link dialog, and are written to the Markdown as they are. In the editor such a
+		 * link gets what `href` returns (or none) and carries the target in `data-link-target`.
+		 * Read once, when the editor is created.
+		 */
+		linkTargets?: LinkTargets;
 		singleLine?: boolean;
 		disabled?: boolean;
 		/** Enables @-mention suggestions. */
@@ -99,6 +108,7 @@
 		images,
 		menus = false,
 		embeds = false,
+		linkTargets,
 		singleLine = false,
 		disabled = false,
 		searchActors,
@@ -126,11 +136,13 @@
 
 	const article = untrack(() => markdown === 'article');
 	const withMenus = untrack(() => article && menus);
+	const targets = untrack(() => linkTargets);
 	/** What the menus' commands can use; read when a command runs. */
 	const commandContext = {
 		get pickImages() {
 			return images?.upload && !disabled ? () => picker?.click() : undefined;
-		}
+		},
+		linkTargets: targets
 	};
 	const imageSrc = (url: string) => safeHttpUrl(url) ?? images?.src?.(url);
 
@@ -176,7 +188,8 @@
 					facets: textFacets,
 					detectLinks: true,
 					article,
-					allowImage: (url) => !!images?.src?.(url)
+					allowImage: (url) => !!images?.src?.(url),
+					linkTargets: targets
 				})
 			: parsePlainText(text, { facets: textFacets });
 		const content = documentToEditor(document, embedList.length ? isEmbed : undefined);
@@ -189,7 +202,7 @@
 
 	function read(json: JSONContent): RichTextEditorContent {
 		if (!markdownTools) return { ...editorJsonToBlueskyPost(json), json };
-		const text = markdownTools.richTextToMarkdown(editorToDocument(json), { article });
+		const text = markdownTools.richTextToMarkdown(editorToDocument(json, targets), { article });
 		return { text, facets: markdownFacets(text, json), json };
 	}
 
@@ -227,7 +240,8 @@
 			instance.view.dispatch(instance.state.tr.insertText(normalized));
 			return;
 		}
-		const url = bareUrl(normalized);
+		const url =
+			bareUrl(normalized) ?? (markdownTools ? bareLinkTarget(normalized, targets) : undefined);
 		const { empty, $from: from } = instance.state.selection;
 		if (url && !empty && instance.schema.marks.link) {
 			instance.commands.setLink({ href: url });
@@ -239,6 +253,15 @@
 			// Typed first, so that undo turns the embed back into its link.
 			instance.view.dispatch(instance.state.tr.insertText(target));
 			embedCurrentParagraph(instance, isEmbed);
+			return;
+		}
+		if (url && !bareUrl(normalized)) {
+			// An app's own target is a link to itself, labeled with it.
+			instance.commands.insertContent({
+				type: 'text',
+				text: url,
+				marks: [{ type: 'link', attrs: { href: url } }]
+			});
 			return;
 		}
 		if (target) {
@@ -278,7 +301,7 @@
 				extensions: [
 					...(markdownTools
 						? [
-								...markdownTools.markdownExtensions(article),
+								...markdownTools.markdownExtensions(article, targets),
 								...(article ? [ImageNode.configure({ src: imageSrc, edit: editImage })] : [])
 							]
 						: ([Document, Paragraph, Text, HardBreak, History] as AnyExtension[])),

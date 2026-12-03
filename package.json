@@ -218,6 +218,7 @@
 		"@tiptap/extension-document": "^3.32.0",
 		"@tiptap/extension-hard-break": "^3.32.0",
 		"@tiptap/extension-history": "^3.32.0",
+		"@tiptap/extension-link": "^3.32.0",
 		"@tiptap/extension-list": "^3.32.0",
 		"@tiptap/extension-mention": "^3.32.0",
 		"@tiptap/extension-paragraph": "^3.32.0",
@@ -233,8 +234,10 @@
 		"emoji-picker-element": "^1.29.1",
 		"esm-env": "^1.2.2",
 		"h3-js": "^4.5.0",
+		"highlight.js": "~11.11.2",
 		"hls.js": "^1.7.3",
 		"i18n-iso-countries": "^7.14.0",
+		"lowlight": "^3.3.0",
 		"svelte-boring-avatars": "^1.2.6",
 		"tailwind-merge": "^3.7.0",
 		"valibot": "^1.5.0"

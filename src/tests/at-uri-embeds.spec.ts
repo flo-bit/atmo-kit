@@ -211,7 +211,10 @@ describe('the editor document', () => {
 		const doc = (url: unknown) =>
 			editorToDocument({ type: 'doc', content: [{ type: 'linkEmbed', attrs: { url } }] }).children;
 		expect(doc(tile)).toEqual([{ type: 'paragraph', children: [{ type: 'text', value: tile }] }]);
-		expect(doc(`${tile}?x`)).toEqual([]);
+		// Any other target an embed took (`matchTarget`) is saved as the line it was: text.
+		expect(doc(`${tile}?x`)).toEqual([
+			{ type: 'paragraph', children: [{ type: 'text', value: `${tile}?x` }] }
+		]);
 		expect(doc('at://did:plc:x/ing.dasl.masl/a b')).toEqual([]);
 		expect(doc('javascript:alert(1)')).toEqual([]);
 		expect(doc(7)).toEqual([]);

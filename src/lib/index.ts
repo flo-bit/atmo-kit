@@ -195,6 +195,12 @@ export { safeHttpUrl, safeLinkHref } from './urls.js';
 export { default as RichText } from './components/RichText.svelte';
 export type { RichTextProps } from './components/RichText.svelte';
 export type { RichTextDocument, RichTextLinkOptions } from './richtext/document.js';
+export {
+	isLinkTarget,
+	linkTargetHref,
+	type LinkTargets,
+	type LinkTargetProps
+} from './richtext/link-targets.js';
 export { default as ExternalEmbed } from './components/ExternalEmbed.svelte';
 export { default as LinkEmbed } from './components/LinkEmbed.svelte';
 export type { LinkEmbedComponentProps } from './components/LinkEmbed.svelte';

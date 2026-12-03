@@ -21,6 +21,7 @@
 		highlightClass
 	} from '../richtext/article-styles.js';
 	import { parsePlainText } from '../richtext/plain.js';
+	import { isLinkTarget } from '../richtext/link-targets.js';
 	import { linkEmbedOptions, selectLinkEmbeds } from '../embeds/context.js';
 	import { resolveLinkEmbed } from '../embeds/resolve.js';
 	import type { LinkEmbed as LinkEmbedDefinition } from '../embeds/types.js';
@@ -80,6 +81,7 @@
 		detectLinks = false,
 		socialClient,
 		mentionUrl,
+		linkTargets,
 		headingOffset = 0,
 		embeds,
 		embedLink,
@@ -149,7 +151,7 @@
 	}
 
 	function href(node: Node): string | undefined {
-		return inlineHref(node, { socialClient, mentionUrl });
+		return inlineHref(node, { socialClient, mentionUrl, linkTargets });
 	}
 
 	function heading(depth: unknown): string {
@@ -191,12 +193,16 @@
 						>{number}</a
 					></sup
 				>{:else}[^{string(node.id)}]{/if}
+		{:else if node.type === 'link' && !inLink && linkTargets?.component && isLinkTarget(node.url, linkTargets)}
+			{@const Target = linkTargets.component}
+			{#snippet label()}{@render inlines(node.children, true, depth + 1)}{/snippet}
+			<Target url={node.url} href={href(node)} children={label} />
 		{:else if node.type === 'link' || node.type === 'mention' || node.type === 'tag'}
 			{@const url = inLink ? undefined : href(node)}
 			{#if url}<a
 					href={url}
-					target={url.startsWith('/') ? undefined : '_blank'}
-					rel={url.startsWith('/') ? undefined : 'noopener noreferrer nofollow ugc'}
+					target={/^[/#]/.test(url) ? undefined : '_blank'}
+					rel={/^[/#]/.test(url) ? undefined : 'noopener noreferrer nofollow ugc'}
 					class={linkClass}
 					>{#if node.type === 'link'}{@render inlines(
 							node.children,

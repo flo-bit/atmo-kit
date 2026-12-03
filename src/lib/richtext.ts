@@ -38,3 +38,9 @@ export type { PlainTextOptions, MarkdownOptions };
 export type { RichTextAlign } from './richtext/document.js';
 export type { MarkdownWriteOptions } from './richtext/serialize.js';
 export { detectTokens, type DetectedToken } from './richtext/detect.js';
+export {
+	isLinkTarget,
+	linkTargetHref,
+	type LinkTargets,
+	type LinkTargetProps
+} from './richtext/link-targets.js';

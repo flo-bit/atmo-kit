@@ -75,9 +75,12 @@ function plainText(nodes: readonly RichTextInline[], depth = 0): string {
 		.join('');
 }
 
-/** A link written as its own destination is plain text again once it is serialized. */
+/**
+ * A web link written as its own destination is plain text again once it is serialized, and
+ * found again when read. Other destinations (an app's `linkTargets`) stay links.
+ */
 function isAutolink(node: Extract<RichTextInline, { type: 'link' }>): boolean {
-	if (node.children.some((child) => child.type !== 'text')) return false;
+	if (!safeWebUrl(node.url) || node.children.some((child) => child.type !== 'text')) return false;
 	const label = plainText(node.children);
 	return label === node.url || (!/\s/.test(label) && safeWebUrl(label) === node.url);
 }
@@ -695,7 +698,12 @@ export function richTextToMarkdown(
 }
 
 function reads(markdown: string, blocks: readonly RichTextBlock[], article: boolean): boolean {
-	const parsed = parseMarkdown(markdown, article ? { article, allowImage: () => true } : {});
+	// Whatever link destinations the document has were allowed when it was made.
+	const linkTargets = { match: () => true };
+	const parsed = parseMarkdown(
+		markdown,
+		article ? { article, allowImage: () => true, linkTargets } : { linkTargets }
+	);
 	return sameShape(parsed.children, blocks);
 }
 

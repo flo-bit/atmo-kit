@@ -6,6 +6,7 @@ import type { LinkEmbedOptions } from '../embeds/types.js';
 import type { PreferredSocialClient } from '../social/preferred-client.js';
 import { safeHttpUrl } from '../urls.js';
 import { isBareAtUri } from '../richtext/document.js';
+import { bareTarget } from '../richtext/link-targets.js';
 import { bareEmbedTarget, LINK_EMBED } from './document.js';
 import EditorLinkEmbed from './EditorLinkEmbed.svelte';
 
@@ -58,16 +59,23 @@ export const LinkEmbedNode = Node.create<LinkEmbedNodeOptions>({
 	selectable: true,
 	addOptions: () => ({ isEmbed: () => false, embedOptions: () => ({}) }),
 	addAttributes: () => ({ url: { default: '' } }),
-	parseHTML: () => [
-		{
-			tag: 'div[data-link-embed]',
-			getAttrs: (element) => {
-				const value = element.getAttribute('data-link-embed');
-				const url = safeHttpUrl(value) ?? isBareAtUri(value);
-				return url ? { url } : false;
+	parseHTML() {
+		return [
+			{
+				tag: 'div[data-link-embed]',
+				getAttrs: (element) => {
+					const value = element.getAttribute('data-link-embed');
+					const target = bareTarget(value);
+					// Another destination only when an embed takes it, as typed text would be.
+					const url =
+						safeHttpUrl(value) ??
+						isBareAtUri(value) ??
+						(target === value && this.options.isEmbed(target) ? target : undefined);
+					return url ? { url } : false;
+				}
 			}
-		}
-	],
+		];
+	},
 	renderHTML: ({ node }) => ['div', { 'data-link-embed': node.attrs.url }, node.attrs.url],
 	renderText: ({ node }) => node.attrs.url,
 	addKeyboardShortcuts() {

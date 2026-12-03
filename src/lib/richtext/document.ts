@@ -2,6 +2,7 @@ import { isActorIdentifier, isDid, isHandle, isNsid, isRecordKey } from '@atcute
 import { socialHashtagUrl, socialProfileUrl } from '../social/urls.js';
 import type { PreferredSocialClient } from '../social/preferred-client.js';
 import { safeHttpUrl as safeWebUrl } from '../urls.js';
+import { bareTarget, linkTargetHref, type LinkTargets } from './link-targets.js';
 
 // Backwards-compatible export for existing richtext and social consumers.
 export { safeWebUrl };
@@ -71,6 +72,11 @@ export type RichTextLinkOptions = {
 	socialClient?: PreferredSocialClient | null;
 	/** App-owned mention destination; defaults to the selected social client. */
 	mentionUrl?: (identifier: string) => string;
+	/**
+	 * Link destinations besides HTTP(S) the text keeps, e.g. at-URIs of the app's records, and
+	 * where they lead. Pass the same to the parser. See `LinkTargets`.
+	 */
+	linkTargets?: LinkTargets;
 };
 
 /** Only app-relative paths or HTTP(S), including for app-owned mention callbacks. */
@@ -102,7 +108,8 @@ export function tagHref(tag: unknown, options: RichTextLinkOptions): string | un
 export function inlineHref(node: unknown, options: RichTextLinkOptions): string | undefined {
 	if (node === null || typeof node !== 'object') return undefined;
 	const value = node as Record<string, unknown>;
-	if (value.type === 'link') return safeWebUrl(value.url);
+	if (value.type === 'link')
+		return safeWebUrl(value.url) ?? linkTargetHref(value.url, options.linkTargets);
 	if (value.type === 'mention') return mentionHref(value.actor, options);
 	if (value.type === 'tag') return tagHref(value.tag, options);
 }
@@ -121,8 +128,10 @@ export type ParagraphPart = { children: Record<string, unknown>[]; embed?: strin
 
 export type ParagraphPartsOptions = {
 	/**
-	 * Also offer a line that is nothing but an at-URI to `isEmbed`. Only for predicates that
-	 * expect them, such as one built on `resolveLinkEmbed`; others are given URLs alone.
+	 * Also offer a line that is nothing but an at-URI to `isEmbed`, or another destination that
+	 * is not HTTP(S) (an app's link target, as text or as a link labeled with itself). Only for
+	 * predicates that expect them, such as one built on `resolveLinkEmbed`; others are given
+	 * URLs alone.
 	 */
 	atUri?: boolean;
 };
@@ -144,6 +153,17 @@ export function isBareLink(link: Record<string, unknown>): boolean {
 	return shortened.includes('.') && shortened.length >= 4 && shortened !== text
 		? target.startsWith(shortened) || safeWebUrl(`https://${shortened}`) === url
 		: safeWebUrl(`https://${text}`) === url;
+}
+
+/** A link to a destination that is not HTTP(S), labeled with that destination itself. */
+function isBareTarget(link: Record<string, unknown>): boolean {
+	const label = nodes(link.children);
+	return (
+		!!bareTarget(link.url) &&
+		label.length === 1 &&
+		label[0].type === 'text' &&
+		string(label[0].value).trim() === link.url
+	);
 }
 
 /** The parts of a bare at-URI, `at://<authority>/<collection>/<rkey>`. */
@@ -198,27 +218,30 @@ export function paragraphParts(
 	const all = nodes(children);
 	if (!isEmbed) return [{ children: all }];
 	const parts: ParagraphPart[] = [];
-	let text: ParagraphPart | undefined;
+	let run: ParagraphPart | undefined;
 	for (let start = 0; start <= all.length; start++) {
 		let end = start;
 		while (end < all.length && all[end].type !== 'break') end++;
 		const line = all.slice(start, end);
 		const content = line.filter((node) => node.type !== 'text' || string(node.value).trim());
 		const link = content.length === 1 && content[0].type === 'link' ? content[0] : undefined;
-		const plain = options.atUri && content.length > 0 && line.every((node) => node.type === 'text');
+		const plain = content.length > 0 && line.every((node) => node.type === 'text');
+		const text = plain ? line.map((node) => string(node.value)).join('') : '';
 		const url =
 			link && isBareLink(link)
 				? safeWebUrl(link.url)
-				: plain
-					? isBareAtUri(line.map((node) => string(node.value)).join(''))
-					: undefined;
+				: options.atUri && link && isBareTarget(link)
+					? string(link.url)
+					: options.atUri && plain
+						? (isBareAtUri(text) ?? bareTarget(text))
+						: undefined;
 		if (url && isEmbed(url)) {
 			parts.push({ children: line, embed: url });
-			text = undefined;
-		} else if (text) {
-			text.children.push({ type: 'break' }, ...line);
+			run = undefined;
+		} else if (run) {
+			run.children.push({ type: 'break' }, ...line);
 		} else if (line.length || end < all.length) {
-			parts.push((text = { children: line }));
+			parts.push((run = { children: line }));
 		}
 		start = end;
 	}

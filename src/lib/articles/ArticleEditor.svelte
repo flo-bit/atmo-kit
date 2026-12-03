@@ -3,6 +3,7 @@
 	import type { Editor } from '@tiptap/core';
 	import type { ActorSearch } from '../components/login/types.js';
 	import type { LinkEmbed } from '../embeds/types.js';
+	import type { LinkTargets } from '../richtext/link-targets.js';
 
 	/** How the images of an article being written are stored and loaded. */
 	export type ArticleEditorImages = {
@@ -33,6 +34,8 @@
 		embeds?: boolean | readonly LinkEmbed[];
 		/** Enables @-mention suggestions. */
 		searchActors?: ActorSearch;
+		/** Link destinations besides HTTP(S) the text keeps; see `RichTextEditor`. */
+		linkTargets?: LinkTargets;
 		disabled?: boolean;
 		/** A short note in the toolbar, such as "Saved in this browser". */
 		status?: string;
@@ -70,6 +73,7 @@
 		placeholder = 'Start typing.',
 		embeds = true,
 		searchActors,
+		linkTargets,
 		disabled = false,
 		status = '',
 		error = '',
@@ -332,6 +336,7 @@
 			{embeds}
 			images={images ? { upload, src: images.src } : undefined}
 			{searchActors}
+			{linkTargets}
 			{disabled}
 			onupdate={changed}
 			class="focus-within:outline-0 {articleEditorClass}"
