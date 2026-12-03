@@ -277,8 +277,8 @@ function atLeastOne(content: JSONContent[]): JSONContent[] {
 }
 
 /** One paragraph per line, as plain-text fields have no blocks. */
-function plainContent(document: RichTextDocument, isEmbed: EmbedTest): JSONContent[] {
-	const inline = document.children.flatMap((block) =>
+function plainContent(source: RichTextDocument, isEmbed: EmbedTest): JSONContent[] {
+	const inline = source.children.flatMap((block) =>
 		'children' in block && block.type === 'paragraph' ? inlineContent(block.children, []) : []
 	);
 	const lines: JSONContent[][] = [[]];
@@ -303,11 +303,11 @@ function plainContent(document: RichTextDocument, isEmbed: EmbedTest): JSONConte
  * can check what the editor would make of a text, e.g. with `editorToDocument` and
  * `sameRichText`.
  */
-export function documentToEditor(document: RichTextDocument, isEmbed?: EmbedTest): JSONContent {
+export function documentToEditor(parsed: RichTextDocument, isEmbed?: EmbedTest): JSONContent {
 	return {
 		type: 'doc',
 		content: atLeastOne(
-			document.markdown ? blockContent(document.children, isEmbed) : plainContent(document, isEmbed)
+			parsed.markdown ? blockContent(parsed.children, isEmbed) : plainContent(parsed, isEmbed)
 		)
 	};
 }
