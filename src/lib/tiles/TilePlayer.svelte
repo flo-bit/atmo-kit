@@ -138,7 +138,7 @@
 	let box = $state<HTMLDivElement>();
 	let prompts = $state<HTMLDivElement>();
 	let playButton = $state<HTMLButtonElement | null>(null);
-	let note = $state<HTMLDivElement>();
+	let note = $state<HTMLElement>();
 	let stopButton = $state<HTMLButtonElement | HTMLAnchorElement | null>(null);
 
 	const uid = $props.id();
@@ -592,28 +592,22 @@
 {/snippet}
 
 {#snippet notice()}
-	<div
-		bind:this={note}
-		role="alertdialog"
-		tabindex="-1"
-		aria-label="Before you run this mini-app"
-		aria-describedby="{uid}-note"
-		onkeydown={(event) => event.key === 'Escape' && cancel()}
-		class={cn('flex flex-col gap-3 px-4 py-3.5 text-sm', focus)}
-	>
-		<p id="{uid}-note">
-			This browser does not fully isolate mini-apps. This one, by <span class="font-medium"
-				>{byline}</span
-			>, could see your IP address and send out what you type into it.
-		</p>
-		<div class="flex gap-2">
-			<Button size="sm" onclick={accept}>Run anyway</Button>
-			<Button size="sm" variant="ghost" onclick={cancel}>Cancel</Button>
-		</div>
+	<p id="{uid}-note">
+		This browser does not fully isolate mini-apps. This one, by <span class="font-medium"
+			>{byline}</span
+		>, could see your IP address and send out what you type into it.
+	</p>
+	<div class="flex gap-2">
+		<Button size="sm" onclick={accept}>Run anyway</Button>
+		<Button size="sm" variant="ghost" onclick={cancel}>Cancel</Button>
 	</div>
 {/snippet}
 
-<div bind:this={root} data-tile={pointer.uri} class={cn('min-w-0 font-sans', className)}>
+<div
+	bind:this={root}
+	data-tile={pointer.uri}
+	class={cn('min-w-0 font-sans', compact && 'max-w-md', className)}
+>
 	{#if compact}
 		<!-- One row that stays where it is: the tile opens over the page, so nothing around the
 		     card moves, in a chat or anywhere else. -->
@@ -625,7 +619,9 @@
 				<span class={cn('ml-2 grid size-10 shrink-0 place-items-center rounded-md', recess, muted)}>
 					<Icon img={EyeOff} size={16} />
 				</span>
-				<span class={cn('min-w-0 flex-1 truncate px-3 text-sm', muted)}>{warning}</span>
+				<span class={cn('min-w-0 flex-1 truncate px-3 text-sm', muted)}
+					>{!playable && reason && reason !== warning ? `${warning} · ${reason}` : warning}</span
+				>
 				{#if playable}
 					<button
 						type="button"
@@ -660,6 +656,8 @@
 								src={picture}
 								alt=""
 								decoding="async"
+								loading="lazy"
+								referrerpolicy="no-referrer"
 								class="absolute inset-0 size-full object-cover"
 								onerror={() => (failed = image)}
 							/>
@@ -691,15 +689,22 @@
 		     card itself is one button, with no room for a link of its own. -->
 		{#if profile}<a href={profile} data-tile-author hidden tabindex="-1">{byline}</a>{/if}
 		{#if phase === 'note'}
+			<!-- The note itself is the dialog: one role, one label. -->
 			<dialog
+				bind:this={note}
 				{@attach (dialog) => dialog.showModal()}
+				role="alertdialog"
+				tabindex="-1"
+				aria-label="Before you run this mini-app"
+				aria-describedby="{uid}-note"
 				oncancel={(event) => {
 					event.preventDefault();
 					cancel();
 				}}
 				class={cn(
-					'm-auto w-[min(24rem,calc(100%-2rem))] overflow-hidden rounded-ui border bg-base-50 p-0 text-base-950 backdrop:bg-black/55 dark:bg-base-925 dark:text-base-50',
-					line
+					'm-auto flex w-[min(24rem,calc(100%-2rem))] flex-col gap-3 overflow-hidden rounded-ui border bg-base-50 px-4 py-3.5 text-sm text-base-950 backdrop:bg-black/55 dark:bg-base-925 dark:text-base-50',
+					line,
+					focus
 				)}
 			>
 				{@render notice()}
@@ -712,7 +717,17 @@
 	{:else}
 		<div class={cn('overflow-hidden rounded-ui border', line)}>
 			{#if phase === 'note'}
-				{@render notice()}
+				<div
+					bind:this={note}
+					role="alertdialog"
+					tabindex="-1"
+					aria-label="Before you run this mini-app"
+					aria-describedby="{uid}-note"
+					onkeydown={(event) => event.key === 'Escape' && cancel()}
+					class={cn('flex flex-col gap-3 px-4 py-3.5 text-sm', focus)}
+				>
+					{@render notice()}
+				</div>
 			{:else}
 				{#if covered}
 					<div class="flex items-center justify-between gap-3 border-b px-4 py-2.5 {line}">
@@ -745,6 +760,7 @@
 								src={picture}
 								alt=""
 								decoding="async"
+								referrerpolicy="no-referrer"
 								class="absolute inset-0 size-full object-cover"
 								onerror={() => (failed = image)}
 							/>

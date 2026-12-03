@@ -134,7 +134,7 @@
 					{#if ready}
 						<LinkEmbed url={safeUrl} {embeds} fallback={pending} compact {by} />
 					{:else}
-						<div aria-hidden="true" style:height="{room}px"></div>
+						<div data-embed-pending aria-hidden="true" style:height="{room}px"></div>
 					{/if}
 				</div>
 			{:else if preview}
@@ -146,9 +146,10 @@
 				/>
 			{/if}
 			{#if shown}
+				<!-- Not over an empty placeholder (`data-embed-pending`): there is nothing to hide yet. -->
 				<button
 					type="button"
-					class="absolute -top-2 -right-2 z-10 grid size-6 place-items-center rounded-full border border-base-300 bg-base-50 text-base-600 opacity-0 shadow-sm group-hover/embed:opacity-100 hover:text-base-950 focus-visible:opacity-100 dark:border-base-800 dark:bg-base-925 dark:text-base-400 dark:hover:text-base-50"
+					class="absolute -top-2 -right-2 z-10 grid size-6 place-items-center rounded-full border border-base-300 bg-base-50 text-base-600 opacity-0 shadow-sm group-hover/embed:opacity-100 group-has-[[data-embed-pending]]/embed:hidden hover:text-base-950 focus-visible:opacity-100 dark:border-base-800 dark:bg-base-925 dark:text-base-400 dark:hover:text-base-50"
 					aria-label="Hide preview"
 					onclick={() => (dismissedFor = url)}
 				>

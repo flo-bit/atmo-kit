@@ -5,6 +5,7 @@
 export { TILE_COLLECTION, isTileDid, parseTilePointer, type TilePointer } from './tiles/pointer.js';
 export {
 	TILE_ASPECT,
+	TILE_COMPACT_HEIGHT,
 	TILE_MIN_HEIGHT,
 	needsFullscreen,
 	tileLimits,

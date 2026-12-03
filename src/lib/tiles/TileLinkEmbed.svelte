@@ -80,7 +80,7 @@
 	{#if compact}
 		<!-- Its room, with nothing of the tile in it yet. -->
 		<div
-			data-tile-pending
+			data-embed-pending
 			aria-hidden="true"
 			class={cn('rounded-ui border', line)}
 			style:height="{TILE_COMPACT_HEIGHT}px"

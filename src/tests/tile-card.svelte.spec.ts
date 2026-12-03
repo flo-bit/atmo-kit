@@ -40,7 +40,13 @@ describe('TilePlayer compact', () => {
 		await expect.element(play()).toBeEnabled();
 		await expect.element(play()).toHaveAccessibleDescription(/Protist/);
 		await expect.element(page.getByText('Mini-app by @robin.example.com')).toBeVisible();
-		expect(container.querySelector('img')?.getAttribute('src')).toBe(picture);
+		const img = container.querySelector('img')!;
+		expect(img.getAttribute('src')).toBe(picture);
+		// Many in a long chat: loaded as they come near, and telling no one where they are shown.
+		expect(img.getAttribute('loading')).toBe('lazy');
+		expect(img.getAttribute('referrerpolicy')).toBe('no-referrer');
+		// A row that does not stretch across a wide page.
+		expect(getComputedStyle(container.querySelector('[data-tile]')!).maxWidth).toBe('448px');
 		expect(document.body.textContent).not.toContain('Not shown in a compact card');
 		expect(
 			Math.round(container.querySelector('[data-tile] > div')!.getBoundingClientRect().height)
@@ -106,6 +112,23 @@ describe('TilePlayer compact', () => {
 		expect(calls.load).toBe(0);
 	});
 
+	it('says why, under a warning, when it cannot be played either', async () => {
+		const { host } = fakeHost();
+		await render(TilePlayer, {
+			pointer,
+			author,
+			host,
+			support: contained,
+			title: 'Protist',
+			warning: 'Adult content',
+			playable: false,
+			reason: 'Blocked account',
+			compact: true
+		});
+		await expect.element(page.getByText('Adult content · Blocked account')).toBeVisible();
+		expect(page.getByRole('button', { name: 'Show' }).elements()).toHaveLength(0);
+	});
+
 	it('cannot be started when not playable, and says why', async () => {
 		const { host, calls } = fakeHost();
 		await render(TilePlayer, {
@@ -155,6 +178,9 @@ describe('TilePlayer compact', () => {
 		const note = page.getByRole('alertdialog', { name: 'Before you run this mini-app' });
 		await expect.element(note).toHaveFocus();
 		expect(modal()).not.toBeNull();
+		// The modal is the note: no dialog inside a dialog.
+		expect(modal()!.getAttribute('role')).toBe('alertdialog');
+		expect(modal()!.querySelector('[role]')).toBeNull();
 		await userEvent.keyboard('{Escape}');
 		await expect.poll(() => modal()).toBeNull();
 		await expect.element(play()).toHaveFocus();
@@ -199,9 +225,9 @@ describe('tileLinkEmbed, compact', () => {
 			})
 		);
 		const { container } = render(LinkEmbed, { url: uri, embeds: [embed], by: 'did:plc:sender' });
-		await expect.poll(() => container.querySelector('[data-tile-pending]')).not.toBeNull();
+		await expect.poll(() => container.querySelector('[data-embed-pending]')).not.toBeNull();
 		expect(
-			Math.round(container.querySelector('[data-tile-pending]')!.getBoundingClientRect().height)
+			Math.round(container.querySelector('[data-embed-pending]')!.getBoundingClientRect().height)
 		).toBe(56);
 		expect(container.textContent).not.toContain('Protist');
 		expect(container.querySelector('img')).toBeNull();
@@ -209,7 +235,7 @@ describe('tileLinkEmbed, compact', () => {
 
 		moderation[did] = {};
 		await new Promise((resolve) => setTimeout(resolve, 50));
-		expect(container.querySelector('[data-tile-pending]')).not.toBeNull();
+		expect(container.querySelector('[data-embed-pending]')).not.toBeNull();
 		moderation['did:plc:sender'] = { warning: 'Rude' };
 		// A warned sender: covered, with the reason and Show.
 		await expect.element(page.getByText('Rude')).toBeVisible();
@@ -228,7 +254,7 @@ describe('tileLinkEmbed, compact', () => {
 			url: uri,
 			embeds: [embed((pointer) => moderation[pointer.did] ?? { pending: true })]
 		});
-		await expect.poll(() => document.querySelector('[data-tile-pending]')).not.toBeNull();
+		await expect.poll(() => document.querySelector('[data-embed-pending]')).not.toBeNull();
 		await new Promise((resolve) => setTimeout(resolve, 50));
 		expect(loads).toBe(0);
 		moderation[did] = {};
@@ -268,7 +294,7 @@ describe('tileLinkEmbed, compact', () => {
 			embeds: [tileLinkEmbed(options({ compact: true, verdict: () => ({ hidden: true }) }))]
 		});
 		await expect.element(page.getByText(uri)).toBeVisible();
-		expect(container.querySelector('button, img, [data-tile-pending]')).toBeNull();
+		expect(container.querySelector('button, img, [data-embed-pending]')).toBeNull();
 		expect(container.textContent).not.toContain('Protist');
 	});
 
@@ -287,7 +313,7 @@ describe('tileLinkEmbed, compact', () => {
 			]
 		});
 		await expect.element(page.getByText(uri)).toBeVisible();
-		expect(container.querySelector('button, [data-tile-pending]')).toBeNull();
+		expect(container.querySelector('button, [data-embed-pending]')).toBeNull();
 	});
 
 	it('is the plain link for a tile that is gone', async () => {
@@ -296,7 +322,7 @@ describe('tileLinkEmbed, compact', () => {
 			embeds: [tileLinkEmbed(options({ compact: true, loadCard: async () => null }))]
 		});
 		await expect.element(page.getByText(uri)).toBeVisible();
-		expect(container.querySelector('button, [data-tile-pending]')).toBeNull();
+		expect(container.querySelector('button, [data-embed-pending]')).toBeNull();
 	});
 
 	describe('in a browser that cannot run tiles', () => {
@@ -405,11 +431,15 @@ describe('StreamChat with tile links', () => {
 			loadCard: () => new Promise((done) => (resolve = done))
 		});
 		await render(StreamChat, { channel: chat(message('alice.example', uri)), embeds: [embed] });
-		await expect.poll(() => document.querySelector('[data-tile-pending]')).not.toBeNull();
+		await expect.poll(() => document.querySelector('[data-embed-pending]')).not.toBeNull();
 		const before = rows()[0].getBoundingClientRect().height;
+		// Nothing to hide yet.
+		const hide = () => page.getByRole('button', { name: 'Hide preview' }).elements().length;
+		expect(hide()).toBe(0);
 		resolve(card);
 		await expect.element(play()).toBeVisible();
 		expect(rows()[0].getBoundingClientRect().height).toBe(before);
+		expect(hide()).toBe(1);
 	});
 
 	it('leaves the link in the text when the card cannot be shown', async () => {
@@ -424,7 +454,7 @@ describe('StreamChat with tile links', () => {
 			embeds: [embed]
 		});
 		await expect.poll(() => rows()[0]?.textContent).toContain(uri);
-		expect(rows()[0].querySelector('button[aria-label^="Play"], [data-tile-pending]')).toBeNull();
+		expect(rows()[0].querySelector('button[aria-label^="Play"], [data-embed-pending]')).toBeNull();
 	});
 
 	it('leaves at-URIs to embeds with a compact form: others are for articles', async () => {

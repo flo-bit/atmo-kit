@@ -342,7 +342,7 @@ describe('tileLinkEmbed', () => {
 		expect(known).not.toContain('<dialog');
 		// Not known yet: the card's room, and nothing of the tile.
 		const pending = shown('did:plc:unknown');
-		expect(pending).toContain('data-tile-pending');
+		expect(pending).toContain('data-embed-pending');
 		expect(pending).not.toContain('Protist');
 		expect(seen).toEqual(['did:plc:known', 'did:plc:unknown']);
 	});
