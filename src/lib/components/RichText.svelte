@@ -288,7 +288,10 @@
 				{/each}
 			</svelte:element>
 		{:else if node.type === 'footnoteDefinition'}<!-- Shown with the others, below. -->
-		{:else if node.type === 'math'}{#if math}{@render math(string(node.value), true)}{:else}<pre
+		{:else if node.type === 'math'}{#if math}{@render math(string(node.value), true)}{:else}
+				<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+				<pre
+					tabindex="0"
 					class="overflow-x-auto rounded-md bg-[color-mix(in_srgb,var(--base-100)_75%,var(--base-200))] p-3 font-mono text-[0.875em] dark:bg-base-950"><code
 						>{string(node.value)}</code
 					></pre>{/if}
@@ -296,7 +299,11 @@
 				string(node.value),
 				string(node.lang) || undefined
 			)}
-		{:else if node.type === 'codeBlock'}<pre
+		{:else if node.type === 'codeBlock'}
+			<!-- A scrolling region needs keyboard access. -->
+			<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+			<pre
+				tabindex="0"
 				class="overflow-x-auto rounded-md bg-[color-mix(in_srgb,var(--base-100)_75%,var(--base-200))] p-3 font-mono text-[0.875em] dark:bg-base-950"><code
 					>{string(node.value)}</code
 				></pre>

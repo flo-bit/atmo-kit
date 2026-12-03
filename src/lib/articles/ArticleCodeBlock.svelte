@@ -37,8 +37,11 @@
 {/snippet}
 
 <div class="group relative">
+	<!-- A scrolling region needs keyboard access. -->
+	<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 	<!-- prettier-ignore -->
 	<pre
+		tabindex="0"
 		class="overflow-x-auto rounded-lg bg-base-100 p-4 font-mono text-sm leading-relaxed dark:bg-base-950"><code class="article-code">{@render code()}</code></pre>
 	<IconButton
 		label={copied ? 'Copied' : 'Copy code'}

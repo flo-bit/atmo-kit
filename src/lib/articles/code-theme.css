@@ -1,5 +1,6 @@
 /* Code highlighted with highlight.js class names, in `ArticleCodeBlock` and the article editor:
-   GitHub's light and dark themes, on the neutral background. Loaded with those components; the
+   GitHub's light and dark themes, on the neutral background, with the few colours that fall
+   short of 4.5:1 there darkened (light) or lightened (dark) to meet it. Loaded with those components; the
    theme's `color-scheme` picks the colours. */
 .article-code
 	:is(
@@ -11,7 +12,7 @@
 		.hljs-type,
 		.hljs-variable.language_
 	) {
-	color: light-dark(#d73a49, #ff7b72);
+	color: light-dark(#be3341, #ff7b72);
 }
 .article-code :is(.hljs-title, .hljs-title.class_, .hljs-title.function_) {
 	color: light-dark(#6f42c1, #d2a8ff);
@@ -35,16 +36,16 @@
 	color: light-dark(#032f62, #a5d6ff);
 }
 .article-code :is(.hljs-built_in, .hljs-symbol) {
-	color: light-dark(#e36209, #ffa657);
+	color: light-dark(#ad4b07, #ffa657);
 }
 .article-code :is(.hljs-comment, .hljs-code, .hljs-formula) {
-	color: light-dark(#6a737d, #8b949e);
+	color: light-dark(#616972, #8b949e);
 }
 .article-code :is(.hljs-name, .hljs-quote, .hljs-selector-tag, .hljs-selector-pseudo) {
-	color: light-dark(#22863a, #7ee787);
+	color: light-dark(#1e7733, #7ee787);
 }
 .article-code .hljs-section {
-	color: light-dark(#005cc5, #1f6feb);
+	color: light-dark(#005cc5, #3f84ee);
 	font-weight: 600;
 }
 .article-code .hljs-bullet {
