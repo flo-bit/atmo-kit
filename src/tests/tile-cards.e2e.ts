@@ -79,6 +79,46 @@ for (const [name, viewport] of [
 	});
 }
 
+test('reopened while the history is put back, the tile is never laid out in the chat', async ({
+	page
+}) => {
+	await open(page);
+	await chatCard(page).click();
+	await expect(frame(page)).toBeVisible();
+	await expect(page.locator('dialog:modal [role=status]')).toHaveCount(0);
+	// As a tile can: entries of its own, from inside its frames. Stepping back over them takes
+	// a while, and a tile started meanwhile waits for it.
+	await page.evaluate(
+		() =>
+			new Promise<void>((resolve) => {
+				addEventListener('message', (event) => event.data === 'pushed' && resolve());
+				setTimeout(resolve, 1000);
+				document
+					.querySelector<HTMLIFrameElement>('dialog iframe')!
+					.contentWindow!.postMessage({ push: 3 }, '*');
+			})
+	);
+	const row = chat(page).locator('[data-uri]', { hasText: 'Try this one' });
+	const height = Math.round((await row.boundingBox())!.height);
+	await page.evaluate(() => {
+		const row = [...document.querySelectorAll('[role=log] [data-uri]')].find((node) =>
+			node.textContent?.includes('Try this one')
+		)!;
+		const heights: number[] = ((window as unknown as { heights: number[] }).heights = []);
+		const sample = () => {
+			heights.push(Math.round(row.getBoundingClientRect().height));
+			if (heights.length < 120) requestAnimationFrame(sample);
+		};
+		sample();
+	});
+	await page.getByRole('button', { name: 'Stop mini-app' }).click();
+	await chatCard(page).click();
+	await expect(frame(page)).toBeVisible();
+	await page.waitForTimeout(500);
+	const heights = await page.evaluate(() => (window as unknown as { heights: number[] }).heights);
+	expect(Math.max(...heights)).toBe(height);
+});
+
 test('Back closes a tile opened from the chat, and keeps the page', async ({ page }) => {
 	await open(page);
 	await chatCard(page).click();

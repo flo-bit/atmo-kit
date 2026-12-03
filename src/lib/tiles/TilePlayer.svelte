@@ -214,7 +214,9 @@
 		changed = false;
 		tileName = '';
 		collapsible = false;
-		mode = 'inline';
+		// A compact card's tile is never laid out in the page, not even while it waits for the
+		// history of one stopped just before to be put back.
+		mode = compact ? 'fullscreen' : 'inline';
 		// Others make room before this one takes any.
 		host.begin(key, (unwind) => stop(undefined, { refocus: false, unwind }));
 		onplay?.();
@@ -515,6 +517,7 @@
 		}}
 		class={cn(
 			'm-0 max-h-none max-w-none p-0 text-base-950 dark:text-base-50',
+			compact && 'not-open:hidden',
 			mode === 'fullscreen'
 				? 'fixed inset-0 flex h-dvh w-dvw flex-col overflow-hidden border-0 bg-base-50 pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] dark:bg-base-950'
 				: cn('static block w-full overflow-visible rounded-ui border-2 bg-transparent', line)
