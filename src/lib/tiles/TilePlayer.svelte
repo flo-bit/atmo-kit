@@ -33,6 +33,12 @@
 		presentation?: TilePresentation;
 		/** Whether a tile may cover the page at all when `presentation` is `inline`. */
 		allowFullscreen?: boolean;
+		/**
+		 * A small card for tight places, such as a chat: the picture, the title and the author
+		 * on one row, 56 pixels high. It opens the tile over the page and stays in place
+		 * meanwhile; `presentation`, `allowFullscreen`, `chrome` and `top` do not apply.
+		 */
+		compact?: boolean;
 		/** Height of the app's own bars, in pixels: a tile in place is capped to the window less this. */
 		chrome?: number;
 		/**
@@ -58,18 +64,24 @@
 
 <script lang="ts">
 	import { onDestroy, tick, untrack } from 'svelte';
-	import { Blocks, Maximize2, Minimize2, Play, X } from '@sketchyicons/svelte';
+	import { Blocks, EyeOff, Maximize2, Minimize2, Play, X } from '@sketchyicons/svelte';
 	import type { Tile, TileErrorEvent, TileLoadErrorEvent, StoppedEvent } from '@dasl/tile-loader';
 	import Button from '../components/Button.svelte';
 	import Icon from '../components/Icon.svelte';
 	import IconButton from '../components/IconButton.svelte';
-	import { action, focus, line, muted, recess } from '../styles.js';
+	import { action, focus, hoverRecess, line, muted, recess } from '../styles.js';
 	import { safeHttpUrl } from '../urls.js';
 	import { cn } from '../utils.js';
 	import { tileHistory } from './history.js';
 	import { declareOwnScrolling } from './own-scroll.js';
 	import { defaultTileHost, type TileToolkit } from './host.js';
-	import { needsFullscreen, tileLimits, tilePresentation, tileStartSize } from './sizing.js';
+	import {
+		TILE_COMPACT_HEIGHT,
+		needsFullscreen,
+		tileLimits,
+		tilePresentation,
+		tileStartSize
+	} from './sizing.js';
 	import { tileProblem, tileSupport } from './support.js';
 
 	let {
@@ -83,6 +95,7 @@
 		warning,
 		presentation = 'inline',
 		allowFullscreen = true,
+		compact = false,
 		chrome = 0,
 		top = 0,
 		pin = false,
@@ -115,6 +128,8 @@
 	let reserved = $state(160);
 
 	let covered = $derived(Boolean(warning) && !acknowledged);
+	// A compact card has no room for a tile in place: it always opens over the page.
+	let opens = $derived<TilePresentation>(compact ? 'fullscreen' : presentation);
 	let picture = $derived(covered || image === failed ? undefined : safeHttpUrl(image));
 
 	let root = $state<HTMLDivElement>();
@@ -123,7 +138,7 @@
 	let box = $state<HTMLDivElement>();
 	let prompts = $state<HTMLDivElement>();
 	let playButton = $state<HTMLButtonElement | null>(null);
-	let note = $state<HTMLDivElement>();
+	let note = $state<HTMLElement>();
 	let stopButton = $state<HTMLButtonElement | HTMLAnchorElement | null>(null);
 
 	const uid = $props.id();
@@ -165,6 +180,12 @@
 		void start();
 	}
 
+	// Past a content warning, the keyboard goes on to what it uncovered.
+	function reveal() {
+		acknowledged = true;
+		void tick().then(() => playButton?.focus({ preventScroll: true }));
+	}
+
 	/** A manifest's name is its author's writing: one line of plain text, and not too long. */
 	const manifestName = (value: unknown) =>
 		typeof value === 'string' ? value.replace(/\s+/g, ' ').trim().slice(0, 60) : '';
@@ -193,7 +214,9 @@
 		changed = false;
 		tileName = '';
 		collapsible = false;
-		mode = 'inline';
+		// A compact card's tile is never laid out in the page, not even while it waits for the
+		// history of one stopped just before to be put back.
+		mode = compact ? 'fullscreen' : 'inline';
 		// Others make room before this one takes any.
 		host.begin(key, (unwind) => stop(undefined, { refocus: false, unwind }));
 		onplay?.();
@@ -203,7 +226,7 @@
 		await past.begin();
 		if (mine !== attempt) return void past.end();
 		tracked = true;
-		if (presentation === 'fullscreen') enter();
+		if (opens === 'fullscreen') enter();
 		else stopButton?.focus({ preventScroll: true });
 		try {
 			const { tile, kit } = await host.load(pointer, { pinned: pin });
@@ -212,7 +235,7 @@
 			// published again since: with other content, or with the same.
 			changed = Boolean(pointer.cid && tile.cid && tile.cid !== pointer.cid);
 			const sizing = tile.manifest?.sizing;
-			if (presentation !== 'fullscreen') {
+			if (opens !== 'fullscreen') {
 				const inline = inlineLimits();
 				collapsible = !needsFullscreen(sizing, inline);
 				if (tilePresentation({ allowFullscreen, sizing, inline }) === 'fullscreen') enter();
@@ -415,7 +438,8 @@
 		mode = 'inline';
 		if (shell?.isConnected) {
 			shell.close();
-			shell.setAttribute('open', '');
+			// A compact card's frame is never in place: it goes, hidden, with the tile.
+			if (!compact) shell.setAttribute('open', '');
 		}
 		document.documentElement.style.overflow = overflow ?? '';
 	}
@@ -478,91 +502,218 @@
 	</span>
 {/snippet}
 
-<div bind:this={root} data-tile={pointer.uri} class={cn('min-w-0 font-sans', className)}>
-	{#if phase === 'running'}
-		<!-- The border and the bar are the app's: what is inside them is the mini-app. -->
-		<dialog
-			bind:this={shell}
-			open
-			onclose={() => modal && stop()}
-			aria-label={tileName ? `${tileName}, a mini-app by ${byline}` : `Mini-app by ${byline}`}
-			oncancel={(event) => {
-				event.preventDefault();
-				stop();
-			}}
+<!-- The border and the bar are the app's: what is inside them is the mini-app. -->
+{#snippet stage()}
+	<!-- In place it is an open dialog. Set once: a modal dialog that loses its `open` attribute
+	     no longer closes with Escape, so it is not left to a template that sets it again. -->
+	<dialog
+		bind:this={shell}
+		{@attach (dialog) => void untrack(() => !compact && dialog.setAttribute('open', ''))}
+		onclose={() => modal && stop()}
+		aria-label={tileName ? `${tileName}, a mini-app by ${byline}` : `Mini-app by ${byline}`}
+		oncancel={(event) => {
+			event.preventDefault();
+			stop();
+		}}
+		class={cn(
+			'm-0 max-h-none max-w-none p-0 text-base-950 dark:text-base-50',
+			compact && 'not-open:hidden',
+			mode === 'fullscreen'
+				? 'fixed inset-0 flex h-dvh w-dvw flex-col overflow-hidden border-0 bg-base-50 pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] dark:bg-base-950'
+				: cn('static block w-full overflow-visible rounded-ui border-2 bg-transparent', line)
+		)}
+	>
+		<header
+			bind:this={bar}
 			class={cn(
-				'm-0 max-h-none max-w-none p-0 text-base-950 dark:text-base-50',
+				'flex shrink-0 items-center gap-2 border-b pl-3 text-xs',
+				// In place the bar follows the page down: it is on screen while any of the tile is.
 				mode === 'fullscreen'
-					? 'fixed inset-0 flex h-dvh w-dvw flex-col overflow-hidden border-0 bg-base-50 pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] dark:bg-base-950'
-					: cn('static block w-full overflow-visible rounded-ui border-2 bg-transparent', line)
+					? 'py-1.5 pr-1.5 text-sm'
+					: 'sticky z-2 rounded-t-[inherit] py-0.5 pr-0.5',
+				line,
+				recess,
+				muted
 			)}
+			style:top={mode === 'inline' ? (typeof top === 'number' ? `${top}px` : top) : undefined}
 		>
-			<header
-				bind:this={bar}
-				class={cn(
-					'flex shrink-0 items-center gap-2 border-b pl-3 text-xs',
-					// In place the bar follows the page down: it is on screen while any of the tile is.
-					mode === 'fullscreen'
-						? 'py-1.5 pr-1.5 text-sm'
-						: 'sticky z-2 rounded-t-[inherit] py-0.5 pr-0.5',
-					line,
-					recess,
-					muted
-				)}
-				style:top={mode === 'inline' ? (typeof top === 'number' ? `${top}px` : top) : undefined}
-			>
-				<span class="flex min-w-0 flex-1 items-center gap-2">
-					{@render credit('Mini-app by', tileName)}
-					{#if changed}<span class="min-w-0 shrink-[99] truncate">· republished since posted</span
-						>{/if}
-				</span>
-				{#if mode === 'fullscreen'}
-					{#if collapsible}
-						<IconButton label="Show in post" size="sm" onclick={collapse}
-							><Icon img={Minimize2} size={15} /></IconButton
-						>
-					{/if}
-				{:else if allowFullscreen && !loading}
-					<IconButton label="Full screen" size="sm" onclick={expand}
-						><Icon img={Maximize2} size={15} /></IconButton
+			<span class="flex min-w-0 flex-1 items-center gap-2">
+				{@render credit('Mini-app by', tileName)}
+				{#if changed}<span class="min-w-0 shrink-[99] truncate">· republished since posted</span
+					>{/if}
+			</span>
+			{#if mode === 'fullscreen'}
+				{#if collapsible}
+					<IconButton label="Show in post" size="sm" onclick={collapse}
+						><Icon img={Minimize2} size={15} /></IconButton
 					>
 				{/if}
-				<IconButton bind:ref={stopButton} label="Stop mini-app" size="sm" onclick={() => stop()}
-					><Icon img={X} size={16} /></IconButton
+			{:else if allowFullscreen && !loading}
+				<IconButton label="Full screen" size="sm" onclick={expand}
+					><Icon img={Maximize2} size={15} /></IconButton
 				>
-			</header>
-			<div
-				bind:this={box}
-				class={cn(
-					'relative min-h-0 overflow-hidden bg-base-50 dark:bg-base-950',
-					mode === 'fullscreen' ? 'flex-1' : 'rounded-b-[inherit]'
-				)}
-				style:min-height={loading && mode === 'inline' ? `${reserved}px` : undefined}
+			{/if}
+			<IconButton bind:ref={stopButton} label="Stop mini-app" size="sm" onclick={() => stop()}
+				><Icon img={X} size={16} /></IconButton
 			>
-				{#if loading}
-					<p
-						role="status"
+		</header>
+		<div
+			bind:this={box}
+			class={cn(
+				'relative min-h-0 overflow-hidden bg-base-50 dark:bg-base-950',
+				mode === 'fullscreen' ? 'flex-1' : 'rounded-b-[inherit]'
+			)}
+			style:min-height={loading && mode === 'inline' ? `${reserved}px` : undefined}
+		>
+			{#if loading}
+				<p
+					role="status"
+					class={cn(
+						'pointer-events-none absolute inset-0 z-1 flex items-center justify-center text-sm',
+						recess,
+						muted
+					)}
+				>
+					Loading…
+				</p>
+			{/if}
+		</div>
+		{#if mode === 'fullscreen'}
+			<!-- Tab out of the tile's last field lands on the bar, not outside the page. Never
+			     holds the focus itself: it hands it to the stop button at once. -->
+			<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+			<span tabindex="0" data-tile-return onfocus={() => stopButton?.focus()}></span>
+		{/if}
+		<div
+			bind:this={prompts}
+			class="tile-prompts [--tile-accent:var(--accent-700)] [--tile-bg:var(--base-50)] [--tile-fg:var(--base-950)] [--tile-line:var(--base-300)] dark:[--tile-accent:var(--accent-300)] dark:[--tile-bg:var(--base-925)] dark:[--tile-fg:var(--base-50)] dark:[--tile-line:var(--base-800)]"
+		></div>
+	</dialog>
+{/snippet}
+
+{#snippet notice()}
+	<p id="{uid}-note">
+		This browser does not fully isolate mini-apps. This one, by <span class="font-medium"
+			>{byline}</span
+		>, could see your IP address and send out what you type into it.
+	</p>
+	<div class="flex gap-2">
+		<Button size="sm" onclick={accept}>Run anyway</Button>
+		<Button size="sm" variant="ghost" onclick={cancel}>Cancel</Button>
+	</div>
+{/snippet}
+
+<div
+	bind:this={root}
+	data-tile={pointer.uri}
+	class={cn('min-w-0 font-sans', compact && 'max-w-md', className)}
+>
+	{#if compact}
+		<!-- One row that stays where it is: the tile opens over the page, so nothing around the
+		     card moves, in a chat or anywhere else. -->
+		<div
+			class={cn('flex items-center overflow-hidden rounded-ui border', line)}
+			style:height="{TILE_COMPACT_HEIGHT}px"
+		>
+			{#if covered}
+				<span class={cn('ml-2 grid size-10 shrink-0 place-items-center rounded-md', recess, muted)}>
+					<Icon img={EyeOff} size={16} />
+				</span>
+				<span class={cn('min-w-0 flex-1 truncate px-3 text-sm', muted)}
+					>{!playable && reason && reason !== warning ? `${warning} · ${reason}` : warning}</span
+				>
+				{#if playable}
+					<button
+						type="button"
+						class={cn('mr-3 cursor-pointer text-sm font-medium', action, focus)}
+						onclick={reveal}>Show</button
+					>
+				{/if}
+			{:else}
+				<button
+					bind:this={playButton}
+					type="button"
+					disabled={!playable}
+					aria-label="Play mini-app by {byline}"
+					aria-describedby="{uid}-heading {uid}-line"
+					onclick={play}
+					class={cn(
+						'group flex size-full min-w-0 cursor-pointer items-center gap-3 pr-3 pl-2 text-left disabled:cursor-default',
+						playable && hoverRecess,
+						focus,
+						'focus-visible:-outline-offset-2'
+					)}
+				>
+					<span
 						class={cn(
-							'pointer-events-none absolute inset-0 z-1 flex items-center justify-center text-sm',
+							'relative grid size-10 shrink-0 place-items-center overflow-hidden rounded-md',
 							recess,
 							muted
 						)}
 					>
-						Loading…
-					</p>
-				{/if}
-			</div>
-			{#if mode === 'fullscreen'}
-				<!-- Tab out of the tile's last field lands on the bar, not outside the page. Never
-				     holds the focus itself: it hands it to the stop button at once. -->
-				<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-				<span tabindex="0" data-tile-return onfocus={() => stopButton?.focus()}></span>
+						{#if picture}
+							<img
+								src={picture}
+								alt=""
+								decoding="async"
+								loading="lazy"
+								referrerpolicy="no-referrer"
+								class="absolute inset-0 size-full object-cover"
+								onerror={() => (failed = image)}
+							/>
+						{:else}
+							<Icon img={Blocks} size={18} />
+						{/if}
+					</span>
+					<span class="flex min-w-0 flex-1 flex-col">
+						<span
+							id="{uid}-heading"
+							class="truncate text-sm leading-snug font-semibold text-base-950 dark:text-base-50"
+							>{heading}</span
+						>
+						<span id="{uid}-line" class={cn('truncate text-xs leading-snug', muted)}
+							>{problem ?? (!playable && reason ? reason : `Mini-app by ${byline}`)}</span
+						>
+					</span>
+					{#if playable}
+						<span
+							class="grid size-7 shrink-0 place-items-center rounded-full bg-accent-400 text-base-950 transition-transform duration-(--atmo-duration) group-hover:scale-105 motion-reduce:transition-none"
+							><Icon img={Play} size={13} class="translate-x-px" /></span
+						>
+					{/if}
+				</button>
 			{/if}
-			<div
-				bind:this={prompts}
-				class="tile-prompts [--tile-accent:var(--accent-700)] [--tile-bg:var(--base-50)] [--tile-fg:var(--base-950)] [--tile-line:var(--base-300)] dark:[--tile-accent:var(--accent-300)] dark:[--tile-bg:var(--base-925)] dark:[--tile-fg:var(--base-50)] dark:[--tile-line:var(--base-800)]"
-			></div>
-		</dialog>
+		</div>
+		{#if problem}<span role="alert" class="sr-only">{problem}</span>{/if}
+		<!-- The bar's author link, followed from here once the tile has stopped (`visit`). The
+		     card itself is one button, with no room for a link of its own. -->
+		{#if profile}<a href={profile} data-tile-author hidden tabindex="-1">{byline}</a>{/if}
+		{#if phase === 'note'}
+			<!-- The note itself is the dialog: one role, one label. -->
+			<dialog
+				bind:this={note}
+				{@attach (dialog) => dialog.showModal()}
+				role="alertdialog"
+				tabindex="-1"
+				aria-label="Before you run this mini-app"
+				aria-describedby="{uid}-note"
+				oncancel={(event) => {
+					event.preventDefault();
+					cancel();
+				}}
+				class={cn(
+					'm-auto flex w-[min(24rem,calc(100%-2rem))] flex-col gap-3 overflow-hidden rounded-ui border bg-base-50 px-4 py-3.5 text-sm text-base-950 backdrop:bg-black/55 dark:bg-base-925 dark:text-base-50',
+					line,
+					focus
+				)}
+			>
+				{@render notice()}
+			</dialog>
+		{:else if phase === 'running'}
+			{@render stage()}
+		{/if}
+	{:else if phase === 'running'}
+		{@render stage()}
 	{:else}
 		<div class={cn('overflow-hidden rounded-ui border', line)}>
 			{#if phase === 'note'}
@@ -575,15 +726,7 @@
 					onkeydown={(event) => event.key === 'Escape' && cancel()}
 					class={cn('flex flex-col gap-3 px-4 py-3.5 text-sm', focus)}
 				>
-					<p id="{uid}-note">
-						This browser does not fully isolate mini-apps. This one, by <span class="font-medium"
-							>{byline}</span
-						>, could see your IP address and send out what you type into it.
-					</p>
-					<div class="flex gap-2">
-						<Button size="sm" onclick={accept}>Run anyway</Button>
-						<Button size="sm" variant="ghost" onclick={cancel}>Cancel</Button>
-					</div>
+					{@render notice()}
 				</div>
 			{:else}
 				{#if covered}
@@ -593,7 +736,7 @@
 							<button
 								type="button"
 								class={cn('cursor-pointer text-sm font-medium', action, focus)}
-								onclick={() => (acknowledged = true)}>Show</button
+								onclick={reveal}>Show</button
 							>
 						{/if}
 					</div>
@@ -617,6 +760,7 @@
 								src={picture}
 								alt=""
 								decoding="async"
+								referrerpolicy="no-referrer"
 								class="absolute inset-0 size-full object-cover"
 								onerror={() => (failed = image)}
 							/>

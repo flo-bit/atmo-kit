@@ -8,7 +8,7 @@ import { isClickToLoad, resolveLinkEmbed } from '../lib/embeds/resolve.js';
 import type { LinkEmbed as Definition } from '../lib/embeds/types.js';
 import { documentToEditor, editorToDocument } from '../lib/editor/document.js';
 import { isBareAtUri, paragraphParts, parseRichText, richTextToMarkdown } from '../lib/richtext.js';
-import { loadTileCard } from '../lib/tiles/card.js';
+import { loadTileCard, tileCardFrom } from '../lib/tiles/card.js';
 import { tileLinkEmbed } from '../lib/tiles/link-embed.js';
 import { parseTilePointer } from '../lib/tiles/pointer.js';
 
@@ -315,6 +315,70 @@ describe('tileLinkEmbed', () => {
 		expect(shown(true)).not.toContain('Load mini-app');
 	});
 
+	it('renders a description’s compact card on the server, by the writer’s verdict', async () => {
+		const seen: (string | undefined)[] = [];
+		const embed = tileLinkEmbed({
+			loadCard: async () => null,
+			compact: true,
+			verdict: (_pointer, _card, { by }) => {
+				seen.push(by);
+				return by === 'did:plc:known' ? {} : { pending: true };
+			}
+		});
+		await loadLinkEmbed(embed);
+		const shown = (by: string) =>
+			render(RichText, {
+				props: {
+					text: `Today:\n${tile}`,
+					detectLinks: true,
+					embeds: [embed],
+					embedData: { [tile]: { title: 'Protist', author: { did, handle: 'robin.example.com' } } },
+					by
+				}
+			}).body;
+		const known = shown('did:plc:known');
+		expect(known).toContain('Protist');
+		expect(known).toContain('Mini-app by @robin.example.com');
+		expect(known).not.toContain('<dialog');
+		// Not known yet: the card's room, and nothing of the tile.
+		const pending = shown('did:plc:unknown');
+		expect(pending).toContain('data-embed-pending');
+		expect(pending).not.toContain('Protist');
+		expect(seen).toEqual(['did:plc:known', 'did:plc:unknown']);
+	});
+
+	it('loads no card ahead while the verdict is pending or hidden, and asks it with the writer', async () => {
+		const doc = parseRichText(tile, { markdown: true });
+		const asked: (string | undefined)[] = [];
+		let loads = 0;
+		const embed = (answer: (by?: string) => object) =>
+			tileLinkEmbed({
+				loadCard: async () => (loads++, { title: 'Protist' }),
+				verdict: (_pointer, card, { by }) => {
+					asked.push(by);
+					expect(card).toBeUndefined();
+					return answer(by);
+				}
+			});
+		// Not known on the server: left to the browser, which asks again once it is.
+		expect(await loadLinkEmbedData(doc, [embed(() => ({ pending: true }))])).toEqual({});
+		expect(await loadLinkEmbedData(doc, [embed(() => ({ hidden: true }))])).toEqual({});
+		expect(
+			await loadLinkEmbedData(doc, [
+				embed(() => {
+					throw new Error('broken');
+				})
+			])
+		).toEqual({});
+		expect(loads).toBe(0);
+		const known = embed((by) => (by === 'did:plc:writer' ? {} : { pending: true }));
+		expect(await loadLinkEmbedData(doc, [known], { by: 'did:plc:writer' })).toEqual({
+			[tile]: { title: 'Protist' }
+		});
+		expect(loads).toBe(1);
+		expect(asked.at(-1)).toBe('did:plc:writer');
+	});
+
 	it('is never put behind a load button, and its card is loaded ahead', async () => {
 		const embed = tileLinkEmbed({ loadCard: async () => ({ title: 'Protist' }) });
 		expect(isClickToLoad(embed, true)).toBe(false);
@@ -322,6 +386,45 @@ describe('tileLinkEmbed', () => {
 		expect(await loadLinkEmbedData(doc, [embed], { clickToLoad: true })).toEqual({
 			[tile]: { title: 'Protist' }
 		});
+	});
+});
+
+describe('tileCardFrom', () => {
+	const pointer = parseTilePointer(tile)!;
+
+	it('asks the app’s endpoint, and only that, for the card', async () => {
+		const fetch = vi.fn(async (url: RequestInfo | URL) => {
+			expect(String(url)).toBe(`/api/tile-card?uri=${encodeURIComponent(tile)}`);
+			return Response.json({
+				title: 'Protist',
+				image: 'javascript:alert(1)',
+				author: { did, handle: 'robin.example.com', extra: 1 },
+				playable: false,
+				reason: 'Blocked account',
+				more: 'ignored'
+			});
+		});
+		expect(await tileCardFrom('/api/tile-card')(pointer, { fetch })).toEqual({
+			title: 'Protist',
+			author: { did, handle: 'robin.example.com' },
+			playable: false,
+			reason: 'Blocked account'
+		});
+		expect(fetch).toHaveBeenCalledTimes(1);
+	});
+
+	it('is null for no such tile, and throws when it could not be found out', async () => {
+		const answer = (response: Response) =>
+			tileCardFrom('/c?v=1')(pointer, {
+				fetch: async (url) => {
+					expect(String(url)).toContain('/c?v=1&uri=');
+					return response;
+				}
+			});
+		expect(await answer(new Response(null, { status: 404 }))).toBeNull();
+		expect(await answer(new Response(null, { status: 400 }))).toBeNull();
+		expect(await answer(Response.json(null))).toBeNull();
+		await expect(answer(new Response(null, { status: 503 }))).rejects.toThrow();
 	});
 });
 

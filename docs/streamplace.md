@@ -170,6 +170,13 @@ Event recordings and event live streams use the same controls (`VodPlayer` in
   a title. A link shown this way is left out of the text when it ends the message; one with
   words after it stays where it was written. Nothing is looked up for ordinary links without
   `linkPreview`.
+- Mini-apps: with `tileLinkEmbed` among the embeds, every tile link in a message (an at-URI
+  `at://<did>/ing.dasl.masl/<rkey>`) gets a small card, at most three a message, which opens
+  the tile over the page; its room is kept while it loads. Other embeds that take at-URIs (a
+  post's card) are not used for chat text. The embeds get the sender's DID, so the app's
+  `verdict` can weigh the sender's moderation too, and every viewer loads the cards: serve them
+  from the app (`tileCardFrom`). See
+  [mini-apps](tiles.md#in-a-chat-a-description-or-a-comment).
 - The streamer (the viewer whose DID is the channel's) also gets pin, hide and ban. Ban asks
   first, since it blocks the account everywhere.
 - `previews` and `times` are bindable and not stored. `settings` adds rows to the settings

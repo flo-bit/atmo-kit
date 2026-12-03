@@ -1,7 +1,8 @@
 <script lang="ts">
 	import { asset } from '$app/paths';
-	import { coast } from './fixtures.js';
-	import { Button, Checkbox, Label } from '#lib';
+	import { page } from '$app/state';
+	import { coast, forest } from './fixtures.js';
+	import { Button, Checkbox, Label, defaultLinkEmbeds } from '#lib';
 	import {
 		Channel,
 		StreamCard,
@@ -11,6 +12,7 @@
 		VideoCard,
 		type RecordWriter
 	} from '#lib/streamplace.js';
+	import { createTileHost, tileLinkEmbed } from '#lib/tiles.js';
 	let { name, compact = false }: { name: string; compact?: boolean } = $props();
 
 	// Local fixtures only: the examples never contact stream.place or write anywhere.
@@ -69,6 +71,20 @@
 			if (fail) throw new Error('Demo failure');
 		}
 	};
+	// A mini-app linked in the chat: a small card that plays it over the page. The card is local
+	// here; an app serves it (see the tiles guide). Pressing it loads the real mini-app.
+	const tile = 'at://did:plc:izttpdp3l6vss5crelt5kcux/ing.dasl.masl/3n3p2o7y7g22o';
+	const embeds = [
+		tileLinkEmbed({
+			host: createTileHost({ maxRunning: 1 }),
+			loadCard: async () => ({
+				title: 'Anatomy of a Protist',
+				image: new URL(forest, page.url.origin).href,
+				author: { did: 'did:plc:izttpdp3l6vss5crelt5kcux', handle: 'robin.berjon.com' }
+			})
+		}),
+		...defaultLinkEmbeds
+	];
 	const channel = new Channel(streamer, { write, live: true });
 	const first = message('coast.example.com', 'Good morning! What are we building today?', 420);
 	channel.receive([
@@ -78,6 +94,7 @@
 		message('river.example.com', '🔥', 280, first),
 		message('mika.example.com', '🔥', 270, first),
 		message('river.example.com', 'Can you show the tile cache again?', 95, first),
+		message('forest.example.com', `The one from earlier: ${tile}`, 60),
 		message('coast.example.com', 'Yes please', 20)
 	]);
 	channel.connected = true;
@@ -116,6 +133,7 @@
 		>
 			<StreamChat
 				{channel}
+				{embeds}
 				viewer={signedIn ? me : null}
 				onsignin={() => (status = 'The app would open its sign-in here.')}
 			/>

@@ -57,6 +57,11 @@
 		/** Renders such a link. The second argument renders the ordinary link, e.g. while loading. */
 		linkEmbed?: Snippet<[url: string, fallback: Snippet]>;
 		/**
+		 * The DID of the account that wrote this text (a comment's author, a channel's owner). The
+		 * embeds get it for their moderation, e.g. `tileLinkEmbed`'s `verdict`.
+		 */
+		by?: string;
+		/**
 		 * The address to load an article's image from, for destinations that are not HTTP(S),
 		 * e.g. an app's own scheme for uploaded files. Other images are shown as their description.
 		 * Return a `SizedImage` to give the image its size (no layout shift when it loads), a
@@ -85,6 +90,7 @@
 		embedLink,
 		embedData,
 		linkEmbed,
+		by,
 		imageSrc,
 		codeBlock,
 		math,
@@ -222,6 +228,7 @@
 					embeds={embedList}
 					fallback={paragraph}
 					{socialClient}
+					{by}
 				/>{/if}
 		</div>
 	{/if}
