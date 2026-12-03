@@ -6,6 +6,7 @@
 	import type { LinkTargets } from '../richtext/link-targets.js';
 	import type { CodeLanguage } from '../richtext/code-languages.js';
 	import type { MarkdownFallback } from '../richtext/document.js';
+	import type { EditorCommand } from '../editor/article-commands.js';
 
 	/** How the images of an article being written are stored and loaded. */
 	export type ArticleEditorImages = {
@@ -44,6 +45,8 @@
 		codeLanguages?: readonly CodeLanguage[];
 		/** Write a long `text` once typing pauses; then call `flush()` before saving. */
 		deferUpdates?: boolean;
+		/** The app's own commands in the `/` menu and the touch toolbar; see `RichTextEditor`. */
+		commands?: readonly EditorCommand[];
 		/** Asked about a text the editor cannot keep as written; see `RichTextEditor`. */
 		onincomplete?: (fallbacks: MarkdownFallback[]) => boolean | void;
 		disabled?: boolean;
@@ -88,6 +91,7 @@
 		codeLanguages,
 		deferUpdates = false,
 		onincomplete,
+		commands,
 		disabled = false,
 		status = '',
 		error = '',
@@ -360,6 +364,7 @@
 			{codeLanguages}
 			{deferUpdates}
 			{onincomplete}
+			{commands}
 			{disabled}
 			onupdate={changed}
 			class="focus-within:outline-0 {articleEditorClass}"

@@ -14,4 +14,5 @@ export {
 	type CodeLanguage
 } from './richtext/code-languages.js';
 export type { LinkTargets, LinkTargetProps } from './richtext/link-targets.js';
+export type { EditorCommand } from './editor/article-commands.js';
 export type { ArticleLinkEmbedRef, LinkedArticle } from './articles/article-link-embed.js';

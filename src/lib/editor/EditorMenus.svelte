@@ -89,6 +89,14 @@
 		};
 	});
 
+	/** The app's commands that apply here, for the touch toolbar. */
+	let tools = $derived.by(() => {
+		void version;
+		return coarse && focused
+			? availableCommands(editor, context).filter((item) => item.id.startsWith('app:'))
+			: [];
+	});
+
 	/** What the block can become here; read while the list is open. */
 	let blocks = $derived.by(() => {
 		void version;
@@ -437,6 +445,16 @@
 			{#if context.pickImages}
 				{@render button('Image', Image, () => context.pickImages?.(), undefined, false, 18)}
 			{/if}
+			{#each tools as item (item.id)}
+				{@render button(
+					item.label,
+					item.icon,
+					() => runCommand(editor, item, context),
+					undefined,
+					false,
+					18
+				)}
+			{/each}
 			<span class={rule}></span>
 		{/if}
 		{@render button(

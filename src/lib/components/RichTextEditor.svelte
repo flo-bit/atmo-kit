@@ -31,6 +31,7 @@
 	import type { RichTextDocument } from '../richtext/document.js';
 	import { flushOnLeave } from '../editor/defer.js';
 	import type { CodeLanguage } from '../richtext/code-languages.js';
+	import type { EditorCommand } from '../editor/article-commands.js';
 	import { mentionSuggestions } from '../social/mention-suggestions.svelte.js';
 	import type { PreferredSocialClient } from '../social/preferred-client.js';
 	import { editorJsonToBlueskyPost, type Facet } from '../social/richtext.js';
@@ -80,6 +81,11 @@
 		 * selected text (Cmd/Ctrl+K edits a link), and on touch screens a toolbar above the keyboard.
 		 */
 		menus?: boolean;
+		/**
+		 * With `menus`: the app's own commands, after the kit's in the `/` menu (found by label,
+		 * `id` and `keywords`) and in the touch toolbar. Read when the menu opens.
+		 */
+		commands?: readonly EditorCommand[];
 		/**
 		 * Show an embeddable link alone on its line as its embed, as `RichText` does: `true` for
 		 * the app's embeds (see `setLinkEmbeds`) or an explicit list.
@@ -138,6 +144,7 @@
 		markdown = false,
 		images,
 		menus = false,
+		commands,
 		embeds = false,
 		linkTargets,
 		highlightCode = true,
@@ -178,7 +185,10 @@
 		get pickImages() {
 			return images?.upload && !disabled ? () => picker?.click() : undefined;
 		},
-		linkTargets: targets
+		linkTargets: targets,
+		get commands() {
+			return commands;
+		}
 	};
 	const imageSrc = (url: string) => safeHttpUrl(url) ?? images?.src?.(url);
 
