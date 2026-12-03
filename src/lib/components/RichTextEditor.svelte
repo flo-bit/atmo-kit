@@ -27,7 +27,8 @@
 	import type { LinkEmbed } from '../embeds/types.js';
 	import { parsePlainText } from '../richtext/plain.js';
 	import { bareLinkTarget, type LinkTargets } from '../richtext/link-targets.js';
-	import { isBareAtUri } from '../richtext/document.js';
+	import { isBareAtUri, type MarkdownFallback } from '../richtext/document.js';
+	import type { RichTextDocument } from '../richtext/document.js';
 	import { flushOnLeave } from '../editor/defer.js';
 	import type { CodeLanguage } from '../richtext/code-languages.js';
 	import { mentionSuggestions } from '../social/mention-suggestions.svelte.js';
@@ -110,6 +111,15 @@
 		 * Read once, when the editor is created.
 		 */
 		deferUpdates?: boolean;
+		/**
+		 * With `markdown`: called when the editor is given a text it cannot keep as written: the
+		 * parser gave up on part of it (`parseMarkdown`'s `fallbacks`), or the editor would write
+		 * it back differently (`{ reason: 'editor' }`), and when an edit takes the text past the
+		 * parser's limits. Return `true` to edit it anyway. Otherwise the editor shows it
+		 * read-only and writes nothing back, so the app can offer its source instead. Without
+		 * this, such text is edited as it was read. Read once, when the editor is created.
+		 */
+		onincomplete?: (fallbacks: MarkdownFallback[]) => boolean | void;
 		singleLine?: boolean;
 		disabled?: boolean;
 		/** Enables @-mention suggestions. */
@@ -133,6 +143,7 @@
 		highlightCode = true,
 		codeLanguages: extraLanguages,
 		deferUpdates = false,
+		onincomplete,
 		singleLine = false,
 		disabled = false,
 		searchActors,
@@ -207,8 +218,8 @@
 		change(image.position, node.attrs, node.nodeSize);
 	}
 
-	function load(text: string, textFacets?: unknown): JSONContent {
-		const document = markdownTools
+	function parse(text: string, textFacets?: unknown): RichTextDocument {
+		return markdownTools
 			? markdownTools.parseMarkdown(text, {
 					facets: textFacets,
 					detectLinks: true,
@@ -217,12 +228,44 @@
 					linkTargets: targets
 				})
 			: parsePlainText(text, { facets: textFacets });
-		const content = documentToEditor(document, embedList.length ? isEmbed : undefined);
+	}
+
+	function content(document: RichTextDocument): JSONContent {
+		const json = documentToEditor(document, embedList.length ? isEmbed : undefined);
 		// Leave somewhere to type after a trailing embed, image or table.
-		const last = content.content?.at(-1)?.type;
+		const last = json.content?.at(-1)?.type;
 		if (last === LINK_EMBED || last === IMAGE || last === 'table')
-			content.content!.push({ type: 'paragraph' });
-		return content;
+			json.content!.push({ type: 'paragraph' });
+		return json;
+	}
+
+	function load(text: string, textFacets?: unknown): JSONContent {
+		return content(parse(text, textFacets));
+	}
+
+	const checkIncomplete = untrack(() => onincomplete);
+	/** Set when the app declined to edit a text the editor cannot keep: nothing is written. */
+	let refused = $state(false);
+
+	/** Loads a text the app gave, asking the app first when it cannot be kept as written. */
+	function open(text: string, textFacets?: unknown): JSONContent {
+		const document = parse(text, textFacets);
+		const json = content(document);
+		refused = false;
+		if (!checkIncomplete || !markdownTools || !text) return json;
+		const fallbacks = document.fallbacks ? [...document.fallbacks] : [];
+		if (!fallbacks.length && !markdownTools.sameRichText(document, editorToDocument(json, targets)))
+			fallbacks.push({ reason: 'editor' });
+		if (fallbacks.length) refused = !ask(fallbacks);
+		return json;
+	}
+
+	function ask(fallbacks: MarkdownFallback[]): boolean {
+		try {
+			return checkIncomplete?.(fallbacks) === true;
+		} catch {
+			return false;
+		}
 	}
 
 	function read(json: JSONContent): RichTextEditorContent {
@@ -249,12 +292,16 @@
 	const MAX_WAIT = 2000;
 
 	function write(instance: Editor): void {
+		if (refused) return;
 		const start = performance.now();
 		const content = read(instance.getJSON());
 		slow = performance.now() - start >= SLOW ? slow + 1 : 0;
 		current = content.text;
 		value = content.text;
 		onupdate?.(content);
+		// The text is written as it is; read again, the parser would give up on it.
+		const limit = checkIncomplete && markdownTools?.markdownLimit(content.text, article);
+		if (limit && !ask([limit])) refused = true;
 	}
 
 	function changed(instance: Editor): void {
@@ -415,11 +462,11 @@
 							: { allow: () => false }
 					})
 				],
-				content: load(
+				content: open(
 					untrack(() => value),
 					untrack(() => facets)
 				),
-				editable: !disabled,
+				editable: !untrack(() => disabled || refused),
 				editorProps: {
 					// The line being written stays clear of the toolbar along the bottom of a touch screen.
 					...(menuTools
@@ -452,6 +499,25 @@
 						!event.isComposing &&
 						!view.dom.getAttribute('aria-activedescendant'),
 					transformPastedText: (text) => (singleLine ? text.replace(/[\r\n]+/g, ' ') : text),
+					// A copied selection is the Markdown it stands for, which a paste reads back.
+					clipboardTextSerializer: (slice, view) => {
+						const { from, to } = view.state.selection;
+						const plain = slice.content.textBetween(0, slice.content.size, '\n\n');
+						const start = view.state.doc.resolve(from);
+						if (
+							!markdownTools ||
+							(start.parent.type.spec.code && start.sameParent(view.state.doc.resolve(to)))
+						)
+							return plain;
+						const nodes = slice.content.toJSON() ?? [];
+						// Part of one line is inline content; it is written as a paragraph.
+						const inline = slice.content.firstChild?.isInline;
+						const document = editorToDocument(
+							{ type: 'doc', content: inline ? [{ type: 'paragraph', content: nodes }] : nodes },
+							targets
+						);
+						return markdownTools.richTextToMarkdown(document, { article }) || plain;
+					},
 					// Accept text only, read as Markdown where the editor supports it.
 					handlePaste: (_view, event) => {
 						const files = imageFiles(event.clipboardData);
@@ -520,13 +586,14 @@
 			current = value;
 			currentFacets = facetsKey;
 			imageOpen = false;
-			editor.commands.setContent(load(value, facets), { emitUpdate: false });
+			editor.commands.setContent(open(value, facets), { emitUpdate: false });
 		}
 	});
 	$effect(() => {
-		editor?.setEditable(!disabled, false);
-		editor?.view.dom.setAttribute('aria-disabled', String(disabled));
-		if (disabled) imageOpen = false;
+		const locked = disabled || refused;
+		editor?.setEditable(!locked, false);
+		editor?.view.dom.setAttribute('aria-disabled', String(locked));
+		if (locked) imageOpen = false;
 	});
 </script>
 
