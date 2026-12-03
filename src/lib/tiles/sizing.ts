@@ -8,6 +8,8 @@ export type TilePresentation = 'inline' | 'fullscreen';
 export const TILE_MIN_HEIGHT = 160;
 /** The shape of a tile that asks for no size. */
 export const TILE_ASPECT = 16 / 9;
+/** The height of a compact card (`TilePlayer`'s `compact`), in pixels. */
+export const TILE_COMPACT_HEIGHT = 56;
 
 const positive = (value: unknown) =>
 	typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : undefined;
