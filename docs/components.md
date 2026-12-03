@@ -211,6 +211,6 @@ the data helpers and the channel store.
 Import from **`@atmo-dev/kit/tiles`**. See the [mini-apps guide](tiles.md) for the security
 model, full screen and browser support.
 
-| Component    | Purpose                                                                   |
-| ------------ | ------------------------------------------------------------------------- |
-| `TilePlayer` | A DASL web tile: its card, and the tile running in place or over the page |
+| Component    | Purpose                                                                              |
+| ------------ | ------------------------------------------------------------------------------------ |
+| `TilePlayer` | A DASL web tile: its card (or a compact one), and the tile in place or over the page |

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { detectFacets, linksOf, withoutLink } from '../lib/streamplace/facets.js';
+import { atUrisOf, detectFacets, linksOf, withoutLink } from '../lib/streamplace/facets.js';
 
 const resolve = async (handle: string) => (handle === 'alice.test' ? 'did:plc:alice' : undefined);
 const slice = (text: string, facet: { index: { byteStart: number; byteEnd: number } }) =>
@@ -96,5 +96,31 @@ describe('withoutLink', () => {
 			text,
 			facets: malformed
 		});
+	});
+});
+
+describe('atUrisOf', () => {
+	const tile = 'at://did:plc:izttpdp3l6vss5crelt5kcux/ing.dasl.masl/3n3p2o7y7g22o';
+
+	it('finds at-URIs written as words, once each, without the sentence’s punctuation', () => {
+		expect(
+			atUrisOf(`try ${tile}. Or (${tile}) and at://alice.test/app.bsky.feed.post/abc!`)
+		).toEqual([tile, 'at://alice.test/app.bsky.feed.post/abc']);
+	});
+
+	it('leaves anything that is not one alone', () => {
+		expect(atUrisOf(`xat://did:plc:abc/ing.dasl.masl/a at://did:plc:abc at:// at://x/y`)).toEqual(
+			[]
+		);
+		expect(atUrisOf()).toEqual([]);
+	});
+
+	it('is left out of the text where it ends it, also beside facets', async () => {
+		const text = `héllo @alice.test ${tile}`;
+		const facets = await detectFacets(text, resolve);
+		const result = withoutLink(text, facets, tile);
+		expect(result.text).toBe('héllo @alice.test');
+		expect(result.facets?.map((facet) => slice(result.text, facet))).toEqual(['@alice.test']);
+		expect(withoutLink(`${tile} wow`, facets, tile).text).toBe(`${tile} wow`);
 	});
 });

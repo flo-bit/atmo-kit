@@ -21,10 +21,22 @@
 		/** Shown until the content has loaded and whenever it can't be shown. Defaults to a link. */
 		fallback?: Snippet;
 		socialClient?: PreferredSocialClient | null;
+		/** Space is tight here, as in a chat: embeds with a compact form use it. */
+		compact?: boolean;
+		/** The DID of the account that wrote the text the link is in, for the embed's moderation. */
+		by?: string;
 	};
 
-	let { url, data, embeds, clickToLoad, fallback, socialClient }: LinkEmbedComponentProps =
-		$props();
+	let {
+		url,
+		data,
+		embeds,
+		clickToLoad,
+		fallback,
+		socialClient,
+		compact,
+		by
+	}: LinkEmbedComponentProps = $props();
 
 	const context = linkEmbedOptions();
 	let match = $derived(resolveLinkEmbed(url, embeds ?? selectLinkEmbeds(true, context())));
@@ -87,5 +99,7 @@
 		fallback={link}
 		{socialClient}
 		clickToLoad={asked}
+		{compact}
+		{by}
 	/>
 {:else}{@render link()}{/if}

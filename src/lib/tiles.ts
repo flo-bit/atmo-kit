@@ -14,5 +14,6 @@ export {
 	tileLinkEmbed,
 	type TileLinkEmbedOptions,
 	type TileLinkEmbedRef,
-	type TileVerdict
+	type TileVerdict,
+	type TileVerdictContext
 } from './tiles/link-embed.js';

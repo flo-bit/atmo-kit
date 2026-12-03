@@ -155,7 +155,9 @@ await preloadLinkEmbeds(data.content, linkEmbeds);
 
 `loadLinkEmbedData` waits at most `timeout` (1.5 s) for at most `limit` (20) embeds; whatever is missing loads in the browser as before. It reads plain-text documents (`parsePlainText`) as well as Markdown. Nothing is loaded for an embed that waits for a click: one with `requests: 'click'`, or any behind a load button, for which pass the same `clickToLoad` as to `setLinkEmbeds`. Posts, profiles, articles and events can be loaded ahead; players need nothing loaded.
 
-An embed is a URL matcher and a lazily loaded component. Matching uses the URL alone and does no network IO; the component receives `{ url, ref, data, fallback, socialClient }` and renders `fallback` (the ordinary link) until it has something to show and whenever it can't. An optional `data(ref, { fetch, signal })` returns what the component shows as plain data (`null` for nothing to show); the component then gets it as `data` and renders it right away.
+An embed is a URL matcher and a lazily loaded component. Matching uses the URL alone and does no network IO; the component receives `{ url, ref, data, fallback, socialClient, clickToLoad, compact, by }` and renders `fallback` (the ordinary link) until it has something to show and whenever it can't. An optional `data(ref, { fetch, signal })` returns what the component shows as plain data (`null` for nothing to show); the component then gets it as `data` and renders it right away.
+
+`by` is the DID of the account that wrote the text the link is in, for the embed's moderation: `RichText`, `LinkEmbed` and `StreamChat` (the sender) pass it on, and `loadLinkEmbedData(…, { by })` gives it to `data`. `compact` asks for a small form where space is tight; `StreamChat` sets it. An embed that has one says how tall it is with `compactHeight`: a chat keeps that room while it loads, and shows one for each such link of a message, at most three. Only such embeds get at-URIs from a chat message.
 
 ```ts
 import type { LinkEmbedDefinition } from '@atmo-dev/kit';

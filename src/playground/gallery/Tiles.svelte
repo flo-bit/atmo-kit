@@ -1,5 +1,6 @@
 <script lang="ts">
-	import { coast } from './fixtures.js';
+	import { page } from '$app/state';
+	import { coast, forest } from './fixtures.js';
 	import { Checkbox, Label, RichText, RichTextEditor } from '#lib';
 	import { parseRichText } from '#lib/richtext.js';
 	import { TilePlayer, createTileHost, parseTilePointer, tileLinkEmbed } from '#lib/tiles.js';
@@ -16,17 +17,24 @@
 
 	// A line that is only a tile's at-URI, shown as the same player. The card is the app's; a
 	// real app loads it on the server, e.g. with `loadTileCard`.
+	const card = {
+		title: 'Anatomy of a Protist',
+		description: 'An interactive diagram of a single-celled ciliate.',
+		author: { did: pointer.did, handle: 'robin.berjon.com' }
+	};
 	const embeds = [
+		tileLinkEmbed({ host, loadCard: async () => card, authorHref: () => '/components' })
+	];
+	// Where space is tight (a stream's description, comments): the small card.
+	const compactEmbeds = [
 		tileLinkEmbed({
 			host,
-			loadCard: async () => ({
-				title: 'Anatomy of a Protist',
-				description: 'An interactive diagram of a single-celled ciliate.',
-				author: { did: pointer.did, handle: 'robin.berjon.com' }
-			}),
+			compact: true,
+			loadCard: async () => ({ ...card, image: new URL(forest, page.url.origin).href }),
 			authorHref: () => '/components'
 		})
 	];
+	const protist = `at://${pointer.did}/ing.dasl.masl/3n3p2o7y7g22o`;
 	let text = $state(
 		`Pick any of its twelve parts:\n\nat://${pointer.did}/ing.dasl.masl/3n3p2o7y7g22o\n\nMore below.`
 	);
@@ -43,11 +51,23 @@
 		{host}
 		title="Mini-apps arrive on mu!"
 		description="We're taking the social internet to the next level."
-		image={coast}
+		image={new URL(coast, page.url.origin).href}
 		presentation={fullscreen ? 'fullscreen' : 'inline'}
 		warning={warned ? 'Content warning' : undefined}
 		playable={!blocked}
 		reason={blocked ? 'Blocked account' : undefined}
+	/>
+	<TilePlayer
+		{pointer}
+		{author}
+		{host}
+		compact
+		title="Mini-apps arrive on mu!"
+		image={new URL(coast, page.url.origin).href}
+		warning={warned ? 'Content warning' : undefined}
+		playable={!blocked}
+		reason={blocked ? 'Blocked account' : undefined}
+		class="max-w-sm"
 	/>
 	{#if !compact}
 		<div class="flex flex-wrap gap-x-6 gap-y-2">
@@ -59,6 +79,12 @@
 			Pressing Play loads a real mini-app from its author's server.
 		</p>
 		<RichText content={parseRichText(text, { markdown: true })} {embeds} />
+		<RichText
+			text={`Live every Tuesday. Today's mini-app:\n${protist}`}
+			detectLinks
+			embeds={compactEmbeds}
+			class="max-w-sm text-sm"
+		/>
 		<RichTextEditor label="Text with a mini-app" markdown {embeds} bind:value={text} />
 	{/if}
 </div>
