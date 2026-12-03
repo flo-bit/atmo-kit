@@ -83,14 +83,15 @@
 			)
 	);
 	// The first link, and every link that has a compact embed (a mini-app's card), up to three
-	// of those. At-URIs in the text count where an embed takes them.
+	// of those. An at-URI in the text counts only where a compact embed takes it: other embeds
+	// that take at-URIs (a post's card, say) are for lines of articles, not for a busy chat.
 	const links = $derived.by(() => {
 		if (!previews) return [];
 		const { facets, text } = message.record;
 		const found = [
 			...new Set([
 				...linksOf(facets, text),
-				...atUrisOf(text).filter((uri) => resolveLinkEmbed(uri, embeds))
+				...atUrisOf(text).filter((uri) => resolveLinkEmbed(uri, embeds)?.embed.compactHeight)
 			])
 		];
 		let cards = 0;

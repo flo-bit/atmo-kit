@@ -406,6 +406,43 @@ describe('StreamChat with tile links', () => {
 		expect(rows()[0].querySelector('button[aria-label^="Play"], [data-tile-pending]')).toBeNull();
 	});
 
+	it('leaves at-URIs to embeds with a compact form: others are for articles', async () => {
+		const post = `at://alice.example/app.bsky.feed.post/3abc`;
+		let mounted = 0;
+		const component = async () => {
+			mounted++;
+			return { default: (await import('./LinkEmbedFixture.svelte')).default };
+		};
+		// As an app's post card and its own full-size tile line: both take at-URIs, in articles.
+		const embeds = [
+			{
+				id: 'post',
+				label: 'post',
+				match: () => null,
+				matchAtUri: ({ collection }: { collection: string }) =>
+					collection === 'app.bsky.feed.post' ? {} : null,
+				load: component
+			},
+			{
+				id: 'tile-line',
+				label: 'mini-app',
+				match: () => null,
+				matchAtUri: ({ collection }: { collection: string }) =>
+					collection === 'ing.dasl.masl' ? {} : null,
+				load: component
+			}
+		];
+		await render(StreamChat, {
+			channel: chat(message('alice.example', post), message('bob.example', `Try ${uri}`)),
+			embeds
+		});
+		await expect.poll(() => rows().length).toBe(2);
+		await new Promise((resolve) => setTimeout(resolve, 100));
+		expect(rows()[0].textContent).toContain(post);
+		expect(rows()[1].textContent).toContain(uri);
+		expect(mounted).toBe(0);
+	});
+
 	it('takes the card away with a hidden message, and stops its tile', async () => {
 		const { host, calls } = pendingHost();
 		const first = message('alice.example', uri);
