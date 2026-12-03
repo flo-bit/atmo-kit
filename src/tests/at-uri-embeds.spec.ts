@@ -315,6 +315,38 @@ describe('tileLinkEmbed', () => {
 		expect(shown(true)).not.toContain('Load mini-app');
 	});
 
+	it('renders a description’s compact card on the server, by the writer’s verdict', async () => {
+		const seen: (string | undefined)[] = [];
+		const embed = tileLinkEmbed({
+			loadCard: async () => null,
+			compact: true,
+			verdict: (_pointer, _card, { by }) => {
+				seen.push(by);
+				return by === 'did:plc:known' ? {} : { pending: true };
+			}
+		});
+		await loadLinkEmbed(embed);
+		const shown = (by: string) =>
+			render(RichText, {
+				props: {
+					text: `Today:\n${tile}`,
+					detectLinks: true,
+					embeds: [embed],
+					embedData: { [tile]: { title: 'Protist', author: { did, handle: 'robin.example.com' } } },
+					by
+				}
+			}).body;
+		const known = shown('did:plc:known');
+		expect(known).toContain('Protist');
+		expect(known).toContain('Mini-app by @robin.example.com');
+		expect(known).not.toContain('<dialog');
+		// Not known yet: the card's room, and nothing of the tile.
+		const pending = shown('did:plc:unknown');
+		expect(pending).toContain('data-tile-pending');
+		expect(pending).not.toContain('Protist');
+		expect(seen).toEqual(['did:plc:known', 'did:plc:unknown']);
+	});
+
 	it('is never put behind a load button, and its card is loaded ahead', async () => {
 		const embed = tileLinkEmbed({ loadCard: async () => ({ title: 'Protist' }) });
 		expect(isClickToLoad(embed, true)).toBe(false);

@@ -18,3 +18,18 @@ it('renders the card on a server, with no window and no loader', () => {
 	expect(body).toContain('@robin.example.com');
 	expect(body).not.toContain('<iframe');
 });
+
+it('renders the compact card on a server, without a dialog', () => {
+	const { body } = render(TilePlayer, {
+		props: {
+			pointer: parseTilePointer(`at://${did}/ing.dasl.masl/demo`)!,
+			title: 'Pong',
+			author: { did, handle: 'robin.example.com' },
+			compact: true
+		}
+	});
+	expect(body).toContain('Pong');
+	expect(body).toContain('Mini-app by @robin.example.com');
+	expect(body).not.toContain('<dialog');
+	expect(body).not.toContain('<iframe');
+});
