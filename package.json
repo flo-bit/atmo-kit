@@ -214,6 +214,7 @@
 		"@sketchyicons/svelte": "^0.5.0",
 		"@tiptap/core": "^3.32.0",
 		"@tiptap/extension-blockquote": "^3.32.0",
+		"@tiptap/extension-code": "^3.32.0",
 		"@tiptap/extension-code-block": "^3.32.0",
 		"@tiptap/extension-document": "^3.32.0",
 		"@tiptap/extension-hard-break": "^3.32.0",

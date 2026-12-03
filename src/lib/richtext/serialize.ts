@@ -267,7 +267,13 @@ function headingRuns(lines: Run[][]): Run[] {
 }
 
 function sameShape(a: readonly RichTextBlock[], b: readonly RichTextBlock[]): boolean {
-	const key = (_: string, value: unknown) => (value === false ? undefined : value);
+	// Formatting is a set: `***a***` and `**_a_**` nest the same two the other way around.
+	const key = (_: string, value: unknown) =>
+		value === false
+			? undefined
+			: value && typeof value === 'object' && !Array.isArray(value)
+				? Object.fromEntries(Object.entries(value).sort(([a], [b]) => (a < b ? -1 : 1)))
+				: value;
 	return JSON.stringify(shapeOf(a), key) === JSON.stringify(shapeOf(b), key);
 }
 
@@ -427,11 +433,26 @@ function lineMarkdown(runs: Run[], aggressive: boolean, article = false): string
 			out += open.close;
 		}
 	};
-	for (const run of runs) {
+	/** For how many runs from `index` on the run's mark goes on: the longer, the further out. */
+	const reach = (index: number, open: Open) => {
+		let end = index;
+		while (
+			end < runs.length &&
+			(open.mark === 'link' ? runs[end].link === open.url : runs[end][open.mark])
+		)
+			end++;
+		return end - index;
+	};
+	for (const [index, run] of runs.entries()) {
 		const wanted: Open[] = [];
 		if (run.link)
 			wanted.push({ mark: 'link', close: `](${linkDestination(run.link)})`, url: run.link });
 		for (const style of STYLES) if (run[style]) wanted.push({ mark: style, close: '' });
+		// `~~**a** b~~`, not `**~~a~~**~~ b~~`. Ties keep the usual order.
+		if (wanted.length > 1) {
+			const reaches = new Map(wanted.map((open) => [open, reach(index, open)]));
+			wanted.sort((a, b) => reaches.get(b)! - reaches.get(a)!);
+		}
 		// Keep what continues from the previous run, close the rest.
 		let keep = 0;
 		while (

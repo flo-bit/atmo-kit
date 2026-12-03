@@ -1,0 +1,236 @@
+import { describe, expect, it } from 'vitest';
+import { render } from 'svelte/server';
+import RichText from '../lib/components/RichText.svelte';
+import {
+	documentToEditor,
+	editorToDocument,
+	parseMarkdown,
+	richTextToMarkdown,
+	sameRichText,
+	type MarkdownFallbackReason
+} from '../lib/richtext.js';
+import {
+	keptLink,
+	linkTargetHref,
+	relativeLink,
+	type LinkTargets
+} from '../lib/richtext/link-targets.js';
+
+const parse = (text: string, linkTargets?: LinkTargets) =>
+	parseMarkdown(text, { article: true, detectLinks: true, linkTargets });
+
+/** Markdown → document → editor → document → Markdown, as `RichTextEditor` does it. */
+function throughEditor(text: string, linkTargets?: LinkTargets): string {
+	const document = parse(text, linkTargets);
+	return richTextToMarkdown(editorToDocument(documentToEditor(document), linkTargets), {
+		article: true
+	});
+}
+
+const reasons = (text: string, article = true) =>
+	(parseMarkdown(text, { article }).fallbacks ?? []).map((fallback) => fallback.reason);
+
+describe('code inside links and formatting', () => {
+	it.each([
+		'**`x`**',
+		'*`x`*',
+		'~~`x`~~',
+		'==`x`==',
+		'[`x`](https://example.com/)',
+		'[see `x` here](https://example.com/)',
+		'[**`x`**](https://example.com/)',
+		'**_`x`_**',
+		'**a *b `c` d* e**',
+		'~~**`x`** and *`y`*~~',
+		'[`a` and `b`](https://example.com/a)',
+		'**$x^2$**',
+		'[$x$](https://example.com/)',
+		'==a `b` $c$==',
+		'`x` **`y`** `z`',
+		'| a | **`b`** |\n| --- | --- |\n| [`c`](https://example.com/) | *`d`* |',
+		'# A **`heading`**',
+		'- [`item`](/docs)\n- **`two`**'
+	])('keeps them through the editor: %s', (text) => {
+		expect(richTextToMarkdown(parse(text), { article: true })).toBe(text);
+		expect(throughEditor(text)).toBe(text);
+	});
+
+	it('puts the code mark inside the others', () => {
+		const json = documentToEditor(parse('[**`x`**](https://example.com/)'));
+		expect(json.content?.[0].content).toEqual([
+			{
+				type: 'text',
+				text: 'x',
+				marks: [
+					{ type: 'link', attrs: { href: 'https://example.com/' } },
+					{ type: 'bold' },
+					{ type: 'code' }
+				]
+			}
+		]);
+	});
+
+	it('renders the same when reading', () => {
+		const { body } = render(RichText, {
+			props: { content: parse('[**`x`**](https://example.com/) and *$y$*') }
+		});
+		const html = body.replace(/<!--[^]*?-->/g, '');
+		expect(html).toMatch(
+			/<a [^>]*href="https:\/\/example.com\/"[^>]*><strong[^>]*><code[^>]*>x<\/code><\/strong><\/a>/
+		);
+		expect(html).toMatch(/<em><code[^>]*>y<\/code><\/em>/);
+	});
+});
+
+describe('nested emphasis', () => {
+	it('does not escape punctuation it does not need to', () => {
+		for (const text of ['***Wow, nice!***', '*__Wow, nice!__*', '__*Wow, nice!*__']) {
+			const written = richTextToMarkdown(parse(text), { article: true });
+			expect(written).toBe('**_Wow, nice!_**');
+			expect(richTextToMarkdown(parse(written), { article: true })).toBe(written);
+		}
+	});
+});
+
+describe('relative links', () => {
+	it.each([
+		'[docs](/docs)',
+		'[other](other.md)',
+		'[deep](../x.md#y)',
+		'[here](#heading)',
+		'[query](?q=1)',
+		'[spaced](<my file.md>)',
+		'See [the **guide**](./guide.md) and [`api`](api.md).',
+		'![diagram](images/a.png)'
+	])('are kept in the document and the Markdown: %s', (text) => {
+		const document = parse(text);
+		expect(document.complete).toBeUndefined();
+		expect(richTextToMarkdown(document, { article: true })).toBe(text);
+		expect(throughEditor(text)).toBe(text);
+	});
+
+	it('keep reference links, written in place', () => {
+		expect(richTextToMarkdown(parse('[a][x]\n\n[x]: /docs'), { article: true })).toBe('[a](/docs)');
+	});
+
+	it('are never kept with a scheme the kit refuses', () => {
+		for (const url of [
+			'javascript:alert(1)',
+			'JAVASCRIPT:alert(1)',
+			'vbscript:x',
+			'data:text/html,x',
+			'file:///etc/passwd'
+		]) {
+			expect(relativeLink(url)).toBeUndefined();
+			expect(keptLink(url, { relative: () => '/x' })).toBeUndefined();
+			expect(JSON.stringify(parse(`[a](${url})`).children)).not.toContain('"link"');
+		}
+		// An entity or escape does not hide a scheme from the parser.
+		expect(JSON.stringify(parse('[a](&#106;avascript:alert(1))').children)).not.toContain('"link"');
+		expect(relativeLink('a\u0000b')).toBeUndefined();
+		expect(relativeLink('a\u0085b')).toBeUndefined();
+	});
+
+	it('become an href only through the app, and only a safe one', () => {
+		const relative: LinkTargets = { relative: (url) => `/notes/${url.replace(/\.md$/, '')}` };
+		expect(linkTargetHref('other.md', relative)).toBe('/notes/other');
+		expect(linkTargetHref('other.md', undefined)).toBeUndefined();
+		expect(linkTargetHref('/docs', { match: ['at'] })).toBeUndefined();
+		for (const evil of ['javascript:alert(1)', '//evil.example', '/\\evil.example', ' /x'])
+			expect(linkTargetHref('/docs', { relative: () => evil }), evil).toBeUndefined();
+		expect(
+			linkTargetHref('/docs', {
+				relative: () => {
+					throw new Error('no');
+				}
+			})
+		).toBeUndefined();
+		// The app's resolver only sees relative links, never a scheme.
+		const seen: string[] = [];
+		linkTargetHref('at://x', {
+			relative: (url) => (seen.push(url), '/x')
+		});
+		expect(seen).toEqual([]);
+	});
+
+	it('render as text without the opt-in, as before', () => {
+		const content = parse('See [docs](/docs), [here](#top) and [far](//evil.example).');
+		const { body } = render(RichText, { props: { content } });
+		expect(body).not.toContain('<a');
+		expect(body.replace(/<!--[^]*?-->/g, '')).toContain('See docs, here and far.');
+		const linked = render(RichText, {
+			props: { content, linkTargets: { relative: (url) => (url === '/docs' ? '/kit/docs' : url) } }
+		}).body;
+		expect(linked).toContain('href="/kit/docs"');
+		expect(linked).toContain('href="#top"');
+		// `//host` is never an href, whatever the app returns.
+		expect(linked).not.toContain('evil.example"');
+		expect(linked).not.toContain('target="_blank"');
+	});
+
+	it('an image with a relative destination is shown only through the app', () => {
+		const content = parse('![diagram](images/a.png)');
+		expect(content.children[0]).toEqual({ type: 'image', url: 'images/a.png', alt: 'diagram' });
+		expect(render(RichText, { props: { content } }).body).not.toContain('<img');
+		const shown = render(RichText, {
+			props: { content, imageSrc: (url: string) => `/files/${url}` }
+		}).body;
+		expect(shown).toContain('src="/files/images/a.png"');
+	});
+});
+
+describe('fallbacks', () => {
+	it('a text read completely says nothing', () => {
+		const document = parse('# Title\n\n**bold** [a](/b) `c`\n\n- [ ] task\n\n[^1]\n\n[^1]: note');
+		expect(document.complete).toBeUndefined();
+		expect(document.fallbacks).toBeUndefined();
+	});
+
+	it.each<[string, MarkdownFallbackReason]>([
+		['a'.repeat(200_001), 'length'],
+		['*'.repeat(20_001), 'delimiters'],
+		['> - > - > - > - > - x', 'containers'],
+		[`${' '.repeat(40)}- x`, 'indent'],
+		[
+			Array.from({ length: 18 }, (_, i) => (i % 2 ? '_a ' : '*a ')).join('') +
+				Array.from({ length: 18 }, (_, i) => (i % 2 ? ' b*' : ' b_')).join(''),
+			'depth'
+		],
+		['[a](javascript:alert(1))', 'link'],
+		['[a](https://example.com "title")', 'linkTitle'],
+		['[](https://example.com)', 'link'],
+		['| ![a](https://example.com/a.png) |\n| --- |\n| b |', 'image'],
+		[`[^${'x'.repeat(101)}]\n\n[^${'x'.repeat(101)}]: note`, 'footnote'],
+		['text\n\n[unused]: https://example.com', 'definition'],
+		['[a][x]\n\n[x]: /one\n[x]: /two', 'definition'],
+		['```js title="a.js"\nx\n```', 'codeMeta'],
+		['<b>bold</b>', 'html']
+	])('names what it gave up on: %#', (text, reason) => {
+		const document = parseMarkdown(text, { article: true });
+		expect(document.complete).toBe(false);
+		expect(document.fallbacks?.map((fallback) => fallback.reason)).toContain(reason);
+	});
+
+	it('tells where, and counts tables past the cell limit', () => {
+		expect(parseMarkdown('ok\n\n<b>x</b>', { article: true }).fallbacks?.[0]).toEqual({
+			reason: 'html',
+			offset: 4
+		});
+		const row = `|${' a |'.repeat(100)}`;
+		const table = [row, `|${' --- |'.repeat(100)}`, ...Array.from({ length: 120 }, () => row)].join(
+			'\n'
+		);
+		expect(reasons(`${table}\n\n${table}`)).toContain('tableCells');
+	});
+
+	it('outside articles, images are links and say so', () => {
+		expect(reasons('![a](https://example.com/a.png)', false)).toEqual(['image']);
+	});
+
+	it('the editor mapping can be checked without an editor', () => {
+		for (const text of ['**`x`**', '[a](/docs)', '***Wow, nice!***', '- [x] done\n- [ ] not']) {
+			const document = parse(text);
+			expect(sameRichText(document, editorToDocument(documentToEditor(document)))).toBe(true);
+		}
+	});
+});

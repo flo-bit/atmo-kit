@@ -128,7 +128,8 @@ const CalloutQuote = Blockquote.extend({
 const MathMark = Mark.create({
 	name: MATH,
 	code: true,
-	excludes: '_',
+	// Like inline code, it takes the link and formatting around it, never code.
+	excludes: 'code math',
 	inclusive: false,
 	parseHTML: () => [{ tag: 'span[data-math]' }],
 	renderHTML: () => ['span', { 'data-math': '' }, 0],

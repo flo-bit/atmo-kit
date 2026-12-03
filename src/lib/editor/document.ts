@@ -84,13 +84,16 @@ function inlineContent(nodes: readonly RichTextInline[], marks: Marks, depth = 0
 			case 'break':
 				return [{ type: 'hardBreak' }];
 			case 'code':
-				// Inline code carries no other formatting in the editor.
-				return node.value
-					? [{ type: 'text', text: node.value.replace(/\n/g, ' '), marks: [{ type: 'code' }] }]
-					: [];
 			case 'math':
+				// Inside the link and formatting around it.
 				return node.value
-					? [{ type: 'text', text: node.value.replace(/\n/g, ' '), marks: [{ type: MATH }] }]
+					? [
+							{
+								type: 'text',
+								text: node.value.replace(/\n/g, ' '),
+								marks: [...marks, { type: node.type === 'code' ? 'code' : MATH }]
+							}
+						]
 					: [];
 			case 'footnoteReference':
 				return [{ type: FOOTNOTE_REFERENCE, attrs: { id: node.id } }];
@@ -104,7 +107,11 @@ function inlineContent(nodes: readonly RichTextInline[], marks: Marks, depth = 0
 				// A web link labeled with its own address is typed as plain text and detected again.
 				// Other destinations are not detected, so they stay links.
 				const label = labelOf(node.children);
-				if (bareUrl(node.url) && (label === node.url || bareUrl(label) === node.url))
+				if (
+					bareUrl(node.url) &&
+					node.children.every((child) => child.type === 'text') &&
+					(label === node.url || bareUrl(label) === node.url)
+				)
 					return text(label);
 				return inlineContent(
 					node.children,
@@ -290,7 +297,12 @@ function plainContent(document: RichTextDocument, isEmbed: EmbedTest): JSONConte
 	});
 }
 
-/** A parsed document as editor content. Links that would be shown as embeds become embed blocks. */
+/**
+ * A parsed document as the editor's content (Tiptap JSON), as `RichTextEditor` loads it. Links
+ * that would be shown as embeds become embed blocks. Pure: no DOM or editor needed, so an app
+ * can check what the editor would make of a text, e.g. with `editorToDocument` and
+ * `sameRichText`.
+ */
 export function documentToEditor(document: RichTextDocument, isEmbed?: EmbedTest): JSONContent {
 	return {
 		type: 'doc',
@@ -316,10 +328,11 @@ function inlineNodes(
 		}
 		if (node.type !== 'text' || !node.text) return [];
 		const marks = node.marks ?? [];
-		if (marks.some((mark) => mark.type === MATH)) return [{ type: 'math', value: node.text }];
-		let inline: RichTextInline = marks.some((mark) => mark.type === 'code')
-			? { type: 'code', value: node.text }
-			: { type: 'text', value: node.text };
+		let inline: RichTextInline = marks.some((mark) => mark.type === MATH)
+			? { type: 'math', value: node.text }
+			: marks.some((mark) => mark.type === 'code')
+				? { type: 'code', value: node.text }
+				: { type: 'text', value: node.text };
 		for (const mark of marks) {
 			const style = STYLES[mark.type as keyof typeof STYLES];
 			if (style) inline = { type: style, children: [inline] };
@@ -456,8 +469,9 @@ function blockNodes(
 }
 
 /**
- * Editor content as a Markdown document, ready for `richTextToMarkdown`. Links keep HTTP(S)
- * destinations and those `linkTargets` allows.
+ * Editor content (Tiptap JSON) as a Markdown document, ready for `richTextToMarkdown`, as
+ * `RichTextEditor` writes it. Links keep HTTP(S) and relative destinations and those
+ * `linkTargets` allows.
  */
 export function editorToDocument(json: JSONContent, linkTargets?: LinkTargets): RichTextDocument {
 	return { version: 1, markdown: true, children: blockNodes(json.content, linkTargets) };
