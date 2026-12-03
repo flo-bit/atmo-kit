@@ -15,6 +15,8 @@ import { markdownTree } from './vendor/markdown-tree.js';
 import {
 	isCallout,
 	safeWebUrl,
+	type MarkdownFallback,
+	type MarkdownFallbackReason,
 	type RichTextAlign,
 	type RichTextBlock,
 	type RichTextCallout,
@@ -22,7 +24,7 @@ import {
 	type RichTextInline
 } from './document.js';
 import { applyRanges, detectLinks, hasFacets, resolveFacets, type FacetRange } from './facets.js';
-import { keptLink, type LinkTargets } from './link-targets.js';
+import { keptLink, relativeLink, type LinkTargets } from './link-targets.js';
 import { parsePlainText, type PlainTextOptions } from './plain.js';
 
 // Deeper nesting is shown as literal source instead of recursing further.
@@ -63,9 +65,13 @@ export type MarkdownOptions = PlainTextOptions & {
 const CONTAINER_RE = /[ \t]*(?:>|(?:[-*+]|\d{1,9}[.)])(?=[ \t]|$))/y;
 const LIST_RE = /[ \t]*(?:[-*+]|\d{1,9}[.)])(?:[ \t]|$)/y;
 
-/** Whether Markdown parsing could be slow; checked in linear time. */
-export function exceedsMarkdownLimits(text: string, article = false): boolean {
-	if (text.length > (article ? MAX_ARTICLE_LENGTH : MAX_LENGTH)) return true;
+/** Which of the whole-page limits a text is past, if any; checked in linear time. */
+export function markdownLimit(
+	text: string,
+	article: boolean
+): { reason: MarkdownFallbackReason; offset: number } | undefined {
+	if (text.length > (article ? MAX_ARTICLE_LENGTH : MAX_LENGTH))
+		return { reason: 'length', offset: 0 };
 	const maxDelimiters = article ? MAX_ARTICLE_DELIMITERS : MAX_DELIMITERS;
 	let delimiters = 0;
 	for (let index = 0; index < text.length; index++) {
@@ -74,20 +80,30 @@ export function exceedsMarkdownLimits(text: string, article = false): boolean {
 			(char === '*' || char === '_' || char === '~' || char === '[') &&
 			++delimiters > maxDelimiters
 		)
-			return true;
+			return { reason: 'delimiters', offset: index };
 	}
+	let offset = 0;
 	for (const line of text.split('\n')) {
 		let containers = 0;
 		CONTAINER_RE.lastIndex = 0;
 		while (CONTAINER_RE.exec(line)) {
-			if (++containers > MAX_LINE_CONTAINERS) return true;
+			if (++containers > MAX_LINE_CONTAINERS) return { reason: 'containers', offset };
 		}
 		const indent = /^[ \t]*/.exec(line)![0].replaceAll('\t', '    ').length;
 		LIST_RE.lastIndex = 0;
-		if (indent > MAX_LIST_INDENT && LIST_RE.test(line)) return true;
+		if (indent > MAX_LIST_INDENT && LIST_RE.test(line)) return { reason: 'indent', offset };
+		offset += line.length + 1;
 	}
-	return false;
+	return undefined;
 }
+
+/** Whether Markdown parsing could be slow; checked in linear time. */
+export function exceedsMarkdownLimits(text: string, article = false): boolean {
+	return !!markdownLimit(text, article);
+}
+
+/** At most this many fallbacks are listed; the rest are counted in none. */
+const MAX_FALLBACKS = 100;
 
 type Context = {
 	source: string;
@@ -99,7 +115,17 @@ type Context = {
 	linkTargets?: LinkTargets;
 	/** Table cells still to give out; see `MAX_TABLE_CELLS`. */
 	cells: number;
+	/** Identifiers of the definitions links and images refer to. */
+	used: Set<string>;
+	fallbacks: MarkdownFallback[];
 };
+
+/** Notes that part of the text was not read as written. */
+function fellBack(context: Context, reason: MarkdownFallbackReason, node?: Nodes): void {
+	if (context.fallbacks.length >= MAX_FALLBACKS) return;
+	const offset = node?.position?.start.offset;
+	context.fallbacks.push(typeof offset === 'number' ? { reason, offset } : { reason });
+}
 
 type ImageBlock = Extract<RichTextBlock, { type: 'image' }>;
 /** Inline content of a paragraph, before its images are lifted out as blocks. */
@@ -183,7 +209,7 @@ function image(node: Image | ImageReference, context: Context): ImageBlock | und
 	const definition = node.type === 'image' ? node : context.definitions.get(node.identifier);
 	const raw = definition?.url;
 	if (typeof raw !== 'string' || !raw) return undefined;
-	const url = safeWebUrl(raw) ?? (context.allowImage?.(raw) ? raw : undefined);
+	const url = safeWebUrl(raw) ?? (context.allowImage?.(raw) ? raw : relativeLink(raw));
 	if (!url) return undefined;
 	return {
 		type: 'image',
@@ -225,6 +251,7 @@ function phrases(
 	const result: Phrase[] = [];
 	for (const node of nodes) {
 		if (depth > MAX_DEPTH && node.type !== 'text') {
+			fellBack(context, 'depth', node);
 			result.push({ type: 'text', value: literal(node, context) });
 			continue;
 		}
@@ -252,11 +279,12 @@ function phrases(
 		}
 		switch (node.type) {
 			case 'footnoteReference':
-				result.push(
-					FOOTNOTE_ID.test(node.identifier)
-						? { type: 'footnoteReference', id: node.identifier }
-						: { type: 'text', value: literal(node, context) }
-				);
+				if (FOOTNOTE_ID.test(node.identifier))
+					result.push({ type: 'footnoteReference', id: node.identifier });
+				else {
+					fellBack(context, 'footnote', node);
+					result.push({ type: 'text', value: literal(node, context) });
+				}
 				break;
 			case 'text': {
 				const text = inLink
@@ -283,13 +311,13 @@ function phrases(
 				break;
 			case 'link':
 			case 'linkReference': {
-				const url = keptLink(
-					node.type === 'link' ? node.url : context.definitions.get(node.identifier)?.url,
-					context.linkTargets
-				);
+				const definition = node.type === 'link' ? node : context.definitions.get(node.identifier);
+				const url = keptLink(definition?.url, context.linkTargets);
 				const children = inline(node.children, context, depth + 1, true);
 				if (url && !inLink) result.push({ type: 'link', url, children });
 				else result.push(...children);
+				if (!url || inLink || !children.length) fellBack(context, 'link', node);
+				else if (definition?.title) fellBack(context, 'linkTitle', node);
 				break;
 			}
 			case 'image':
@@ -299,6 +327,7 @@ function phrases(
 					result.push(block);
 					break;
 				}
+				fellBack(context, 'image', node);
 				// Elsewhere images are never loaded; a safe image becomes a link labeled by its alt text.
 				const url = safeWebUrl(
 					node.type === 'image' ? node.url : context.definitions.get(node.identifier)?.url
@@ -311,6 +340,7 @@ function phrases(
 			}
 			default:
 				// Raw HTML and anything unsupported is shown as written.
+				fellBack(context, node.type === 'html' ? 'html' : 'unsupported', node);
 				result.push({
 					type: 'text',
 					value: node.type === 'html' ? node.value : literal(node, context)
@@ -395,6 +425,7 @@ function blocks(nodes: RootContent[], context: Context, depth: number): RichText
 	const result: RichTextBlock[] = [];
 	for (const node of nodes) {
 		if (depth > MAX_DEPTH) {
+			fellBack(context, 'depth', node);
 			result.push({
 				type: 'paragraph',
 				children: withBreaks([{ type: 'text', value: literal(node, context) }])
@@ -413,6 +444,7 @@ function blocks(nodes: RootContent[], context: Context, depth: number): RichText
 						id: node.identifier,
 						children: blocks(node.children, context, depth + 1)
 					});
+				else fellBack(context, 'footnote', node);
 				break;
 			case 'paragraph':
 				result.push(...paragraph(node.children, context, depth));
@@ -421,6 +453,7 @@ function blocks(nodes: RootContent[], context: Context, depth: number): RichText
 				const width = Math.max(1, ...node.children.map((row) => row.children.length));
 				context.cells -= width * node.children.length;
 				if (context.cells < 0) {
+					fellBack(context, 'tableCells', node);
 					result.push({
 						type: 'paragraph',
 						children: withBreaks([{ type: 'text', value: literal(node, context) }])
@@ -469,6 +502,8 @@ function blocks(nodes: RootContent[], context: Context, depth: number): RichText
 				});
 				break;
 			case 'code':
+				// The info string after the language (```js title="a.js"```) is not kept.
+				if (node.meta) fellBack(context, 'codeMeta', node);
 				result.push({
 					type: 'codeBlock',
 					value: node.value,
@@ -479,8 +514,12 @@ function blocks(nodes: RootContent[], context: Context, depth: number): RichText
 				result.push({ type: 'thematicBreak' });
 				break;
 			case 'definition':
+				// One nothing refers to, or a second one for the same label, is left out.
+				if (!context.used.has(node.identifier) || context.definitions.get(node.identifier) !== node)
+					fellBack(context, 'definition', node);
 				break;
 			default:
+				fellBack(context, node.type === 'html' ? 'html' : 'unsupported', node);
 				result.push({
 					type: 'paragraph',
 					children: withBreaks([
@@ -492,28 +531,39 @@ function blocks(nodes: RootContent[], context: Context, depth: number): RichText
 	return result;
 }
 
-function collectDefinitions(node: Nodes, definitions: Map<string, Definition>, depth = 0) {
+function collectDefinitions(
+	node: Nodes,
+	definitions: Map<string, Definition>,
+	used: Set<string>,
+	depth = 0
+) {
 	if (node.type === 'definition') {
 		if (!definitions.has(node.identifier)) definitions.set(node.identifier, node);
 	} else if ('children' in node && depth <= MAX_DEPTH + 1) {
-		for (const child of node.children) collectDefinitions(child, definitions, depth + 1);
-	}
+		if (node.type === 'linkReference') used.add(node.identifier);
+		for (const child of node.children) collectDefinitions(child, definitions, used, depth + 1);
+	} else if (node.type === 'imageReference') used.add(node.identifier);
 }
 
 /**
  * CommonMark plus ~~strikethrough~~, with facets applied to the parsed text. Raw HTML is shown
- * literally, images become links and only HTTP(S) destinations are kept (and the app's
- * `linkTargets`). With `article`,
+ * literally, images become links, and links keep HTTP(S), relative destinations (`/docs`,
+ * `other.md`, `#heading`) and the app's `linkTargets`. With `article`,
  * images, tables, footnotes, task lists, `$math$`, `==highlights==` and callouts (`> [!NOTE]`)
  * are kept and newlines inside a paragraph wrap. Text that exceeds the parser's limits is
  * returned as a plain-text document.
+ *
+ * Where the parser gave up on part of the text (shown it as written, or left something out),
+ * the document has `complete: false` and lists what in `fallbacks`; see `MarkdownFallback`.
  */
 export function parseMarkdown(text: string, options: MarkdownOptions = {}): RichTextDocument {
 	const article = !!options.article;
-	if (exceedsMarkdownLimits(text, article)) return parsePlainText(text, options);
+	const limit = markdownLimit(text, article);
+	if (limit) return { ...parsePlainText(text, options), complete: false, fallbacks: [limit] };
 	const tree = markdownTree(text, { article }) as Root;
 	const definitions = new Map<string, Definition>();
-	collectDefinitions(tree, definitions);
+	const used = new Set<string>();
+	collectDefinitions(tree, definitions, used);
 	const context: Context = {
 		source: text,
 		ranges: resolveFacets(text, options.facets),
@@ -522,7 +572,12 @@ export function parseMarkdown(text: string, options: MarkdownOptions = {}): Rich
 		article,
 		allowImage: options.allowImage,
 		linkTargets: options.linkTargets,
-		cells: MAX_TABLE_CELLS
+		cells: MAX_TABLE_CELLS,
+		used,
+		fallbacks: []
 	};
-	return { version: 1, markdown: true, children: blocks(tree.children, context, 0) };
+	const children = blocks(tree.children, context, 0);
+	return context.fallbacks.length
+		? { version: 1, markdown: true, children, complete: false, fallbacks: context.fallbacks }
+		: { version: 1, markdown: true, children };
 }

@@ -25,8 +25,11 @@ export {
 	atUriParts,
 	CALLOUTS
 } from './richtext/document.js';
+export { documentToEditor, editorToDocument } from './editor/document.js';
 export type {
 	AtUriParts,
+	MarkdownFallback,
+	MarkdownFallbackReason,
 	ParagraphPartsOptions,
 	RichTextDocument,
 	RichTextBlock,
@@ -41,6 +44,7 @@ export { detectTokens, type DetectedToken } from './richtext/detect.js';
 export {
 	isLinkTarget,
 	linkTargetHref,
+	relativeLink,
 	type LinkTargets,
 	type LinkTargetProps
 } from './richtext/link-targets.js';
