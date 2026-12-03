@@ -10,6 +10,7 @@ import {
 	type LinkTargets
 } from '../richtext/link-targets.js';
 import { articleExtensions } from './article-extensions.js';
+import { codeLanguages, type CodeLanguage } from '../richtext/code-languages.js';
 
 /**
  * Typing `[label](https://…)` makes a link, like the other Markdown shortcuts; with
@@ -126,7 +127,8 @@ const TargetLink = Link.extend<TargetLinkOptions>({
 
 export function markdownExtensions(
 	article = false,
-	linkTargets?: LinkTargets
+	linkTargets?: LinkTargets,
+	code: { highlight?: boolean; extra?: readonly CodeLanguage[] } = {}
 ): AnyExtension[] {
 	return [
 		StarterKit.configure({
@@ -150,7 +152,10 @@ export function markdownExtensions(
 		...(article
 			? [
 					...tableExtensions(),
-					...articleExtensions()
+					...articleExtensions({
+						highlight: code.highlight ?? true,
+						languages: codeLanguages(code.extra)
+					})
 				]
 			: [])
 	];

@@ -27,6 +27,7 @@
 	import type { LinkEmbed } from '../embeds/types.js';
 	import { parsePlainText } from '../richtext/plain.js';
 	import { bareLinkTarget, type LinkTargets } from '../richtext/link-targets.js';
+	import type { CodeLanguage } from '../richtext/code-languages.js';
 	import { mentionSuggestions } from '../social/mention-suggestions.svelte.js';
 	import type { PreferredSocialClient } from '../social/preferred-client.js';
 	import { editorJsonToBlueskyPost, type Facet } from '../social/richtext.js';
@@ -89,6 +90,14 @@
 		 * Read once, when the editor is created.
 		 */
 		linkTargets?: LinkTargets;
+		/**
+		 * With `markdown="article"`: highlight code blocks while they are written, as
+		 * `ArticleCodeBlock` shows them (on by default). The highlighter and each language load
+		 * with the first block that needs them. Read once, when the editor is created.
+		 */
+		highlightCode?: boolean;
+		/** Languages to offer and highlight besides `CODE_LANGUAGES`; read once. */
+		codeLanguages?: readonly CodeLanguage[];
 		singleLine?: boolean;
 		disabled?: boolean;
 		/** Enables @-mention suggestions. */
@@ -109,6 +118,8 @@
 		menus = false,
 		embeds = false,
 		linkTargets,
+		highlightCode = true,
+		codeLanguages: extraLanguages,
 		singleLine = false,
 		disabled = false,
 		searchActors,
@@ -137,6 +148,7 @@
 	const article = untrack(() => markdown === 'article');
 	const withMenus = untrack(() => article && menus);
 	const targets = untrack(() => linkTargets);
+	const code = untrack(() => ({ highlight: highlightCode, extra: extraLanguages }));
 	/** What the menus' commands can use; read when a command runs. */
 	const commandContext = {
 		get pickImages() {
@@ -301,7 +313,7 @@
 				extensions: [
 					...(markdownTools
 						? [
-								...markdownTools.markdownExtensions(article, targets),
+								...markdownTools.markdownExtensions(article, targets, code),
 								...(article ? [ImageNode.configure({ src: imageSrc, edit: editImage })] : [])
 							]
 						: ([Document, Paragraph, Text, HardBreak, History] as AnyExtension[])),

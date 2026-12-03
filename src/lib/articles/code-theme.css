@@ -1,0 +1,66 @@
+/* Code highlighted with highlight.js class names, in `ArticleCodeBlock` and the article editor:
+   GitHub's light and dark themes, on the neutral background. Loaded with those components; the
+   theme's `color-scheme` picks the colours. */
+.article-code
+	:is(
+		.hljs-keyword,
+		.hljs-doctag,
+		.hljs-meta .hljs-keyword,
+		.hljs-template-tag,
+		.hljs-template-variable,
+		.hljs-type,
+		.hljs-variable.language_
+	) {
+	color: light-dark(#d73a49, #ff7b72);
+}
+.article-code :is(.hljs-title, .hljs-title.class_, .hljs-title.function_) {
+	color: light-dark(#6f42c1, #d2a8ff);
+}
+.article-code
+	:is(
+		.hljs-attr,
+		.hljs-attribute,
+		.hljs-literal,
+		.hljs-meta,
+		.hljs-number,
+		.hljs-operator,
+		.hljs-variable,
+		.hljs-selector-attr,
+		.hljs-selector-class,
+		.hljs-selector-id
+	) {
+	color: light-dark(#005cc5, #79c0ff);
+}
+.article-code :is(.hljs-regexp, .hljs-string, .hljs-meta .hljs-string, .hljs-meta.hljs-string) {
+	color: light-dark(#032f62, #a5d6ff);
+}
+.article-code :is(.hljs-built_in, .hljs-symbol) {
+	color: light-dark(#e36209, #ffa657);
+}
+.article-code :is(.hljs-comment, .hljs-code, .hljs-formula) {
+	color: light-dark(#6a737d, #8b949e);
+}
+.article-code :is(.hljs-name, .hljs-quote, .hljs-selector-tag, .hljs-selector-pseudo) {
+	color: light-dark(#22863a, #7ee787);
+}
+.article-code .hljs-section {
+	color: light-dark(#005cc5, #1f6feb);
+	font-weight: 600;
+}
+.article-code .hljs-bullet {
+	color: light-dark(#735c0f, #f2cc60);
+}
+.article-code .hljs-emphasis {
+	font-style: italic;
+}
+.article-code .hljs-strong {
+	font-weight: 600;
+}
+.article-code .hljs-addition {
+	color: light-dark(#22863a, #aff5b4);
+	background-color: light-dark(#f0fff4, #033a16);
+}
+.article-code .hljs-deletion {
+	color: light-dark(#b31d28, #ffdcd7);
+	background-color: light-dark(#ffeef0, #67060c);
+}

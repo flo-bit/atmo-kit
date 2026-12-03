@@ -4,6 +4,7 @@
 	import type { ActorSearch } from '../components/login/types.js';
 	import type { LinkEmbed } from '../embeds/types.js';
 	import type { LinkTargets } from '../richtext/link-targets.js';
+	import type { CodeLanguage } from '../richtext/code-languages.js';
 
 	/** How the images of an article being written are stored and loaded. */
 	export type ArticleEditorImages = {
@@ -36,6 +37,10 @@
 		searchActors?: ActorSearch;
 		/** Link destinations besides HTTP(S) the text keeps; see `RichTextEditor`. */
 		linkTargets?: LinkTargets;
+		/** Highlight code while it is written (default). */
+		highlightCode?: boolean;
+		/** Languages to highlight besides `CODE_LANGUAGES`. */
+		codeLanguages?: readonly CodeLanguage[];
 		disabled?: boolean;
 		/** A short note in the toolbar, such as "Saved in this browser". */
 		status?: string;
@@ -74,6 +79,8 @@
 		embeds = true,
 		searchActors,
 		linkTargets,
+		highlightCode = true,
+		codeLanguages,
 		disabled = false,
 		status = '',
 		error = '',
@@ -337,6 +344,8 @@
 			images={images ? { upload, src: images.src } : undefined}
 			{searchActors}
 			{linkTargets}
+			{highlightCode}
+			{codeLanguages}
 			{disabled}
 			onupdate={changed}
 			class="focus-within:outline-0 {articleEditorClass}"

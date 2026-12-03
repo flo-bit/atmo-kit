@@ -201,6 +201,12 @@ export {
 	type LinkTargets,
 	type LinkTargetProps
 } from './richtext/link-targets.js';
+export {
+	CODE_LANGUAGES,
+	codeLanguages,
+	resolveCodeLanguage,
+	type CodeLanguage
+} from './richtext/code-languages.js';
 export { default as ExternalEmbed } from './components/ExternalEmbed.svelte';
 export { default as LinkEmbed } from './components/LinkEmbed.svelte';
 export type { LinkEmbedComponentProps } from './components/LinkEmbed.svelte';

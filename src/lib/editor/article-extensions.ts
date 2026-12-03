@@ -1,8 +1,8 @@
 import { InputRule, Mark, markInputRule, Node, type AnyExtension } from '@tiptap/core';
 import Blockquote from '@tiptap/extension-blockquote';
-import CodeBlock from '@tiptap/extension-code-block';
 import { ListItem, TaskItem, TaskList } from '@tiptap/extension-list';
-import type { IconNode } from '@sketchyicons/svelte';
+import { iconElement } from './dom-icon.js';
+import { HighlightedCodeBlock, type CodeBlockOptions } from './code-block.js';
 import {
 	CALLOUT_ICONS,
 	CALLOUT_LABELS,
@@ -26,30 +26,6 @@ const HighlightMark = Mark.create({
 		return { 'Mod-Shift-h': () => this.editor.commands.toggleMark(this.name) };
 	}
 });
-
-function iconElement(icon: IconNode, size: number): SVGElement {
-	const namespace = 'http://www.w3.org/2000/svg';
-	const svg = document.createElementNS(namespace, 'svg');
-	const attributes = {
-		viewBox: '0 0 24 24',
-		width: size,
-		height: size,
-		fill: 'none',
-		stroke: 'currentColor',
-		'stroke-width': 1.75,
-		'stroke-linecap': 'round',
-		'stroke-linejoin': 'round',
-		'aria-hidden': 'true'
-	};
-	for (const [name, value] of Object.entries(attributes)) svg.setAttribute(name, String(value));
-	for (const [, drawn] of icon) {
-		const path = document.createElementNS(namespace, 'path');
-		path.setAttribute('d', String(drawn.d));
-		path.setAttribute('fill', String(drawn.fill ?? 'none'));
-		svg.append(path);
-	}
-	return svg;
-}
 
 /**
  * A quote, or with `callout` one of GitHub's five callouts, written `> [!NOTE]`. Typing
@@ -143,74 +119,6 @@ const CalloutQuote = Blockquote.extend({
 				stopEvent: (event) => event.target instanceof Element && label.contains(event.target),
 				ignoreMutation: (mutation) =>
 					mutation.type !== 'selection' && !content.contains(mutation.target)
-			};
-		};
-	}
-});
-
-/** A code block with its language written in its corner. "math" is a displayed formula. */
-const LanguageCodeBlock = CodeBlock.extend({
-	addNodeView() {
-		return ({ node, editor, getPos }) => {
-			let current = node;
-			const dom = document.createElement('div');
-			dom.className = 'relative';
-			const pre = document.createElement('pre');
-			pre.className = 'pt-9!';
-			const code = document.createElement('code');
-			pre.append(code);
-			const input = document.createElement('input');
-			input.type = 'text';
-			input.placeholder = 'Language';
-			input.setAttribute('aria-label', 'Language');
-			input.spellcheck = false;
-			input.autocapitalize = 'off';
-			input.className =
-				'absolute top-2.5 left-3 w-40 max-w-[calc(100%-1.5rem)] border-0 bg-transparent p-0 font-sans text-xs text-base-600 placeholder:text-base-500 focus:ring-0 focus:outline-none dark:text-base-400';
-			dom.append(pre, input);
-
-			const show = () => {
-				const language = typeof current.attrs.language === 'string' ? current.attrs.language : '';
-				code.className = language ? `${this.options.languageClassPrefix ?? ''}${language}` : '';
-				if (document.activeElement !== input) input.value = language;
-				input.readOnly = !editor.isEditable;
-			};
-			show();
-
-			input.addEventListener('input', () => {
-				const pos = getPos();
-				if (typeof pos !== 'number' || !editor.isEditable) return;
-				editor.view.dispatch(
-					editor.state.tr.setNodeMarkup(pos, undefined, {
-						...current.attrs,
-						language: input.value.replace(/[`\s]/g, '') || null
-					})
-				);
-			});
-			input.addEventListener('keydown', (event) => {
-				if (!['Enter', 'Escape', 'ArrowDown'].includes(event.key)) return;
-				event.preventDefault();
-				const pos = getPos();
-				if (typeof pos === 'number')
-					editor
-						.chain()
-						.focus()
-						.setTextSelection(pos + 1)
-						.run();
-			});
-
-			return {
-				dom,
-				contentDOM: code,
-				update: (next) => {
-					if (next.type !== current.type) return false;
-					current = next;
-					show();
-					return true;
-				},
-				stopEvent: (event) => event.target === input,
-				ignoreMutation: (mutation) =>
-					mutation.type !== 'selection' && !code.contains(mutation.target)
 			};
 		};
 	}
@@ -327,11 +235,11 @@ export const CheckableListItem = ListItem.extend({
  * What article Markdown has beyond the basics: task lists, math, footnotes, highlights,
  * callouts and code languages. The quote and code block here replace the starter kit's.
  */
-export function articleExtensions(): AnyExtension[] {
+export function articleExtensions(code: Partial<CodeBlockOptions> = {}): AnyExtension[] {
 	return [
 		HighlightMark,
 		CalloutQuote,
-		LanguageCodeBlock,
+		HighlightedCodeBlock.configure(code),
 		CheckableListItem,
 		TaskList,
 		TaskItem.configure({ nested: true }),

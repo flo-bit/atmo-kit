@@ -255,8 +255,12 @@ describe('article menus', () => {
 		const { text } = await setup();
 		await userEvent.keyboard('/code{Enter}let a = 1;');
 		await expect.poll(text).toBe('```\nlet a = 1;\n```');
-		await page.getByRole('textbox', { name: 'Language' }).fill('js');
-		await expect.poll(text).toBe('```js\nlet a = 1;\n```');
+		await page.getByRole('combobox', { name: 'Language' }).selectOptions('javascript');
+		await expect.poll(text).toBe('```javascript\nlet a = 1;\n```');
+		await page.getByRole('combobox', { name: 'Language' }).selectOptions('text');
+		await expect.poll(text).toBe('```text\nlet a = 1;\n```');
+		await page.getByRole('combobox', { name: 'Language' }).selectOptions('');
+		await expect.poll(text).toBe('```\nlet a = 1;\n```');
 	});
 
 	it('adds a numbered footnote with its note', async () => {
