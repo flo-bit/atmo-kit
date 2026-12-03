@@ -85,11 +85,21 @@ To parse in the browser, for example in an editor preview, load the parser on de
 
 `menus` adds the menus of a writing app to an article editor: typing `/` at the start of a line or after a space lists the blocks and insertions, filtered by what is typed next (inside a table it lists row and column changes instead); selected text gets a bar with the block type, bold, italic, strikethrough, code, highlight and link; `Mod-K` edits a link, and a link under the cursor shows its address with edit and remove. On touch screens the bar is a toolbar above the keyboard instead, with indent, undo and redo. An empty line being written says `Type / for commands`. The menus are loaded on demand with the editor.
 
-The Markdown blocks and the parser are loaded on demand, the first time a `markdown` editor is shown. Formatting inside inline code is not editable. Outside article mode, images keep showing as links.
+The Markdown blocks and the parser are loaded on demand, the first time a `markdown` editor is shown. Inline code and math keep the link and formatting around them (``**`x`**``, ``[`x`](…)``); formatting inside inline code is not editable. Outside article mode, images keep showing as links.
+
+A copied selection is written to the clipboard as the Markdown it stands for (code inside a code block as it is), and pasting it back gives the same content.
+
+### When the parser gives up
+
+`parseMarkdown` (and `parseRichText` with `markdown`) returns a document with `complete: false` and a list of `fallbacks` when it did not read part of the text as written: past a whole-page limit (`length`, `delimiters`, `containers`, `indent`: the whole text is plain text), nested too deep (`depth`), past the table cell limit (`tableCells`), a link or image it left out or turned to text (`link`, `image`), a link title (`linkTitle`), a footnote label it does not take (`footnote`), an unused or repeated reference definition (`definition`), what follows a code block's language (`codeMeta`), raw HTML (`html`) and other syntax shown as written (`unsupported`). Each has the `offset` in the text where it starts, when known. A document read completely has neither field.
+
+`RichTextEditor` (and `ArticleEditor`) take `onincomplete(fallbacks)`. It is called when the editor is given such a text, when the editor itself would write it back differently (`{ reason: 'editor' }`), and when an edit takes the text past the parser's limits. Return `true` to edit it anyway; otherwise the editor is read-only and writes nothing back, so the app can offer the source instead. Without `onincomplete`, such text is edited as read, as before.
+
+To check a text without an editor, `documentToEditor(document)` and `editorToDocument(json, linkTargets)` from `@atmo-dev/kit/richtext` are the editor's own mapping, as plain JSON: `sameRichText(document, editorToDocument(documentToEditor(document)))` says whether the editor keeps it.
 
 ### Link targets
 
-Links to anything but a web address are dropped to their label by default. An app that stores links to its own records as their identity, such as a Spaces record URI (`at:space/…`) or an at-URI, allows them with `linkTargets`, and says where each one leads:
+Links to anything but a web address or a relative path are dropped to their label by default. An app that stores links to its own records as their identity, such as a Spaces record URI (`at:space/…`) or an at-URI, allows them with `linkTargets`, and says where each one leads:
 
 ```ts
 import type { LinkTargets } from '@atmo-dev/kit';
@@ -112,6 +122,14 @@ Pass the same object everywhere the text goes: `parseRichText(text, { markdown: 
 - Markdown keeps the target as written, so text round-trips unchanged: `[Plan](at:space/…)` is written back as is. A target link labeled with itself stays a link (it is not detected again, unlike a URL).
 - In the editor such links can be loaded, typed as `[label](at:…)`, pasted (a target alone becomes a link labeled with itself; pasted onto a selection it links it) and entered in the link dialog. They get the app's `href` (or none), and carry the target in `data-link-target` for styling. Without `linkTargets` they are loaded as text and saved as their label, as before.
 - A document parsed with `linkTargets` and rendered without them shows such links as text.
+
+Relative links (`/docs`, `other.md`, `../a.md#b`, `#heading`, `?q=1`) are always kept in the document and written back to the Markdown unchanged, also without `linkTargets`. By default they are shown as text, as before, in `RichText` and the editor alike. `relative` says where they lead:
+
+```ts
+const notes: LinkTargets = { relative: (url) => resolveNotePath(url) };
+```
+
+The same rules apply: only what `relative` returns becomes an `href`, and only when it passes `safeLinkHref`, so `//host` or `javascript:` never do, whatever it returns. A destination with a scheme is never relative. Images with a relative destination are kept too, and shown only through the app's `imageSrc`. In the editor, `[label](/path)`, `[label](#a)`, `[label](./a.md)` and `[label](../a.md)` typed as Markdown become links; `[label](word)` stays text, as it is more often a note than a link.
 
 A target alone on its line can be an embed (a page card): give the embed `matchTarget(url)` (see below).
 

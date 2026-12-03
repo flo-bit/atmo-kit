@@ -21,8 +21,10 @@
 		publishedAt: '2026-11-01T09:00:00Z'
 	};
 	const source =
-		'The week began with rain, so I stayed in and *sorted notes*.\n\n# Small tools\n\nA tool is small when you can hold all of it in your head:\n\n```js\nconst slow = (week) => week.filter((day) => day.walks > 0);\n```\n\n- [x] Walk every day\n- [ ] Finish the essay\n\n| Day | Walks |\n| --- | ----- |\n| Mon | 2 |\n| Tue | 1 |';
+		'The week began with rain, so I stayed in and *sorted notes*.\n\n# Small tools\n\nA tool is small when you can hold all of it in your head, like [**`slow`**](#small-tools) below:\n\n```js\nconst slow = (week) => week.filter((day) => day.walks > 0);\n```\n\n- [x] Walk every day\n- [ ] Finish the essay\n\n| Day | Walks |\n| --- | ----- |\n| Mon | 2 |\n| Tue | 1 |';
 	const content = parseArticleText(source);
+	// Relative links lead where the app says; here, fragments stay on the page.
+	const linkTargets = { relative: (url: string) => (url.startsWith('#') ? url : undefined) };
 	let title = $state(article.title),
 		description = $state(''),
 		text = $state(source),
@@ -54,6 +56,7 @@
 			subtitle={article.description}
 			cover={compact ? undefined : coast}
 			author={{ name: 'Mika Chen', avatar: mika }}
+			{linkTargets}
 		/>
 	{:else if name === 'ArticleEditor'}
 		<ArticleEditor
@@ -64,6 +67,7 @@
 			images={{ upload: async (file) => URL.createObjectURL(file) }}
 			onchange={() => (status = 'Not saved anywhere')}
 			{status}
+			{linkTargets}
 		>
 			{#snippet actions()}<Button size="sm" onclick={() => (status = 'Published nowhere')}
 					>Publish</Button

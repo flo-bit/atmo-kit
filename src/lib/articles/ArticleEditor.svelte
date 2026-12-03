@@ -5,6 +5,7 @@
 	import type { LinkEmbed } from '../embeds/types.js';
 	import type { LinkTargets } from '../richtext/link-targets.js';
 	import type { CodeLanguage } from '../richtext/code-languages.js';
+	import type { MarkdownFallback } from '../richtext/document.js';
 
 	/** How the images of an article being written are stored and loaded. */
 	export type ArticleEditorImages = {
@@ -43,6 +44,8 @@
 		codeLanguages?: readonly CodeLanguage[];
 		/** Write a long `text` once typing pauses; then call `flush()` before saving. */
 		deferUpdates?: boolean;
+		/** Asked about a text the editor cannot keep as written; see `RichTextEditor`. */
+		onincomplete?: (fallbacks: MarkdownFallback[]) => boolean | void;
 		disabled?: boolean;
 		/** A short note in the toolbar, such as "Saved in this browser". */
 		status?: string;
@@ -84,6 +87,7 @@
 		highlightCode = true,
 		codeLanguages,
 		deferUpdates = false,
+		onincomplete,
 		disabled = false,
 		status = '',
 		error = '',
@@ -355,6 +359,7 @@
 			{highlightCode}
 			{codeLanguages}
 			{deferUpdates}
+			{onincomplete}
 			{disabled}
 			onupdate={changed}
 			class="focus-within:outline-0 {articleEditorClass}"

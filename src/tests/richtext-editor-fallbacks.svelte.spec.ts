@@ -104,7 +104,7 @@ describe('onincomplete', () => {
 	});
 
 	it('locks the editor and writes nothing when the app declines', async () => {
-		const onincomplete = vi.fn(() => false);
+		const onincomplete = vi.fn<(fallbacks: MarkdownFallback[]) => boolean>(() => false);
 		const value = 'A [link](https://example.com "with a title") and <b>html</b>.';
 		const { box, onupdate } = await setup(value, { onincomplete });
 		expect(onincomplete).toHaveBeenCalledOnce();
@@ -126,7 +126,7 @@ describe('onincomplete', () => {
 	});
 
 	it('asks again for a new value, and when an edit goes past the limits', async () => {
-		const onincomplete = vi.fn(() => false);
+		const onincomplete = vi.fn<(fallbacks: MarkdownFallback[]) => boolean>(() => false);
 		const { box, text } = await setup('x'.repeat(199_999), { onincomplete });
 		await box.click();
 		await typeAtEnd('ab');
