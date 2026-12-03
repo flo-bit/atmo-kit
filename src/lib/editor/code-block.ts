@@ -42,20 +42,23 @@ function loadHighlighter(): Promise<Highlighter> {
 	return highlighter;
 }
 
+/** What a load brought: everything asked for, some of it, or nothing. */
+type Loaded = 'all' | 'some' | 'none';
+
 /** Decorations for one code block at `pos`, or none while what it needs is loading. */
 function blockDecorations(
 	node: ProseMirrorNode,
 	pos: number,
 	options: CodeBlockOptions,
 	tools: Highlighter | undefined,
-	request: (id: string, load: () => Promise<unknown>) => void
+	request: (id: string, load: () => Promise<Loaded>) => void
 ): Decoration[] {
 	const info = node.attrs.language;
 	if (info === MATH || node.textContent.length > MAX_LENGTH || !node.textContent) return [];
 	const choice = resolveCodeLanguage(info, options.languages);
 	if (!choice) return [];
 	if (!tools) {
-		request('', loadHighlighter);
+		request('', async () => (await loadHighlighter(), 'all'));
 		return [];
 	}
 	let name: string | undefined;
@@ -64,7 +67,11 @@ function blockDecorations(
 		const missing = auto.filter((language) => !tools.isLoaded(language));
 		if (missing.length) {
 			// Those that load are used even when some do not (offline, an app's grammar failing).
-			request('auto', () => Promise.allSettled(missing.map(tools.loadLanguage)));
+			request('auto', async () => {
+				const results = await Promise.allSettled(missing.map(tools.loadLanguage));
+				const loaded = results.filter((result) => result.status === 'fulfilled').length;
+				return loaded === results.length ? 'all' : loaded ? 'some' : 'none';
+			});
 			if (!auto.some((language) => tools.isLoaded(language))) return [];
 		}
 		name = tools.detect(
@@ -72,7 +79,7 @@ function blockDecorations(
 			auto.filter((language) => tools.isLoaded(language)).map((language) => language.name)
 		);
 	} else if (!tools.isLoaded(choice)) {
-		request(choice.name, () => tools.loadLanguage(choice));
+		request(choice.name, async () => (await tools.loadLanguage(choice), 'all'));
 		return [];
 	} else name = choice.name;
 	if (!name) return [];
@@ -109,11 +116,22 @@ function highlightPlugin(options: CodeBlockOptions): Plugin<DecorationSet> {
 	const pending = new Set<string>();
 	/** What failed to load, with when; tried again after a while or when back online. */
 	const failed = new Map<string, number>();
+	let waiting = false;
 	const refresh = () => {
 		if (!view) return;
-		// Not while an input method is composing text: then once it is done.
+		// Not while an input method is composing text: then once, when it is done.
 		if (view.composing) {
-			view.dom.addEventListener('compositionend', () => setTimeout(refresh), { once: true });
+			if (waiting) return;
+			waiting = true;
+			view.dom.addEventListener(
+				'compositionend',
+				() =>
+					setTimeout(() => {
+						waiting = false;
+						refresh();
+					}),
+				{ once: true }
+			);
 			return;
 		}
 		// Not an edit: other plugins may append to it (a trailing paragraph), unseen.
@@ -124,17 +142,20 @@ function highlightPlugin(options: CodeBlockOptions): Plugin<DecorationSet> {
 				.setMeta('preventUpdate', true)
 		);
 	};
-	const request = (id: string, load: () => Promise<unknown>) => {
+	const request = (id: string, load: () => Promise<Loaded>) => {
 		if (pending.has(id)) return;
 		const at = failed.get(id);
 		if (at !== undefined && Date.now() - at < RETRY) return;
 		pending.add(id);
-		// Once something has loaded, everything is highlighted again.
+		// Once something has loaded, everything is highlighted again; what did not is tried
+		// again later.
 		void Promise.resolve()
 			.then(load)
-			.then(async () => {
+			.then(async (loaded) => {
+				if (loaded === 'all') failed.delete(id);
+				else failed.set(id, Date.now());
+				if (loaded === 'none') return;
 				tools ??= await loadHighlighter();
-				failed.delete(id);
 				refresh();
 			})
 			.catch(() => failed.set(id, Date.now()))

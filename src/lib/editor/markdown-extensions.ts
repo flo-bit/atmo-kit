@@ -119,14 +119,18 @@ const TargetLink = Link.extend<TargetLinkOptions>({
 		const url = HTMLAttributes.href;
 		if (isLinkTarget(url, targets)) {
 			const href = linkTargetHref(url, targets);
+			// A new tab and `rel` only for a web address; an app route opens in place.
+			const external = !!href && !!safeHttpUrl(href);
+			const attributes = mergeAttributes(this.options.HTMLAttributes, HTMLAttributes);
 			return [
 				'a',
-				mergeAttributes(this.options.HTMLAttributes, {
-					...HTMLAttributes,
+				{
+					...attributes,
 					href,
-					target: href && safeHttpUrl(href) ? HTMLAttributes.target : null,
+					target: external ? attributes.target : null,
+					rel: external ? attributes.rel : null,
 					'data-link-target': url
-				}),
+				},
 				0
 			];
 		}

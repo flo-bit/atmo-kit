@@ -158,10 +158,20 @@ describe('code blocks, edge cases', () => {
 		// Auto uses what loaded, though one of its languages failed.
 		await expect.poll(() => spans('.hljs-keyword')).toContain('foo');
 		const calls = broken.mock.calls.length;
+		let refreshes = 0;
+		const dispatch = editor().view.dispatch.bind(editor().view);
+		editor().view.dispatch = (tr) => {
+			if (tr.getMeta('preventUpdate') && !tr.docChanged) refreshes++;
+			dispatch(tr);
+		};
+		// Typing in the explicit block, then in the Auto one: no new tries, no extra refreshes.
 		editor().commands.focus('end');
+		await userEvent.keyboard('xyz');
+		editor().commands.focus(4);
 		await userEvent.keyboard('xyz');
 		await new Promise((resolve) => setTimeout(resolve, 100));
 		expect(broken.mock.calls.length).toBe(calls);
+		expect(refreshes).toBe(0);
 		// Back online: tried again.
 		window.dispatchEvent(new Event('online'));
 		await expect.poll(() => broken.mock.calls.length).toBeGreaterThan(calls);
