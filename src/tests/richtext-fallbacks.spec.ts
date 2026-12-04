@@ -232,7 +232,6 @@ describe('fallbacks', () => {
 		[`[^${'x'.repeat(101)}]\n\n[^${'x'.repeat(101)}]: note`, 'footnote'],
 		['text\n\n[unused]: https://example.com', 'definition'],
 		['[a][x]\n\n[x]: /one\n[x]: /two', 'definition'],
-		['```js title="a.js"\nx\n```', 'codeMeta'],
 		['<b>bold</b>', 'html']
 	])('names what it gave up on: %#', (text, reason) => {
 		const document = parseMarkdown(text, { article: true });

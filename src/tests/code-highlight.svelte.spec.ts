@@ -61,6 +61,20 @@ describe('code highlighting in the article editor', () => {
 		).toBeNull();
 	});
 
+	it('keeps the rest of the info string when the language changes', async () => {
+		const { text } = await setup('```ts tab="TypeScript" {1}\nlet a = 1;\n```');
+		const menu = page.getByRole('combobox', { name: 'Language' });
+		await expect.element(menu).toHaveValue('typescript');
+		await expect.poll(() => spans('.hljs-keyword')).toEqual(['let']);
+		await menu.selectOptions('javascript');
+		await expect.poll(text).toBe('```javascript tab="TypeScript" {1}\nlet a = 1;\n```');
+		// Without a language it cannot be written, and comes back with one.
+		await menu.selectOptions('');
+		await expect.poll(text).toBe('```\nlet a = 1;\n```');
+		await menu.selectOptions('python');
+		await expect.poll(text).toBe('```python tab="TypeScript" {1}\nlet a = 1;\n```');
+	});
+
 	it('copies the code', async () => {
 		const writeText = vi.fn(async () => {});
 		vi.spyOn(navigator.clipboard, 'writeText').mockImplementation(writeText);

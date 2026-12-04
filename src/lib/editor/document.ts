@@ -243,7 +243,7 @@ function blockContent(
 				return [
 					{
 						type: 'codeBlock',
-						attrs: { language: block.lang ?? null },
+						attrs: { language: block.lang ?? null, ...(block.meta ? { meta: block.meta } : {}) },
 						...(block.value ? { content: [{ type: 'text', text: block.value }] } : {})
 					}
 				];
@@ -482,13 +482,15 @@ function blockNodes(
 			}
 			case 'codeBlock': {
 				const lang = typeof node.attrs?.language === 'string' ? node.attrs.language : '';
+				const meta = string(node.attrs?.meta);
 				const value = (node.content ?? []).map((child) => child.text ?? '').join('');
 				if (lang === MATH) return [{ type: 'math', value }];
 				return [
 					{
 						type: 'codeBlock',
-						value: (node.content ?? []).map((child) => child.text ?? '').join(''),
-						...(lang ? { lang } : {})
+						value,
+						...(lang ? { lang } : {}),
+						...(lang && meta ? { meta } : {})
 					}
 				];
 			}

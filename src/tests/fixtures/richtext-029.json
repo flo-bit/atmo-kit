@@ -96,7 +96,7 @@
 	},
 	{
 		"text": "```js title=\"a\"\nx\n```",
-		"article": "```js\nx\n```",
-		"plain": "```js\nx\n```"
+		"article": "```js title=\"a\"\nx\n```",
+		"plain": "```js title=\"a\"\nx\n```"
 	}
 ]

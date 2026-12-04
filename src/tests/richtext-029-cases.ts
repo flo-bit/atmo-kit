@@ -1,4 +1,7 @@
-/** Texts whose Markdown, without the keep options, must be written exactly as Kit 0.29 wrote it. */
+/**
+ * Texts whose Markdown, without the keep options, must be written exactly as Kit 0.29 wrote it.
+ * Since 0.31 a code fence's whole info string is kept (the fixture has it).
+ */
 export const cases = [
 	'+++\na = 1\n+++',
 	'+++\ntitle = "x"\n+++\n\nBody',
