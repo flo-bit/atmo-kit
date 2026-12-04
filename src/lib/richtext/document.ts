@@ -16,7 +16,61 @@ export type RichTextDocument = {
 	/** Plain-text documents preserve whitespace; Markdown documents use explicit breaks. */
 	markdown: boolean;
 	children: RichTextBlock[];
+	/**
+	 * From `parseMarkdown`: `false` when the parser gave up on part of the text, which
+	 * `fallbacks` lists. Absent when it read everything.
+	 */
+	complete?: false;
+	fallbacks?: MarkdownFallback[];
 };
+
+/**
+ * Why `parseMarkdown` did not read part of a text as written:
+ *
+ * - `length`, `delimiters`, `containers`, `indent`: past a whole-page limit (too long, too many
+ *   `*` `_` `~` `[`, a line with too many quote and list markers, a list indented too far); the
+ *   whole text is plain text.
+ * - `depth`: nested deeper than the parser goes; that part is its source, as text.
+ * - `tableCells`: past the cells a document may have; that table is its source, as text.
+ * - `link`: a link whose destination is not kept (`javascript:`, or one the app did not allow),
+ *   a link inside a link, or one without a label; its label is kept as text.
+ * - `linkTitle`: a link's title (`[a](b "title")`), which is not kept.
+ * - `image`: an image left out or shown as a link (not directly in a paragraph, a destination
+ *   that is not kept, or any image outside article Markdown), or one with text around it in its
+ *   paragraph, which becomes a block of its own.
+ * - `footnote`: a footnote whose label is not kept (over 100 characters, or with `^`).
+ * - `definition`: a reference definition nothing uses, or a second one for the same label.
+ * - `codeMeta`: what follows the language of a code block (```` ```js title="a" ````).
+ * - `frontMatter`: `---` … `---` (or `+++`) at the start, read as a rule and a heading.
+ * - `lineEndings`: `\r\n` or `\r`; written back as `\n`, with the `\r` left in the text.
+ * - `html`: raw HTML, shown as text.
+ * - `unsupported`: other syntax shown as written.
+ * - `editor`: only from `RichTextEditor`: the editor would write the document differently.
+ */
+export type MarkdownFallbackReason =
+	| 'length'
+	| 'delimiters'
+	| 'containers'
+	| 'indent'
+	| 'depth'
+	| 'tableCells'
+	| 'link'
+	| 'linkTitle'
+	| 'image'
+	| 'footnote'
+	| 'definition'
+	| 'codeMeta'
+	| 'frontMatter'
+	| 'lineEndings'
+	| 'html'
+	| 'unsupported'
+	| 'editor';
+
+/**
+ * One place `parseMarkdown` gave up; `offset` is where in the text it starts, when known. At
+ * most 100 are listed, besides the first of each reason.
+ */
+export type MarkdownFallback = { reason: MarkdownFallbackReason; offset?: number };
 
 export type RichTextBlock =
 	| { type: 'paragraph'; children: RichTextInline[] }

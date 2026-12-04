@@ -18,7 +18,12 @@
 	} from '@sketchyicons/svelte';
 	import Icon from '../components/Icon.svelte';
 	import { safeHttpUrl } from '../urls.js';
-	import { isLinkTarget, linkTargetHref } from '../richtext/link-targets.js';
+	import {
+		isKeptTarget,
+		isLinkTarget,
+		linkTargetHref,
+		relativeLink
+	} from '../richtext/link-targets.js';
 	import {
 		ARTICLE_COMMANDS,
 		ARTICLE_MARKS,
@@ -82,6 +87,14 @@
 			undo: editor.can().undo(),
 			redo: editor.can().redo()
 		};
+	});
+
+	/** The app's commands that apply here, for the touch toolbar. */
+	let tools = $derived.by(() => {
+		void version;
+		return coarse && focused
+			? availableCommands(editor, context).filter((item) => item.id.startsWith('app:'))
+			: [];
 	});
 
 	/** What the block can become here; read while the list is open. */
@@ -208,7 +221,9 @@
 		if (!typed) return removeLink();
 		const href = isLinkTarget(typed, context.linkTargets)
 			? typed
-			: safeHttpUrl(/^[a-z][a-z0-9+.-]*:/i.test(typed) ? typed : `https://${typed}`);
+			: /^(?:\/(?!\/)|#|\?|\.\.?\/)/.test(typed) && relativeLink(typed)
+				? typed
+				: safeHttpUrl(/^[a-z][a-z0-9+.-]*:/i.test(typed) ? typed : `https://${typed}`);
 		if (!href) return void (invalid = true);
 		linking = false;
 		const chain = editor.chain().focus();
@@ -325,7 +340,7 @@
 				{#if now.href}{@render button('Remove link', Unlink, removeLink)}{/if}
 			</form>
 		{:else if mode === 'preview'}
-			{@const href = isLinkTarget(now.href, context.linkTargets)
+			{@const href = isKeptTarget(now.href, context.linkTargets)
 				? linkTargetHref(now.href, context.linkTargets)
 				: safeHttpUrl(now.href)}
 			{@const external = !!href && !!safeHttpUrl(href)}
@@ -430,6 +445,16 @@
 			{#if context.pickImages}
 				{@render button('Image', Image, () => context.pickImages?.(), undefined, false, 18)}
 			{/if}
+			{#each tools as item (item.id)}
+				{@render button(
+					item.label,
+					item.icon,
+					() => runCommand(editor, item, context),
+					undefined,
+					false,
+					18
+				)}
+			{/each}
 			<span class={rule}></span>
 		{/if}
 		{@render button(

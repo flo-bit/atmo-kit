@@ -205,6 +205,28 @@ language is guessed in the editor (Auto); to show it highlighted when reading to
 `ArticleEditor`, keep links whose destination is not a web address, such as at-URIs of the
 app's own pages. See [Link targets](social.md#link-targets).
 
+Relative links (`/docs`, `other.md`, `#heading`) are kept in the text and shown as text unless
+`linkTargets.relative` says where they lead.
+
+## Developer notes
+
+Text written elsewhere, such as a folder of `.md` files, opens as rich text: inline code keeps
+its link and formatting (``**`x`**``, ``[`api`](api.md)``), relative links are kept, and a copied
+selection is Markdown. When the parser cannot keep a text as written, `onincomplete` on
+`ArticleEditor` hears about it first and can keep the editor from changing it; see
+[When the parser gives up](social.md#when-the-parser-gives-up).
+
+```svelte
+<ArticleEditor
+	bind:text
+	linkTargets={{ relative: (url) => notePath(url) }}
+	onincomplete={() => {
+		showSource = true;
+		return false;
+	}}
+/>
+```
+
 ## Link embed
 
 Shows links to article pages as article cards, in `RichText`, `RichTextEditor` and posts:

@@ -194,7 +194,13 @@ export { default as PostContent } from './components/PostContent.svelte';
 export { safeHttpUrl, safeLinkHref } from './urls.js';
 export { default as RichText } from './components/RichText.svelte';
 export type { RichTextProps } from './components/RichText.svelte';
-export type { RichTextDocument, RichTextLinkOptions } from './richtext/document.js';
+export type { EditorCommand } from './editor/article-commands.js';
+export type {
+	MarkdownFallback,
+	MarkdownFallbackReason,
+	RichTextDocument,
+	RichTextLinkOptions
+} from './richtext/document.js';
 export {
 	isLinkTarget,
 	linkTargetHref,

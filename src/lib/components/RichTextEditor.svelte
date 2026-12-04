@@ -27,9 +27,11 @@
 	import type { LinkEmbed } from '../embeds/types.js';
 	import { parsePlainText } from '../richtext/plain.js';
 	import { bareLinkTarget, type LinkTargets } from '../richtext/link-targets.js';
-	import { isBareAtUri } from '../richtext/document.js';
+	import { isBareAtUri, type MarkdownFallback } from '../richtext/document.js';
+	import type { RichTextDocument } from '../richtext/document.js';
 	import { flushOnLeave } from '../editor/defer.js';
 	import type { CodeLanguage } from '../richtext/code-languages.js';
+	import type { EditorCommand } from '../editor/article-commands.js';
 	import { mentionSuggestions } from '../social/mention-suggestions.svelte.js';
 	import type { PreferredSocialClient } from '../social/preferred-client.js';
 	import { editorJsonToBlueskyPost, type Facet } from '../social/richtext.js';
@@ -80,6 +82,11 @@
 		 */
 		menus?: boolean;
 		/**
+		 * With `menus`: the app's own commands, after the kit's in the `/` menu (found by label,
+		 * `id` and `keywords`) and in the touch toolbar. Read when the menu opens.
+		 */
+		commands?: readonly EditorCommand[];
+		/**
 		 * Show an embeddable link alone on its line as its embed, as `RichText` does: `true` for
 		 * the app's embeds (see `setLinkEmbeds`) or an explicit list.
 		 */
@@ -110,6 +117,15 @@
 		 * Read once, when the editor is created.
 		 */
 		deferUpdates?: boolean;
+		/**
+		 * With `markdown`: called when the editor is given a text it cannot keep as written: the
+		 * parser gave up on part of it (`parseMarkdown`'s `fallbacks`), or the editor would write
+		 * it back differently (`{ reason: 'editor' }`), and when an edit takes the text past the
+		 * parser's limits. Return `true` to edit it anyway. Otherwise the editor shows it
+		 * read-only and writes nothing back, so the app can offer its source instead. Without
+		 * this, such text is edited as it was read. Read once, when the editor is created.
+		 */
+		onincomplete?: (fallbacks: MarkdownFallback[]) => boolean | void;
 		singleLine?: boolean;
 		disabled?: boolean;
 		/** Enables @-mention suggestions. */
@@ -128,11 +144,13 @@
 		markdown = false,
 		images,
 		menus = false,
+		commands,
 		embeds = false,
 		linkTargets,
 		highlightCode = true,
 		codeLanguages: extraLanguages,
 		deferUpdates = false,
+		onincomplete,
 		singleLine = false,
 		disabled = false,
 		searchActors,
@@ -165,9 +183,12 @@
 	/** What the menus' commands can use; read when a command runs. */
 	const commandContext = {
 		get pickImages() {
-			return images?.upload && !disabled ? () => picker?.click() : undefined;
+			return images?.upload && !disabled && !refused ? () => picker?.click() : undefined;
 		},
-		linkTargets: targets
+		linkTargets: targets,
+		get commands() {
+			return commands;
+		}
 	};
 	const imageSrc = (url: string) => safeHttpUrl(url) ?? images?.src?.(url);
 
@@ -207,8 +228,8 @@
 		change(image.position, node.attrs, node.nodeSize);
 	}
 
-	function load(text: string, textFacets?: unknown): JSONContent {
-		const document = markdownTools
+	function parse(text: string, textFacets?: unknown): RichTextDocument {
+		return markdownTools
 			? markdownTools.parseMarkdown(text, {
 					facets: textFacets,
 					detectLinks: true,
@@ -217,12 +238,55 @@
 					linkTargets: targets
 				})
 			: parsePlainText(text, { facets: textFacets });
-		const content = documentToEditor(document, embedList.length ? isEmbed : undefined);
+	}
+
+	function content(document: RichTextDocument): JSONContent {
+		const json = documentToEditor(document, embedList.length ? isEmbed : undefined);
 		// Leave somewhere to type after a trailing embed, image or table.
-		const last = content.content?.at(-1)?.type;
+		const last = json.content?.at(-1)?.type;
 		if (last === LINK_EMBED || last === IMAGE || last === 'table')
-			content.content!.push({ type: 'paragraph' });
-		return content;
+			json.content!.push({ type: 'paragraph' });
+		return json;
+	}
+
+	function load(text: string, textFacets?: unknown): JSONContent {
+		return content(parse(text, textFacets));
+	}
+
+	const checkIncomplete = untrack(() => onincomplete);
+	/** Set when the app declined to edit a text the editor cannot keep: nothing is written. */
+	let refused = $state(false);
+
+	/** Loads a text the app gave, asking the app first when it cannot be kept as written. */
+	function open(text: string, textFacets?: unknown): JSONContent {
+		const document = parse(text, textFacets);
+		const json = content(document);
+		refused = false;
+		if (!checkIncomplete || !markdownTools || !text) return json;
+		const fallbacks = document.fallbacks ? [...document.fallbacks] : [];
+		if (!fallbacks.length && !keeps(document, json)) fallbacks.push({ reason: 'editor' });
+		if (fallbacks.length) refused = !ask(fallbacks);
+		return json;
+	}
+
+	/**
+	 * Whether the editor keeps a document: its content means the same, and so does the Markdown
+	 * the editor writes from it once read again.
+	 */
+	function keeps(document: RichTextDocument, json: JSONContent): boolean {
+		const tools = markdownTools!;
+		const edited = editorToDocument(json, targets);
+		if (!tools.sameRichText(document, edited)) return false;
+		const written = tools.richTextToMarkdown(edited, { article });
+		return tools.sameRichText(document, parse(written));
+	}
+
+	function ask(fallbacks: MarkdownFallback[]): boolean {
+		try {
+			return checkIncomplete?.(fallbacks) === true;
+		} catch {
+			return false;
+		}
 	}
 
 	function read(json: JSONContent): RichTextEditorContent {
@@ -249,12 +313,16 @@
 	const MAX_WAIT = 2000;
 
 	function write(instance: Editor): void {
+		if (refused) return;
 		const start = performance.now();
 		const content = read(instance.getJSON());
 		slow = performance.now() - start >= SLOW ? slow + 1 : 0;
 		current = content.text;
 		value = content.text;
 		onupdate?.(content);
+		// The text is written as it is; read again, the parser would give up on it.
+		const limit = checkIncomplete && markdownTools?.markdownLimit(content.text, article);
+		if (limit && !ask([limit])) refused = true;
 	}
 
 	function changed(instance: Editor): void {
@@ -264,6 +332,14 @@
 		clearTimeout(timer);
 		const wait = Math.max(0, Math.min(PAUSE, since + MAX_WAIT - performance.now()));
 		timer = setTimeout(flush, wait);
+	}
+
+	/**
+	 * Whether the editor shows a text it does not write, because `onincomplete` declined it.
+	 * Images cannot be added then; an app disables its own controls that change the text.
+	 */
+	export function isRefused(): boolean {
+		return refused;
 	}
 
 	/**
@@ -289,7 +365,8 @@
 	/** Store files with `images.upload` and insert them at `position`, or at the cursor. */
 	export async function insertImages(files: readonly File[], position?: number): Promise<void> {
 		const upload = images?.upload;
-		if (!editor || !article || !upload || disabled) return;
+		// Nothing is stored for a text the editor does not write.
+		if (!editor || !article || !upload || disabled || refused) return;
 		const instance = editor;
 		// A file the app could not store is left out; telling the user is up to `upload`.
 		const stored = (await Promise.allSettled(files.map((file) => upload(file)))).flatMap(
@@ -298,7 +375,7 @@
 					? [{ type: IMAGE, attrs: { url: result.value, alt: '', title: '' } }]
 					: []
 		);
-		if (instance.isDestroyed || !stored.length) return;
+		if (instance.isDestroyed || !stored.length || refused || !instance.isEditable) return;
 		const at = Math.min(position ?? instance.state.selection.to, instance.state.doc.content.size);
 		instance.chain().focus().insertContentAt(at, stored).run();
 	}
@@ -360,10 +437,10 @@
 	// The same look as `RichText`, so that what is typed is what will be shown.
 	// Nothing here reaches into an embed, which brings its own lists, links and code.
 	const markdownClass =
-		'space-y-3 leading-relaxed whitespace-pre-wrap [&_strong:not([data-link-embed]_*)]:font-semibold [&_h1:not([data-link-embed]_*)]:text-xl [&_h2:not([data-link-embed]_*)]:text-lg [&_:is(h1,h2,h3,h4,h5,h6):not([data-link-embed]_*)]:leading-snug [&_:is(h1,h2,h3,h4,h5,h6):not([data-link-embed]_*)]:font-semibold [&_blockquote:not([data-link-embed]_*)]:space-y-3 [&_blockquote:not([data-link-embed]_*)]:border-l-2 [&_blockquote:not([data-link-embed]_*)]:border-base-300 [&_blockquote:not([data-link-embed]_*)]:pl-4 dark:[&_blockquote:not([data-link-embed]_*)]:border-[color-mix(in_srgb,var(--base-800)_80%,var(--base-950))] [&_:is(ul,ol):not([data-link-embed]_*)]:space-y-1 [&_:is(ul,ol):not([data-link-embed]_*)]:pl-6 [&_ul:not([data-link-embed]_*)]:list-disc [&_ol:not([data-link-embed]_*)]:list-decimal [&_li:not([data-link-embed]_*)]:space-y-3 [&_:not(pre)>code:not([data-link-embed]_*)]:rounded [&_:not(pre)>code:not([data-link-embed]_*)]:bg-[color-mix(in_srgb,var(--base-100)_75%,var(--base-200))] [&_:not(pre)>code:not([data-link-embed]_*)]:px-1 [&_:not(pre)>code:not([data-link-embed]_*)]:py-0.5 [&_:not(pre)>code:not([data-link-embed]_*)]:font-mono [&_:not(pre)>code:not([data-link-embed]_*)]:text-[0.875em] dark:[&_:not(pre)>code:not([data-link-embed]_*)]:bg-base-950 [&_pre:not([data-link-embed]_*)]:overflow-x-auto [&_pre:not([data-link-embed]_*)]:rounded-md [&_pre:not([data-link-embed]_*)]:bg-[color-mix(in_srgb,var(--base-100)_75%,var(--base-200))] [&_pre:not([data-link-embed]_*)]:p-3 [&_pre:not([data-link-embed]_*)]:font-mono [&_pre:not([data-link-embed]_*)]:text-[0.875em] dark:[&_pre:not([data-link-embed]_*)]:bg-base-950 [&_hr:not([data-link-embed]_*)]:border-base-300 dark:[&_hr:not([data-link-embed]_*)]:border-[color-mix(in_srgb,var(--base-800)_80%,var(--base-950))] [&_a:not([data-link-embed]_*)]:text-accent-700 [&_a:not([data-link-embed]_*)]:underline [&_a:not([data-link-embed]_*)]:decoration-accent-700/40 [&_a:not([data-link-embed]_*)]:underline-offset-2 dark:[&_a:not([data-link-embed]_*)]:text-accent-300 dark:[&_a:not([data-link-embed]_*)]:decoration-accent-300/40 [&[contenteditable=true]_[data-image]]:cursor-pointer [&_[data-image]]:whitespace-normal [&_[data-image]>img]:mx-auto [&_[data-image]>img]:max-w-full [&_[data-image]>img]:rounded-md [&_[data-image]>figcaption]:mt-2 [&_[data-image]>figcaption]:text-center [&_[data-image]>figcaption]:text-sm [&_[data-image]>figcaption]:text-base-600 dark:[&_[data-image]>figcaption]:text-base-400 [&_.tableWrapper]:overflow-x-auto [&_table]:border-collapse [&_table]:text-left [&_table]:whitespace-normal [&_:is(th,td)]:border [&_:is(th,td)]:border-base-300 [&_:is(th,td)]:px-3 [&_:is(th,td)]:py-1.5 [&_:is(th,td)]:align-top [&_:is(th,td)]:min-w-16 dark:[&_:is(th,td)]:border-[color-mix(in_srgb,var(--base-800)_80%,var(--base-950))] [&_th]:font-semibold [&_.selectedCell]:bg-accent-500/10';
+		'space-y-3 leading-relaxed whitespace-pre-wrap [&_strong:not([data-link-embed]_*)]:font-semibold [&_h1:not([data-link-embed]_*)]:text-xl [&_h2:not([data-link-embed]_*)]:text-lg [&_:is(h1,h2,h3,h4,h5,h6):not([data-link-embed]_*)]:leading-snug [&_:is(h1,h2,h3,h4,h5,h6):not([data-link-embed]_*)]:font-semibold [&_blockquote:not([data-link-embed]_*)]:space-y-3 [&_blockquote:not([data-link-embed]_*)]:border-l-2 [&_blockquote:not([data-link-embed]_*)]:border-base-300 [&_blockquote:not([data-link-embed]_*)]:pl-4 dark:[&_blockquote:not([data-link-embed]_*)]:border-[color-mix(in_srgb,var(--base-800)_80%,var(--base-950))] [&_:is(ul,ol):not([data-link-embed]_*)]:space-y-1 [&_:is(ul,ol):not([data-link-embed]_*)]:pl-6 [&_ul:not([data-link-embed]_*)]:list-disc [&_ol:not([data-link-embed]_*)]:list-decimal [&_li:not([data-link-embed]_*)]:space-y-3 [&_:not(pre)>code:not([data-link-embed]_*)]:rounded [&_:not(pre)>code:not([data-link-embed]_*)]:bg-[color-mix(in_srgb,var(--base-100)_75%,var(--base-200))] [&_:not(pre)>code:not([data-link-embed]_*)]:px-1 [&_:not(pre)>code:not([data-link-embed]_*)]:py-0.5 [&_:not(pre)>code:not([data-link-embed]_*)]:font-mono [&_:not(pre)>code:not([data-link-embed]_*)]:text-[0.875em] dark:[&_:not(pre)>code:not([data-link-embed]_*)]:bg-base-950 [&_pre:not([data-link-embed]_*)]:overflow-x-auto [&_pre:not([data-link-embed]_*)]:rounded-md [&_pre:not([data-link-embed]_*)]:bg-[color-mix(in_srgb,var(--base-100)_75%,var(--base-200))] [&_pre:not([data-link-embed]_*)]:p-3 [&_pre:not([data-link-embed]_*)]:font-mono [&_pre:not([data-link-embed]_*)]:text-[0.875em] dark:[&_pre:not([data-link-embed]_*)]:bg-base-950 [&_hr:not([data-link-embed]_*)]:border-base-300 dark:[&_hr:not([data-link-embed]_*)]:border-[color-mix(in_srgb,var(--base-800)_80%,var(--base-950))] [&_a:not([data-link-embed]_*)]:text-accent-700 [&_a:not([data-link-embed]_*)]:underline [&_a:not([data-link-embed]_*)]:decoration-accent-700/40 [&_a:not([data-link-embed]_*)]:underline-offset-2 dark:[&_a:not([data-link-embed]_*)]:text-accent-300 dark:[&_a:not([data-link-embed]_*)]:decoration-accent-300/40 [&_a[data-link-target]:not([href])]:text-inherit! [&_a[data-link-target]:not([href])]:decoration-dotted dark:[&_a[data-link-target]:not([href])]:text-inherit! [&[contenteditable=true]_[data-image]]:cursor-pointer [&_[data-image]]:whitespace-normal [&_[data-image]>img]:mx-auto [&_[data-image]>img]:max-w-full [&_[data-image]>img]:rounded-md [&_[data-image]>figcaption]:mt-2 [&_[data-image]>figcaption]:text-center [&_[data-image]>figcaption]:text-sm [&_[data-image]>figcaption]:text-base-600 dark:[&_[data-image]>figcaption]:text-base-400 [&_.tableWrapper]:overflow-x-auto [&_table]:border-collapse [&_table]:text-left [&_table]:whitespace-normal [&_:is(th,td)]:border [&_:is(th,td)]:border-base-300 [&_:is(th,td)]:px-3 [&_:is(th,td)]:py-1.5 [&_:is(th,td)]:align-top [&_:is(th,td)]:min-w-16 dark:[&_:is(th,td)]:border-[color-mix(in_srgb,var(--base-800)_80%,var(--base-950))] [&_th]:font-semibold [&_.selectedCell]:bg-accent-500/10';
 	// Task lists, math and footnotes of article Markdown.
 	const articleClass =
-		"[&_li[data-task]]:relative [&_li[data-task]]:list-none [&_li[data-task]]:before:absolute [&_li[data-task]]:before:-left-5 [&_li[data-task=false]]:before:content-['☐'] [&_li[data-task=true]]:before:content-['☑'] [&_ul[data-type=taskList]]:list-none! [&_ul[data-type=taskList]]:pl-0! [&_ul[data-type=taskList]>li]:flex [&_ul[data-type=taskList]>li]:gap-2 [&_ul[data-type=taskList]>li>label]:mt-0.5 [&_ul[data-type=taskList]>li>div]:min-w-0 [&_ul[data-type=taskList]>li>div]:flex-1 [&_ul[data-type=taskList]>li>div]:space-y-3 [&_ul[data-type=taskList]_input]:accent-accent-600 [&_[data-math]]:font-mono [&_[data-math]]:text-[0.875em] [&_[data-math]]:text-accent-700 [&_[data-math]]:before:content-['$'] [&_[data-math]]:after:content-['$'] [&_[data-math]]:before:opacity-50 [&_[data-math]]:after:opacity-50 dark:[&_[data-math]]:text-accent-300 [&_[data-footnote-ref]]:text-accent-700 dark:[&_[data-footnote-ref]]:text-accent-300 [&_[data-footnote]]:relative [&_[data-footnote]]:space-y-3 [&_[data-footnote]]:pl-10 [&_[data-footnote]]:text-[0.9em] [&_[data-footnote]]:before:absolute [&_[data-footnote]]:before:left-0 [&_[data-footnote]]:before:text-base-500 [&_[data-footnote]]:before:content-['['_attr(data-footnote)_']']";
+		"[&_li[data-task]]:relative [&_li[data-task]]:list-none [&_li[data-task]]:before:absolute [&_li[data-task]]:before:-left-5 [&_li[data-task=false]]:before:content-['☐'] [&_li[data-task=true]]:before:content-['☑'] [&_ul[data-type=taskList]]:list-none! [&_ul[data-type=taskList]]:pl-0! [&_ul[data-type=taskList]>li]:flex [&_ul[data-type=taskList]>li]:gap-2 [&_ul[data-type=taskList]>li>label]:my-0! [&_ul[data-type=taskList]>li>div]:min-w-0 [&_ul[data-type=taskList]>li>div]:flex-1 [&_ul[data-type=taskList]>li>div]:space-y-3 [&_ul[data-type=taskList]_input]:accent-accent-600 [&_[data-math]]:font-mono [&_[data-math]]:text-[0.875em] [&_[data-math]]:text-accent-700 [&_[data-math]]:before:content-['$'] [&_[data-math]]:after:content-['$'] [&_[data-math]]:before:opacity-50 [&_[data-math]]:after:opacity-50 dark:[&_[data-math]]:text-accent-300 [&_[data-footnote-ref]]:text-accent-700 dark:[&_[data-footnote-ref]]:text-accent-300 [&_[data-footnote]]:relative [&_[data-footnote]]:space-y-3 [&_[data-footnote]]:pl-10 [&_[data-footnote]]:text-[0.9em] [&_[data-footnote]]:before:absolute [&_[data-footnote]]:before:left-0 [&_[data-footnote]]:before:text-base-500 [&_[data-footnote]]:before:content-['['_attr(data-footnote)_']']";
 
 	// An empty line says how to get the menu, while it is the one being written.
 	const hintClass =
@@ -415,11 +492,11 @@
 							: { allow: () => false }
 					})
 				],
-				content: load(
+				content: open(
 					untrack(() => value),
 					untrack(() => facets)
 				),
-				editable: !disabled,
+				editable: !untrack(() => disabled || refused),
 				editorProps: {
 					// The line being written stays clear of the toolbar along the bottom of a touch screen.
 					...(menuTools
@@ -452,6 +529,37 @@
 						!event.isComposing &&
 						!view.dom.getAttribute('aria-activedescendant'),
 					transformPastedText: (text) => (singleLine ? text.replace(/[\r\n]+/g, ' ') : text),
+					// A copied selection is the Markdown it stands for, which a paste reads back.
+					clipboardTextSerializer: (slice, view) => {
+						const { from, to } = view.state.selection;
+						const plain = slice.content.textBetween(0, slice.content.size, '\n\n');
+						const start = view.state.doc.resolve(from);
+						if (
+							!markdownTools ||
+							(start.parent.type.spec.code && start.sameParent(view.state.doc.resolve(to)))
+						)
+							return plain;
+						// Part of one block (a list item, a table cell, a quote) is its text, not a new
+						// list, table or quote: when the slice holds a single path down to one textblock,
+						// open on both sides, only that block's content is written.
+						let content = slice.content;
+						let node = content.childCount === 1 ? content.firstChild : null;
+						let depth = 0;
+						while (node && !node.isTextblock && node.childCount === 1) {
+							node = node.firstChild;
+							depth++;
+						}
+						if (node?.isTextblock && slice.openStart > depth && slice.openEnd > depth)
+							content = node.content;
+						const nodes = content.toJSON() ?? [];
+						// Part of one line is inline content; it is written as a paragraph.
+						const inline = content.firstChild?.isInline;
+						const document = editorToDocument(
+							{ type: 'doc', content: inline ? [{ type: 'paragraph', content: nodes }] : nodes },
+							targets
+						);
+						return markdownTools.richTextToMarkdown(document, { article }) || plain;
+					},
 					// Accept text only, read as Markdown where the editor supports it.
 					handlePaste: (_view, event) => {
 						const files = imageFiles(event.clipboardData);
@@ -520,13 +628,14 @@
 			current = value;
 			currentFacets = facetsKey;
 			imageOpen = false;
-			editor.commands.setContent(load(value, facets), { emitUpdate: false });
+			editor.commands.setContent(open(value, facets), { emitUpdate: false });
 		}
 	});
 	$effect(() => {
-		editor?.setEditable(!disabled, false);
-		editor?.view.dom.setAttribute('aria-disabled', String(disabled));
-		if (disabled) imageOpen = false;
+		const locked = disabled || refused;
+		editor?.setEditable(!locked, false);
+		editor?.view.dom.setAttribute('aria-disabled', String(locked));
+		if (locked) imageOpen = false;
 	});
 </script>
 

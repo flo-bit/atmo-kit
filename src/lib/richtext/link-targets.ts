@@ -21,7 +21,7 @@ export type LinkTargets = {
 	 * Which destinations to keep: URI schemes (`['at']` keeps `at://…` and `at:space/…`), or a
 	 * predicate. Syntax only, no IO. `javascript:`, `data:` and the like are never kept.
 	 */
-	match: readonly string[] | ((url: string) => boolean);
+	match?: readonly string[] | ((url: string) => boolean);
 	/**
 	 * Where such a link leads in this app, e.g. its own route. Only what this returns becomes an
 	 * `href`, and only when it passes `safeLinkHref` (a path, `#…`, HTTP(S), `mailto:`, `tel:`).
@@ -30,6 +30,12 @@ export type LinkTargets = {
 	href?: (url: string) => string | undefined;
 	/** Renders such a link in a sentence when reading, e.g. as a chip. */
 	component?: Component<LinkTargetProps>;
+	/**
+	 * Where a relative link leads (`/docs`, `other.md`, `../a.md#b`, `#heading`, `?q=1`). Such
+	 * links are always kept in the document and the Markdown; without this they are shown as
+	 * text. Only what this returns becomes an `href`, and only when it passes `safeLinkHref`.
+	 */
+	relative?: (url: string) => string | undefined;
 };
 
 const NEVER = new Set(['javascript', 'vbscript', 'data', 'file', 'blob', 'filesystem', 'about']);
@@ -59,35 +65,67 @@ export function bareTarget(text: unknown): string | undefined {
 	return url;
 }
 
+/**
+ * A relative reference, as written: a path, `#fragment` or `?query` without a scheme (`/docs`,
+ * `other.md`, `../a.md#b`). Not one: anything with a scheme, a network path (`//host`, or with
+ * a backslash, which browsers read as a slash), spaces at either end, and control, invisible or
+ * format characters, which could hide a scheme. It is never an `href` by itself.
+ */
+export function relativeLink(url: unknown): string | undefined {
+	if (typeof url !== 'string' || !url || url.length > 2048) return undefined;
+	if (SCHEME.test(url) || url.startsWith('//') || url.includes('\\')) return undefined;
+	// Percent-encoded slashes and backslashes at the start are a network path once decoded.
+	if (/^(?:\/|%2f|%5c)(?:\/|%2f|%5c)/i.test(url)) return undefined;
+	if (/^\s|\s$/u.test(url) || INVISIBLE.test(url)) return undefined;
+	return url;
+}
+
+/** Control characters, and invisible or format ones (zero-width, bidi controls, BOM). */
+const INVISIBLE =
+	/\p{Cc}|\p{Cf}|\p{Variation_Selector}|[\u00ad\u115f\u1160\u3164\uffa0]|\u034f|\u17b4|\u17b5/u;
+
 /** Whether `url` is a destination `targets` keeps: a `bareTarget`, exactly, that the app matches. */
 export function isLinkTarget(url: unknown, targets: LinkTargets | null | undefined): url is string {
-	if (!targets || typeof url !== 'string' || bareTarget(url) !== url) return false;
+	if (!targets?.match || typeof url !== 'string' || bareTarget(url) !== url) return false;
 	const scheme = schemeOf(url)!;
 	try {
 		return typeof targets.match === 'function'
 			? targets.match(url) === true
-			: targets.match.some((item) => item.toLowerCase() === scheme);
+			: targets.match.some((item) => typeof item === 'string' && item.toLowerCase() === scheme);
 	} catch {
 		return false;
 	}
 }
 
-/** A link destination to keep: HTTP(S), or a target the app allows. */
+/** A link destination to keep: HTTP(S), a target the app allows, or a relative link. */
 export function keptLink(
 	url: unknown,
 	targets: LinkTargets | null | undefined
 ): string | undefined {
-	return safeHttpUrl(url) ?? (isLinkTarget(url, targets) ? url : undefined);
+	return safeHttpUrl(url) ?? (isLinkTarget(url, targets) ? url : relativeLink(url));
 }
 
-/** Where an allowed target leads: what the app's `href` returns, if it is a safe link. */
+/** A kept destination that is not HTTP(S): an allowed target or a relative link. */
+export function isKeptTarget(url: unknown, targets: LinkTargets | null | undefined): url is string {
+	return isLinkTarget(url, targets) || (!safeHttpUrl(url) && relativeLink(url) === url);
+}
+
+/**
+ * Where an allowed target or a relative link leads: what the app's `href` (or `relative`)
+ * returns, if it is a safe link.
+ */
 export function linkTargetHref(
 	url: unknown,
 	targets: LinkTargets | null | undefined
 ): string | undefined {
-	if (!isLinkTarget(url, targets)) return undefined;
+	const resolve = isLinkTarget(url, targets)
+		? targets!.href
+		: relativeLink(url) === url
+			? targets?.relative
+			: undefined;
+	if (!resolve) return undefined;
 	try {
-		return safeLinkHref(targets!.href?.(url));
+		return safeLinkHref(resolve(url as string));
 	} catch {
 		return undefined;
 	}

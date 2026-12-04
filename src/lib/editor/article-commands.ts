@@ -35,6 +35,31 @@ export type ArticleCommandContext = {
 	pickImages?: () => void;
 	/** Link destinations besides HTTP(S) the link dialog takes. */
 	linkTargets?: LinkTargets;
+	/** The app's own commands, after the kit's. */
+	commands?: readonly EditorCommand[];
+};
+
+/**
+ * An app's own command in the article editor's `/` menu and its touch toolbar, e.g. "Page",
+ * which creates a page and inserts a link to it.
+ */
+export type EditorCommand = {
+	/** Unique among the app's commands. */
+	id: string;
+	label: string;
+	icon: IconNode;
+	/** More words to find it by, separated by spaces. */
+	keywords?: string;
+	/** What to type to get the same, shown beside the label. */
+	hint?: string;
+	/**
+	 * Runs at the cursor, after the typed `/…` is removed. It may be async (create something,
+	 * then insert a link to it); handling its errors is up to the app. Check
+	 * `editor.isDestroyed` before using the editor after an `await`.
+	 */
+	run: (editor: Editor) => void | Promise<unknown>;
+	/** Whether it is offered where the cursor is, in a table too; without it, outside tables. */
+	available?: (editor: Editor) => boolean;
 };
 
 export type ArticleCommand = {
@@ -321,10 +346,56 @@ export function availableCommands(
 	context: ArticleCommandContext
 ): ArticleCommand[] {
 	const table = inTable(editor.state);
-	return ARTICLE_COMMANDS.filter(
+	const own = ARTICLE_COMMANDS.filter(
 		(command) =>
 			(command.kind === 'table') === table && (command.available?.(context, editor) ?? true)
 	);
+	// An app's command says itself where it applies; without `available`, outside tables.
+	const app = appCommands(context).filter((command) =>
+		command.available ? command.available(context, editor) : !table
+	);
+	return [...own, ...app];
+}
+
+/**
+ * The app's commands as the menus show them; their ids cannot meet the kit's, and a second
+ * command with the same id is left out.
+ */
+export function appCommands(context: ArticleCommandContext): ArticleCommand[] {
+	const seen = new Set<string>();
+	return (context.commands ?? []).flatMap((command): ArticleCommand[] => {
+		if (typeof command?.id !== 'string' || seen.has(command.id)) return [];
+		seen.add(command.id);
+		return [
+			{
+				id: `app:${command.id}`,
+				label: command.label,
+				icon: command.icon,
+				hint: command.hint,
+				keywords: command.keywords,
+				kind: 'insert',
+				available: command.available
+					? (_context, editor) => {
+							try {
+								return command.available!(editor) === true;
+							} catch {
+								return false;
+							}
+						}
+					: undefined,
+				// The app handles its errors; one it did not is reported, not thrown into the editor.
+				run: (editor) => {
+					try {
+						void Promise.resolve(command.run(editor)).catch((error: unknown) =>
+							console.error(error)
+						);
+					} catch (error) {
+						console.error(error);
+					}
+				}
+			}
+		];
+	});
 }
 
 /** Commands matching what was typed after the slash, best first. */
@@ -340,7 +411,8 @@ export function findCommands(
 	if (!wanted) return all;
 	const rank = (command: ArticleCommand) => {
 		const label = command.label.toLowerCase();
-		if (label.startsWith(wanted) || command.id.toLowerCase() === wanted) return 0;
+		if (label.startsWith(wanted) || command.id.toLowerCase().replace(/^app:/, '') === wanted)
+			return 0;
 		if (label.split(' ').some((word) => word.startsWith(wanted))) return 1;
 		if ((command.keywords ?? '').split(' ').some((word) => word.startsWith(wanted))) return 2;
 		return label.includes(wanted) ? 3 : -1;

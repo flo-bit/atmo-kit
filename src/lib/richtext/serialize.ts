@@ -267,7 +267,13 @@ function headingRuns(lines: Run[][]): Run[] {
 }
 
 function sameShape(a: readonly RichTextBlock[], b: readonly RichTextBlock[]): boolean {
-	const key = (_: string, value: unknown) => (value === false ? undefined : value);
+	// Formatting is a set: `***a***` and `**_a_**` nest the same two the other way around.
+	const key = (_: string, value: unknown) =>
+		value === false
+			? undefined
+			: value && typeof value === 'object' && !Array.isArray(value)
+				? Object.fromEntries(Object.entries(value).sort(([a], [b]) => (a < b ? -1 : 1)))
+				: value;
 	return JSON.stringify(shapeOf(a), key) === JSON.stringify(shapeOf(b), key);
 }
 
@@ -411,12 +417,45 @@ function reference(char: string): string {
 	return `&#x${char.codePointAt(0)!.toString(16)};`;
 }
 
-function lineMarkdown(runs: Run[], aggressive: boolean, article = false): string {
-	let out = '';
+/**
+ * How a block is written: `minimal` escapes only what would be syntax and opens the mark that
+ * runs longest outside (`~~**a** b~~`); `fixed` opens marks in one order, as before;
+ * `aggressive` also escapes all punctuation, with the longest mark outside, and
+ * `aggressiveFixed` with the one order. Each is tried in turn until the block reads back the
+ * same; the last is written whatever it reads as.
+ */
+type Style = 'minimal' | 'fixed' | 'aggressive' | 'aggressiveFixed';
+
+/** Per run, the index after the last run its link and each style go on to; linear. */
+function markEnds(runs: Run[]): { link: number[] } & Record<(typeof STYLES)[number], number[]> {
+	const ends = {
+		link: new Array<number>(runs.length),
+		...Object.fromEntries(STYLES.map((style) => [style, new Array<number>(runs.length)]))
+	} as { link: number[] } & Record<(typeof STYLES)[number], number[]>;
+	for (let index = runs.length - 1; index >= 0; index--) {
+		const run = runs[index];
+		const next = runs[index + 1];
+		ends.link[index] = run.link && next?.link === run.link ? ends.link[index + 1] : index + 1;
+		for (const style of STYLES)
+			ends[style][index] = run[style] && next?.[style] ? ends[style][index + 1] : index + 1;
+	}
+	return ends;
+}
+
+function lineMarkdown(runs: Run[], style: Style, article = false): string {
+	const aggressive = style === 'aggressive' || style === 'aggressiveFixed';
+	const ends = style === 'minimal' || style === 'aggressive' ? markEnds(runs) : undefined;
+	// The line in pieces, joined once at the end: reading the end of a string built with `+=`
+	// flattens all of it, which made writing a long line quadratic.
+	const parts: string[] = [];
+	const append = (piece: string) => {
+		if (piece) parts.push(piece);
+	};
+	const last = () => parts.at(-1) ?? '';
 	const stack: Open[] = [];
 	// Set when formatting has just closed in a way that needs a non-word character after it.
 	let boundary = false;
-	const lastChar = () => Array.from(out.slice(-2)).at(-1) ?? '';
+	const lastChar = () => Array.from(last().slice(-2)).at(-1) ?? '';
 	const close = (count: number) => {
 		while (stack.length > count) {
 			const open = stack.pop()!;
@@ -424,14 +463,23 @@ function lineMarkdown(runs: Run[], aggressive: boolean, article = false): string
 			// by a word character. Underscores never close before one.
 			if (open.mark !== 'link' && (PUNCTUATION.test(lastChar()) || open.close.startsWith('_')))
 				boundary = true;
-			out += open.close;
+			append(open.close);
 		}
 	};
-	for (const run of runs) {
+	for (const [index, run] of runs.entries()) {
 		const wanted: Open[] = [];
 		if (run.link)
 			wanted.push({ mark: 'link', close: `](${linkDestination(run.link)})`, url: run.link });
 		for (const style of STYLES) if (run[style]) wanted.push({ mark: style, close: '' });
+		// `~~**a** b~~`, not `**~~a~~**~~ b~~`. Ties keep the usual order. Right after a letter,
+		// what opens first stays as in the usual order: `Ver**[a](u)b**` would not open, where
+		// `Ver[**a**](u)**b**` does.
+		if (ends && wanted.length > 1) {
+			const usual = wanted.find((open) => !stack.some((item) => item.mark === open.mark));
+			const sorted = [...wanted].sort((a, b) => ends[b.mark][index] - ends[a.mark][index]);
+			const first = sorted.find((open) => !stack.some((item) => item.mark === open.mark));
+			if (!WORD.test(lastChar()) || first === usual) wanted.splice(0, wanted.length, ...sorted);
+		}
 		// Keep what continues from the previous run, close the rest.
 		let keep = 0;
 		while (
@@ -448,35 +496,37 @@ function lineMarkdown(runs: Run[], aggressive: boolean, article = false): string
 					? codeSpan(run.text)
 					: textMarkdown(run.text, !!run.link, aggressive, article);
 		const first = Array.from(piece)[0] ?? '';
-		for (const open of wanted) {
-			if (stack.some((item) => item.mark === open.mark)) continue;
+		const opening = wanted.filter((open) => !stack.some((item) => item.mark === open.mark));
+		for (const [position, open] of opening.entries()) {
 			boundary = false;
-			if (open.mark === 'link') out += '[';
+			if (open.mark === 'link') append('[');
 			else {
 				// `a**(b)**` does not open: before punctuation, an opening run must not follow a
-				// word character.
+				// word character. What follows may be another mark opening (`a~~==b==~~`).
 				const before = lastChar();
-				if (WORD.test(before) && PUNCTUATION.test(first))
-					out = out.slice(0, -before.length) + reference(before);
+				const after = position + 1 < opening.length ? '[' : first;
+				if (WORD.test(before) && PUNCTUATION.test(after))
+					parts[parts.length - 1] = last().slice(0, -before.length) + reference(before);
 				// Next to an asterisk, underscores keep the two delimiter runs apart.
 				const char =
 					open.mark === 'delete'
 						? '~'
 						: open.mark === 'highlight'
 							? '='
-							: out.endsWith('*')
+							: last().endsWith('*')
 								? '_'
 								: '*';
 				open.close = char.repeat(open.mark === 'emphasis' ? 1 : 2);
-				out += open.close;
+				append(open.close);
 			}
 			stack.push(open);
 		}
 		if (boundary && WORD.test(first)) piece = reference(first) + piece.slice(first.length);
 		boundary = false;
-		out += piece;
+		append(piece);
 	}
 	close(0);
+	const out = parts.join('');
 	const first = runs[0];
 	const plain = runs.every((run) => !run.code && !run.link && !STYLES.some((style) => run[style]))
 		? runs.map((run) => run.text).join('')
@@ -529,7 +579,7 @@ function cellSafe(runs: Run[]): Run[] {
 
 function tableMarkdown(
 	block: Extract<RichTextBlock, { type: 'table' }>,
-	aggressive: boolean,
+	style: Style,
 	article: boolean
 ): string {
 	const width = Math.max(1, block.align.length, ...block.rows.map((row) => row.length));
@@ -538,7 +588,7 @@ function tableMarkdown(
 		line(
 			Array.from({ length: width }, (_, index) =>
 				// Escape each pipe that is not escaped yet: one after an even number of backslashes.
-				lineMarkdown(cellSafe(cellRuns(cells[index] ?? [])), aggressive, article).replace(
+				lineMarkdown(cellSafe(cellRuns(cells[index] ?? [])), style, article).replace(
 					/(\\*)\|/g,
 					(match, slashes: string) => (slashes.length % 2 ? match : `${slashes}\\|`)
 				)
@@ -561,9 +611,10 @@ function escapeTitle(value: string): string {
 
 function imageMarkdown(
 	block: Extract<RichTextBlock, { type: 'image' }>,
-	aggressive: boolean,
+	style: Style,
 	article: boolean
 ): string {
+	const aggressive = style === 'aggressive' || style === 'aggressiveFixed';
 	const title = block.title ? ` "${escapeTitle(block.title)}"` : '';
 	const altText = (block.alt ?? '').replace(/[\r\n]+/g, ' ');
 	const alt = aggressive ? escapeAll(altText) : escapeText(altText, true, article);
@@ -572,7 +623,7 @@ function imageMarkdown(
 
 function blocksMarkdown(
 	blocks: readonly RichTextBlock[],
-	aggressive: boolean,
+	style: Style,
 	depth: number,
 	inList = false,
 	article = false
@@ -586,26 +637,18 @@ function blocksMarkdown(
 			case 'paragraph':
 				for (const lines of paragraphs(block.children))
 					result.push(
-						lines
-							.map((line) => lineMarkdown(line, aggressive, article))
-							.join(article ? '\\\n' : '\n')
+						lines.map((line) => lineMarkdown(line, style, article)).join(article ? '\\\n' : '\n')
 					);
 				break;
 			case 'heading': {
-				const text = lineMarkdown(
-					headingRuns(paragraphs(block.children).flat()),
-					aggressive,
-					article
-				);
+				const text = lineMarkdown(headingRuns(paragraphs(block.children).flat()), style, article);
 				const depthMark = '#'.repeat(Math.min(6, Math.max(1, Math.trunc(block.depth) || 1)));
 				// A trailing run of # would be read as the optional closing sequence.
 				result.push(text ? `${depthMark} ${text.replace(/(^|\s)(#+)$/, '$1\\$2')}` : depthMark);
 				break;
 			}
 			case 'blockquote': {
-				const inner = blocksMarkdown(block.children, aggressive, depth + 1, false, article).join(
-					'\n\n'
-				);
+				const inner = blocksMarkdown(block.children, style, depth + 1, false, article).join('\n\n');
 				// A callout opens with its marker; other blocks than text follow after an empty line.
 				const mark =
 					article && isCallout(block.callout) ? `[!${block.callout.toUpperCase()}]` : undefined;
@@ -630,7 +673,7 @@ function blocksMarkdown(
 					const task = checked?.[index];
 					const inner =
 						(typeof task === 'boolean' ? (task ? '[x] ' : '[ ] ') : '') +
-						blocksMarkdown(item, aggressive, depth + 1, true, article).join(tight ? '\n' : '\n\n');
+						blocksMarkdown(item, style, depth + 1, true, article).join(tight ? '\n' : '\n\n');
 					return inner ? indent(inner, `${marker} `, ' '.repeat(marker.length + 1)) : marker;
 				});
 				result.push(items.join(tight ? '\n' : '\n\n'));
@@ -648,21 +691,19 @@ function blocksMarkdown(
 				result.push(inList ? '***' : '---');
 				break;
 			case 'image':
-				result.push(imageMarkdown(block, aggressive, article));
+				result.push(imageMarkdown(block, style, article));
 				break;
 			case 'math':
 				result.push(`$$\n${block.value}\n$$`);
 				break;
 			case 'footnoteDefinition': {
 				if (!FOOTNOTE_ID.test(block.id)) break;
-				const inner = blocksMarkdown(block.children, aggressive, depth + 1, false, article).join(
-					'\n\n'
-				);
+				const inner = blocksMarkdown(block.children, style, depth + 1, false, article).join('\n\n');
 				result.push(indent(inner, `[^${block.id}]: `, '    '));
 				break;
 			}
 			case 'table':
-				result.push(tableMarkdown(block, aggressive, article));
+				result.push(tableMarkdown(block, style, article));
 				break;
 		}
 		previousList = list;
@@ -683,15 +724,19 @@ export function richTextToMarkdown(
 ): string {
 	const article = !!options.article;
 	const blocks = Array.isArray(content.children) ? content.children : [];
-	const write = (part: readonly RichTextBlock[], aggressive: boolean) =>
-		blocksMarkdown(part, aggressive, 0, false, article).join('\n\n');
-	const minimal = write(blocks, false);
+	const write = (part: readonly RichTextBlock[], style: Style) =>
+		blocksMarkdown(part, style, 0, false, article).join('\n\n');
+	const minimal = write(blocks, 'minimal');
 	if (exceedsMarkdownLimits(minimal, article) || reads(minimal, blocks, article)) return minimal;
-	// Find the blocks that did not survive and escape only those.
+	// Find the blocks that did not survive and write only those otherwise.
 	return blocks
 		.flatMap((block) => {
-			const text = write([block], false);
-			return reads(text, [block], article) ? text : write([block], true);
+			const text = write([block], 'minimal');
+			if (reads(text, [block], article)) return text;
+			const fixed = write([block], 'fixed');
+			if (reads(fixed, [block], article)) return fixed;
+			const escaped = write([block], 'aggressive');
+			return reads(escaped, [block], article) ? escaped : write([block], 'aggressiveFixed');
 		})
 		.filter(Boolean)
 		.join('\n\n');
