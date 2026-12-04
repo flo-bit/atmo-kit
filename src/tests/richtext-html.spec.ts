@@ -50,7 +50,9 @@ const exact = [
 	'---\ntitle: A page\n---\n# Hello',
 	'---\ntitle: A page\n---',
 	'+++\ntitle = "A page"\n+++\n\nText.',
-	'---\ntitle: x\n---\n\n<Note>\nhi\n</Note>\n\nText <b>bold</b>.'
+	'---\ntitle: x\n---\n\n<Note>\nhi\n</Note>\n\nText <b>bold</b>.',
+	'Tags in a row: <b><i>x</i></b>, and `code` beside <kbd>K</kbd>.',
+	'A <span\nclass="x">tag</span> over two lines.'
 ];
 
 describe('keepHtml and keepFrontMatter', () => {

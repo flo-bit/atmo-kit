@@ -2,7 +2,6 @@ import { page, userEvent } from 'vitest/browser';
 import { describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import type { Editor } from '@tiptap/core';
-import { NodeSelection } from '@tiptap/pm/state';
 import RichTextEditor from '../lib/components/RichTextEditor.svelte';
 import ArticleEditor from '../lib/articles/ArticleEditor.svelte';
 import type { MarkdownFallback } from '../lib/richtext.js';
@@ -77,7 +76,6 @@ describe('HTML and front matter in the editor', () => {
 		const { container, editor, onincomplete, text } = await setup(PAGE);
 		const block = container.querySelector<HTMLElement>('pre[data-html]')!;
 		expect(block.textContent).toBe('<Note>\nRun **this** first.\n</Note>');
-		expect(block.contentEditable).toBe('false');
 		const chips = [...container.querySelectorAll<HTMLElement>('code[data-html]')];
 		expect(chips.map((chip) => chip.textContent)).toEqual([
 			'<kbd>',
@@ -104,48 +102,51 @@ describe('HTML and front matter in the editor', () => {
 		await expect.poll(text).toBe('One\r\n<div>x</div>\r\n\r\nTwo!');
 	});
 
-	it('edits the source of a block in a dialog, and removes it', async () => {
+	it('edits the source of a block as text, like a code block', async () => {
 		const { container, editor, text } = await setup('<div>\nold\n</div>\n\nText');
-		container.querySelector<HTMLElement>('pre[data-html]')!.click();
-		const field = page.getByRole('textbox', { name: 'HTML' });
-		await expect.element(field).toHaveValue('<div>\nold\n</div>');
-		await field.fill('<section>\nnew\n</section>');
-		await page.getByRole('button', { name: 'Save' }).click();
-		await expect.poll(text).toBe('<section>\nnew\n</section>\n\nText');
-		// Enter on the selected block opens it again.
-		editor().commands.setNodeSelection(find(editor(), 'htmlBlock'));
-		await focus(editor());
-		await userEvent.keyboard('{Enter}');
-		await expect.element(field).toHaveValue('<section>\nnew\n</section>');
-		await page.getByRole('button', { name: 'Remove' }).click();
-		await expect.poll(text).toBe('Text');
+		const block = container.querySelector<HTMLElement>('pre[data-html]')!;
+		// Inside, after "old": typing and Enter edit only the block.
+		editor().commands.focus(find(editor(), 'htmlBlock') + 1 + '<div>\nold'.length);
+		await expect.poll(() => editor().view.hasFocus()).toBe(true);
+		await userEvent.keyboard('er{Enter}new');
+		await expect.poll(text).toBe('<div>\nolder\nnew\n</div>\n\nText');
+		expect(block.textContent).toBe('<div>\nolder\nnew\n</div>');
+		expect(block.querySelector('*')).toBeNull();
+		// Backspace deletes characters, not the block.
+		await userEvent.keyboard('{Backspace}{Backspace}{Backspace}{Backspace}');
+		await expect.poll(text).toBe('<div>\nolder\n</div>\n\nText');
+		// Undo brings the text back (typed quickly, one step).
+		await userEvent.keyboard('{ControlOrMeta>}z{/ControlOrMeta}');
+		await expect.poll(text).toBe('<div>\nold\n</div>\n\nText');
 	});
 
-	it('edits a chip and front matter in the same dialog', async () => {
-		const { container, text } = await setup('---\na: 1\n---\n\nA <b>b</b> c');
-		container.querySelector<HTMLElement>('code[data-html]')!.click();
-		const html = page.getByRole('textbox', { name: 'HTML' });
-		await expect.element(html).toHaveValue('<b>');
-		await html.fill('<strong>');
-		await page.getByRole('button', { name: 'Save' }).click();
-		await expect.poll(text).toBe('---\na: 1\n---\n\nA <strong>b</b> c');
-		container.querySelector<HTMLElement>('pre[data-front-matter]')!.click();
-		const front = page.getByRole('textbox', { name: 'Front matter' });
-		await expect.element(front).toHaveValue('---\na: 1\n---');
-		await front.fill('---\na: 2\n---');
-		await page.getByRole('button', { name: 'Save' }).click();
-		await expect.poll(text).toBe('---\na: 2\n---\n\nA <strong>b</b> c');
+	it('edits a tag in a line and front matter as text', async () => {
+		const { editor, text } = await setup('---\na: 1\n---\n\nA <b>b</b> c');
+		// The page opens with the cursor after the front matter.
+		await expect.poll(() => editor().state.selection.$from.parent.type.name).toBe('paragraph');
+		// Inside the tag, before its ">".
+		const tag = find(editor(), 'paragraph') + 1 + 'A <b'.length;
+		editor().commands.focus(tag);
+		await expect.poll(() => editor().view.hasFocus()).toBe(true);
+		await userEvent.keyboard(' class="x"');
+		await expect.poll(text).toBe('---\na: 1\n---\n\nA <b class="x">b</b> c');
+		// After the tag: plain text, not part of it.
+		const end = find(editor(), 'paragraph') + 1 + 'A <b class="x">'.length;
+		editor().commands.setTextSelection(end);
+		await userEvent.keyboard('!');
+		await expect.poll(text).toBe('---\na: 1\n---\n\nA <b class="x">!b</b> c');
+		// Front matter.
+		editor().commands.setTextSelection(1 + '---\na: '.length + 1);
+		await userEvent.keyboard('0');
+		await expect.poll(text).toBe('---\na: 10\n---\n\nA <b class="x">!b</b> c');
 	});
 
-	it('deletes a selected block and chip like other atoms', async () => {
+	it('replaces a selection that covers them, as any text', async () => {
 		const { editor, text } = await setup('One\n\n<div>x</div>\n\nA <br> b');
-		await focus(editor());
-		editor().commands.setNodeSelection(find(editor(), 'htmlBlock'));
-		await userEvent.keyboard('{Backspace}');
-		await expect.poll(text).toBe('One\n\nA <br> b');
-		editor().commands.setNodeSelection(find(editor(), 'htmlInline'));
-		await userEvent.keyboard('{Delete}');
-		await expect.poll(text).toBe('One\n\nA  b');
+		editor().commands.focus();
+		await expect.poll(() => editor().view.hasFocus()).toBe(true);
+		await userEvent.keyboard('{ControlOrMeta>}a{/ControlOrMeta}X');
+		await expect.poll(text).toBe('X');
 	});
 
 	it('copies and pastes them as their source', async () => {
@@ -157,13 +158,12 @@ describe('HTML and front matter in the editor', () => {
 		editor().commands.setTextSelection(editor().state.doc.content.size - 1);
 		paste(box.element() as HTMLElement, data);
 		await expect.poll(text).toBe('<div>x</div>\n\nA <br> b\n\n<div>x</div>\n\nA <br> b');
-		// A selected chip alone.
-		editor().commands.setNodeSelection(find(editor(), 'htmlInline'));
-		expect(copy(box.element() as HTMLElement).getData('text/plain')).toBe('<br>');
-		// A selected block alone.
-		editor().commands.setNodeSelection(find(editor(), 'htmlBlock'));
-		expect(editor().state.selection).toBeInstanceOf(NodeSelection);
-		expect(copy(box.element() as HTMLElement).getData('text/plain')).toBe('<div>x</div>');
+		// Pasted into a block, text is text.
+		editor().commands.setTextSelection(1 + '<div>'.length);
+		const inside = new DataTransfer();
+		inside.setData('text/plain', '**y**');
+		paste(box.element() as HTMLElement, inside);
+		await expect.poll(text).toMatch(/^<div>\*\*y\*\*x<\/div>/);
 	});
 
 	it('pastes front matter elsewhere as a code block', async () => {
@@ -184,15 +184,6 @@ describe('HTML and front matter in the editor', () => {
 		data.setData('text/plain', '---\nb: 2\n---\n\nNew');
 		paste(box.element() as HTMLElement, data);
 		await expect.poll(text).toBe('---\nb: 2\n---\n\nNew');
-	});
-
-	it('keeps HTML in a line on one line when its source is edited', async () => {
-		const { container, text } = await setup('# A <b>b</b>');
-		container.querySelector<HTMLElement>('code[data-html]')!.click();
-		const field = page.getByRole('textbox', { name: 'HTML' });
-		await field.fill('<b\n\nclass="x">');
-		await page.getByRole('button', { name: 'Save' }).click();
-		await expect.poll(text).toBe('# A <b class="x">b</b>');
 	});
 
 	it('changes nothing without the options', async () => {
