@@ -303,6 +303,38 @@ describe('formatting around links', () => {
 		expect(sameRichText(parse(richTextToMarkdown(edited, { article: true })), document)).toBe(true);
 	});
 
+	it('escapes heavily with the longest mark outside before giving up on it', () => {
+		// Neither order reads back with minimal escaping; escaped, only the longest-outside one does.
+		const document = {
+			version: 1 as const,
+			markdown: true,
+			children: [
+				{
+					type: 'paragraph' as const,
+					children: [
+						{
+							type: 'link' as const,
+							url: 'https://x.com/',
+							children: [
+								{ type: 'emphasis' as const, children: [{ type: 'text' as const, value: ' x! ' }] }
+							]
+						},
+						{
+							type: 'emphasis' as const,
+							children: [
+								{ type: 'delete' as const, children: [{ type: 'text' as const, value: '*a' }] }
+							]
+						},
+						{ type: 'delete' as const, children: [{ type: 'text' as const, value: 'a~' }] }
+					]
+				}
+			]
+		};
+		const edited = editorToDocument(documentToEditor(document));
+		const written = richTextToMarkdown(edited, { article: true });
+		expect(sameRichText(parse(written), edited), written).toBe(true);
+	});
+
 	it('every combination of marks around a link reads back the same', () => {
 		// A small deterministic generator, so that a failure can be reproduced.
 		let seed = 1;

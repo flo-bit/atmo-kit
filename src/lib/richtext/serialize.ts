@@ -419,10 +419,12 @@ function reference(char: string): string {
 
 /**
  * How a block is written: `minimal` escapes only what would be syntax and opens the mark that
- * runs longest outside (`~~**a** b~~`); `fixed` opens marks in one order, as before; `aggressive`
- * also escapes all punctuation. Each is tried in turn until the block reads back the same.
+ * runs longest outside (`~~**a** b~~`); `fixed` opens marks in one order, as before;
+ * `aggressive` also escapes all punctuation, with the longest mark outside, and
+ * `aggressiveFixed` with the one order. Each is tried in turn until the block reads back the
+ * same; the last is written whatever it reads as.
  */
-type Style = 'minimal' | 'fixed' | 'aggressive';
+type Style = 'minimal' | 'fixed' | 'aggressive' | 'aggressiveFixed';
 
 /** Per run, the index after the last run its link and each style go on to; linear. */
 function markEnds(runs: Run[]): { link: number[] } & Record<(typeof STYLES)[number], number[]> {
@@ -441,8 +443,8 @@ function markEnds(runs: Run[]): { link: number[] } & Record<(typeof STYLES)[numb
 }
 
 function lineMarkdown(runs: Run[], style: Style, article = false): string {
-	const aggressive = style === 'aggressive';
-	const ends = style === 'minimal' ? markEnds(runs) : undefined;
+	const aggressive = style === 'aggressive' || style === 'aggressiveFixed';
+	const ends = style === 'minimal' || style === 'aggressive' ? markEnds(runs) : undefined;
 	// The line in pieces, joined once at the end: reading the end of a string built with `+=`
 	// flattens all of it, which made writing a long line quadratic.
 	const parts: string[] = [];
@@ -612,7 +614,7 @@ function imageMarkdown(
 	style: Style,
 	article: boolean
 ): string {
-	const aggressive = style === 'aggressive';
+	const aggressive = style === 'aggressive' || style === 'aggressiveFixed';
 	const title = block.title ? ` "${escapeTitle(block.title)}"` : '';
 	const altText = (block.alt ?? '').replace(/[\r\n]+/g, ' ');
 	const alt = aggressive ? escapeAll(altText) : escapeText(altText, true, article);
@@ -732,7 +734,9 @@ export function richTextToMarkdown(
 			const text = write([block], 'minimal');
 			if (reads(text, [block], article)) return text;
 			const fixed = write([block], 'fixed');
-			return reads(fixed, [block], article) ? fixed : write([block], 'aggressive');
+			if (reads(fixed, [block], article)) return fixed;
+			const escaped = write([block], 'aggressive');
+			return reads(escaped, [block], article) ? escaped : write([block], 'aggressiveFixed');
 		})
 		.filter(Boolean)
 		.join('\n\n');
