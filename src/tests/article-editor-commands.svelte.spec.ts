@@ -94,6 +94,49 @@ describe('app commands', () => {
 		expect(menu.getByRole('option', { name: 'Broken' }).elements()).toHaveLength(0);
 	});
 
+	it('are offered in a table when `available` says so, and dedupe ids', async () => {
+		const run = vi.fn();
+		const { editor } = await setup(
+			[
+				{ id: 'cell', label: 'Cell thing', icon: Star, run, available: () => true },
+				{ id: 'cell', label: 'Cell twin', icon: Star, run },
+				{ id: 'outside', label: 'Outside thing', icon: Star, run }
+			],
+			'| a | b |\n| --- | --- |\n| 1 | 2 |'
+		);
+		await expect.element(editor).toBeVisible();
+		await page.getByRole('cell', { name: '1' }).click();
+		await userEvent.keyboard('{End} /');
+		const menu = page.getByRole('listbox', { name: 'Commands' });
+		await expect.element(menu.getByRole('option', { name: 'Cell thing' })).toBeVisible();
+		expect(menu.getByRole('option', { name: 'Cell twin' }).elements()).toHaveLength(0);
+		expect(menu.getByRole('option', { name: 'Outside thing' }).elements()).toHaveLength(0);
+	});
+
+	it('report their errors instead of throwing into the editor', async () => {
+		const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+		const { editor } = await setup([
+			{
+				id: 'throws',
+				label: 'Throws',
+				icon: Star,
+				run: () => {
+					throw new Error('sync');
+				}
+			},
+			{
+				id: 'rejects',
+				label: 'Rejects',
+				icon: Star,
+				run: async () => Promise.reject(new Error('async'))
+			}
+		]);
+		await editor.click();
+		await userEvent.keyboard('/throws{Enter}/rejects{Enter}');
+		await expect.poll(() => error.mock.calls.length).toBe(2);
+		await expect.element(editor).toBeVisible();
+	});
+
 	it('are in the touch toolbar', async () => {
 		const real = window.matchMedia.bind(window);
 		vi.spyOn(window, 'matchMedia').mockImplementation((query) => {
