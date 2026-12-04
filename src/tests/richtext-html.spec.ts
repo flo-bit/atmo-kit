@@ -219,3 +219,61 @@ describe('reading', () => {
 		expect(body).toContain('data-rendered="false"');
 	});
 });
+
+describe('review fixes', () => {
+	it('writes text without HTML or front matter as before, also +++ without the options', () => {
+		const text = '+++\na = 1\n+++';
+		expect(richTextToMarkdown(parseMarkdown(text), {})).toBe(text);
+		// Article Markdown wraps the lines, as 0.29 did.
+		expect(richTextToMarkdown(parseMarkdown(text, { article: true }), { article: true })).toBe(
+			'+++ a = 1 +++'
+		);
+	});
+
+	it('writes HTML that spans lines in a heading or a cell on one line', () => {
+		const heading = parse('Hello <a\nhref="x">link</a>\n===');
+		const written = richTextToMarkdown(heading, { article: true });
+		expect(written).toBe('# Hello <a href="x">link</a>');
+		expect(parse(written).children).toEqual([
+			{
+				type: 'heading',
+				depth: 1,
+				children: [
+					{ type: 'text', value: 'Hello ' },
+					{ type: 'html', value: '<a href="x">' },
+					{ type: 'text', value: 'link' },
+					{ type: 'html', value: '</a>' }
+				]
+			}
+		]);
+		const cell = {
+			...parse('| a |\n| --- |\n| b |'),
+			children: [
+				{
+					type: 'table' as const,
+					align: [null],
+					rows: [
+						[[{ type: 'html' as const, value: '<a\nhref="x">' }]],
+						[[{ type: 'text' as const, value: 'b' }]]
+					]
+				}
+			]
+		};
+		expect(richTextToMarkdown(cell, { article: true })).toBe('| <a href="x"> |\n| --- |\n| b |');
+	});
+
+	it('keeps HTML next to what it followed when another block needs setting apart', () => {
+		const text = '<!-- c -->\nText\n\n5. Combining.\n<img src="a.gif" />\n\n---\n\n- a\n\n* b';
+		const document = parse(text);
+		const written = richTextToMarkdown(document, { article: true });
+		expect(written).toBe(
+			'<!-- c -->\nText\n\n5. Combining.\n\n   <img src="a.gif" />\n\n---\n\n- a\n\n* b'
+		);
+		expect(sameRichText(document, parse(written))).toBe(true);
+		const front = '---\ntitle: Hello\n---\nBody\n\n1. x\n\n   <div>y</div>\n- z';
+		const fm = parse(front);
+		const out = richTextToMarkdown(fm, { article: true });
+		expect(out.startsWith('---\ntitle: Hello\n---\nBody\n\n')).toBe(true);
+		expect(sameRichText(fm, parse(out))).toBe(true);
+	});
+});

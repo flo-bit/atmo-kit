@@ -13,9 +13,6 @@ export type MarkdownWriteOptions = {
 	article?: boolean;
 };
 
-/** Read back with everything the document can hold, as it was made. */
-const KEEP = { keepHtml: true, keepFrontMatter: true } as const;
-
 /** A stretch of text with one set of formatting; `br` is a line break. */
 type Run = {
 	text: string;
@@ -283,7 +280,13 @@ function shapeOf(blocks: readonly RichTextBlock[], depth = 0): Shape[] {
 }
 
 function headingRuns(lines: Run[][]): Run[] {
-	return merge(lines.flatMap((line, index) => [...(index ? [{ text: ' ' }] : []), ...line]));
+	// A heading or a cell is one line: a line break inside a tag (`<a\nhref="x">`) is a space.
+	return merge(
+		lines.flatMap((line, index) => [
+			...(index ? [{ text: ' ' }] : []),
+			...line.map((run) => (run.html ? { ...run, text: run.text.replace(/\n/g, ' ') } : run))
+		])
+	);
 }
 
 function sameShape(a: readonly RichTextBlock[], b: readonly RichTextBlock[]): boolean {
@@ -650,23 +653,33 @@ function imageMarkdown(
 	return `![${alt}](${linkDestination(block.url)}${title})`;
 }
 
+/** How one block is written: its style, and whether HTML in it is set apart by empty lines. */
+type Choice = { style: Style; loose: boolean };
+
 function blocksMarkdown(
 	blocks: readonly RichTextBlock[],
-	style: Style,
+	baseStyle: Style,
 	depth: number,
 	inList = false,
 	article = false,
-	loose = false
+	looseAll = false,
+	choices?: readonly Choice[]
 ): string[] {
 	if (depth > MAX_DEPTH) return [];
 	const result: string[] = [];
 	let previousList: { ordered: boolean; alternate: boolean } | undefined;
 	/** Set after HTML that the next block followed on the next line, as it was written. */
 	let joinNext = false;
-	for (const block of blocks) {
+	for (const [index, block] of blocks.entries()) {
 		let list: typeof previousList;
 		const count = result.length;
-		const join = !loose && (joinNext || (block.type === 'html' && !!block.tightBefore));
+		// How this block is written, when the caller chose it block by block.
+		const style = choices?.[index]?.style ?? baseStyle;
+		const loose = looseAll || !!choices?.[index]?.loose;
+		const join =
+			!loose && joinNext && !choices?.[index - 1]?.loose
+				? true
+				: !loose && block.type === 'html' && !!block.tightBefore;
 		joinNext = false;
 		switch (block.type) {
 			case 'paragraph':
@@ -782,30 +795,82 @@ export function richTextToMarkdown(
 	const article = !!options.article;
 	const blocks = Array.isArray(content.children) ? content.children : [];
 	const ending = content.lineEnding === '\r\n' ? content.lineEnding : undefined;
-	const write = (part: readonly RichTextBlock[], style: Style, loose = false) =>
-		blocksMarkdown(part, style, 0, false, article, loose).join('\n\n');
+	// Read back as the document was made: with HTML and front matter only when it holds them, so
+	// that a document without them is checked exactly as before.
+	const keep = keptKinds(blocks);
+	const reads = (markdown: string, part: readonly RichTextBlock[]) =>
+		readsAs(markdown, part, article, keep);
+	const write = (
+		part: readonly RichTextBlock[],
+		style: Style,
+		loose = false,
+		choices?: readonly Choice[]
+	) => blocksMarkdown(part, style, 0, false, article, loose, choices).join('\n\n');
 	const minimal = write(blocks, 'minimal');
-	if (exceedsMarkdownLimits(minimal, article) || reads(minimal, blocks, article))
+	if (exceedsMarkdownLimits(minimal, article) || reads(minimal, blocks))
 		return withEnding(minimal, ending);
 	// Find the blocks that did not survive and write only those otherwise. Front matter stays
 	// where it is: first.
-	const text = blocks
-		.flatMap((block, index) => {
-			if (block.type === 'frontMatter' && index) return [];
-			const text = write([block], 'minimal');
-			if (reads(text, [block], article)) return text;
-			const fixed = write([block], 'fixed');
-			if (reads(fixed, [block], article)) return fixed;
-			const escaped = write([block], 'aggressive');
-			if (reads(escaped, [block], article)) return escaped;
-			// HTML written next to a block as it was can read differently there (a tag that does
-			// not end a paragraph joins it); then it is set apart by an empty line.
-			const apart = write([block], 'minimal', true);
-			return reads(apart, [block], article) ? apart : write([block], 'aggressiveFixed', true);
-		})
+	const kept = blocks.filter((block, index) => block.type !== 'frontMatter' || !index);
+	const choices = kept.map((block): Choice => {
+		for (const style of ['minimal', 'fixed', 'aggressive'] as const)
+			if (reads(write([block], style), [block])) return { style, loose: false };
+		// HTML written next to a block as it was can read differently there (a tag that does not
+		// end a paragraph joins it); then it is set apart by an empty line.
+		if (hasHtml([block]) && reads(write([block], 'minimal', true), [block]))
+			return { style: 'minimal', loose: true };
+		return { style: 'aggressiveFixed', loose: true };
+	});
+	// Written together, so that HTML stays next to what it followed and two lists in a row keep
+	// apart; failing that, HTML is set apart everywhere, and failing that each block on its own.
+	const together = write(kept, 'minimal', false, choices);
+	if (reads(together, kept)) return withEnding(together, ending);
+	const apart = write(kept, 'minimal', true, choices);
+	if (reads(apart, kept)) return withEnding(apart, ending);
+	const text = kept
+		.map((block, index) => write([block], choices[index].style, choices[index].loose))
 		.filter(Boolean)
 		.join('\n\n');
 	return withEnding(text, ending);
+}
+
+/** What the parser must keep to read a document back: HTML, front matter. */
+function keptKinds(blocks: readonly RichTextBlock[]): {
+	keepHtml: boolean;
+	keepFrontMatter: boolean;
+} {
+	return {
+		keepHtml: hasHtml(blocks),
+		keepFrontMatter: blocks[0]?.type === 'frontMatter'
+	};
+}
+
+/** Whether there is raw HTML anywhere in the blocks. */
+function hasHtml(blocks: readonly RichTextBlock[], depth = 0): boolean {
+	if (depth > MAX_DEPTH) return false;
+	const inline = (nodes: readonly RichTextInline[], level: number): boolean =>
+		level <= MAX_DEPTH &&
+		nodes.some(
+			(node) => node.type === 'html' || ('children' in node && inline(node.children, level + 1))
+		);
+	return blocks.some((block) => {
+		switch (block.type) {
+			case 'html':
+				return true;
+			case 'paragraph':
+			case 'heading':
+				return inline(block.children, depth);
+			case 'blockquote':
+			case 'footnoteDefinition':
+				return hasHtml(block.children, depth + 1);
+			case 'list':
+				return block.items.some((item) => hasHtml(item, depth + 1));
+			case 'table':
+				return block.rows.some((row) => row.some((cell) => inline(cell, depth)));
+			default:
+				return false;
+		}
+	});
 }
 
 /** The line endings the text was read with. */
@@ -813,13 +878,17 @@ function withEnding(text: string, ending: '\r\n' | undefined): string {
 	return ending ? text.replaceAll('\n', ending) : text;
 }
 
-function reads(markdown: string, blocks: readonly RichTextBlock[], article: boolean): boolean {
-	// Whatever link destinations the document has were allowed when it was made, and so were
-	// HTML and front matter: a document without them reads the same either way.
+function readsAs(
+	markdown: string,
+	blocks: readonly RichTextBlock[],
+	article: boolean,
+	keep: { keepHtml: boolean; keepFrontMatter: boolean }
+): boolean {
+	// Whatever link destinations the document has were allowed when it was made.
 	const linkTargets = { match: () => true };
 	const parsed = parseMarkdown(
 		markdown,
-		article ? { article, allowImage: () => true, linkTargets, ...KEEP } : { linkTargets, ...KEEP }
+		article ? { article, allowImage: () => true, linkTargets, ...keep } : { linkTargets, ...keep }
 	);
 	return sameShape(parsed.children, blocks);
 }
