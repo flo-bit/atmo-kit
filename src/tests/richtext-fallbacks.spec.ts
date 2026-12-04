@@ -234,3 +234,83 @@ describe('fallbacks', () => {
 		}
 	});
 });
+
+describe('formatting around links', () => {
+	it.each([
+		'请看[**文档**](https://x.com/)**的说明**。',
+		'詳しくは[*こちら*](https://x.com/)*の記事*を参照',
+		'Ver[**docs**](https://x.com/)**more**',
+		'~~**a** b~~'
+	])('reads back as written, through the editor too: %s', (text) => {
+		const document = parse(text);
+		const written = richTextToMarkdown(document, { article: true });
+		expect(sameRichText(parse(written), document)).toBe(true);
+		const edited = editorToDocument(documentToEditor(document));
+		expect(sameRichText(parse(richTextToMarkdown(edited, { article: true })), document)).toBe(true);
+	});
+
+	it('every combination of marks around a link reads back the same', () => {
+		// A small deterministic generator, so that a failure can be reproduced.
+		let seed = 1;
+		const random = (n: number) => {
+			seed = (seed * 1103515245 + 12345) % 2 ** 31;
+			// The high bits: the low ones of this generator repeat in short cycles.
+			return (seed >>> 16) % n;
+		};
+		const styles = ['strong', 'emphasis', 'delete', 'highlight'] as const;
+		const words = ['a', 'Ver', '文档', 'x!', '(b)', '1'];
+		type Inline = import('../lib/richtext.js').RichTextInline;
+		const wrap = (node: Inline, count: number): Inline => {
+			let result = node;
+			for (let index = 0; index < count; index++)
+				result = { type: styles[random(styles.length)], children: [result] } as Inline;
+			return result;
+		};
+		for (let round = 0; round < 2_000; round++) {
+			const children: Inline[] = [];
+			for (let piece = 0; piece < 2 + random(4); piece++) {
+				const text: Inline = { type: 'text', value: words[random(words.length)] };
+				const inner = random(3) ? text : ({ type: 'code', value: 'c' } as Inline);
+				const node =
+					random(3) === 0
+						? ({
+								type: 'link',
+								url: random(2) ? 'https://x.com/' : '/docs',
+								children: [wrap(inner, random(3))]
+							} as Inline)
+						: wrap(inner, random(3));
+				children.push(random(2) ? node : wrap(node, 1));
+			}
+			const document = {
+				version: 1 as const,
+				markdown: true,
+				children: [{ type: 'paragraph' as const, children }]
+			};
+			const edited = editorToDocument(documentToEditor(document));
+			const written = richTextToMarkdown(edited, { article: true });
+			expect(sameRichText(parse(written), edited), `${round}: ${written}`).toBe(true);
+		}
+	});
+
+	it('writes a long line in linear time', () => {
+		const words = Array.from({ length: 40_000 }, (_, index) =>
+			index % 2
+				? { type: 'strong' as const, children: [{ type: 'text' as const, value: 'word ' }] }
+				: {
+						type: 'strong' as const,
+						children: [
+							{ type: 'emphasis' as const, children: [{ type: 'text' as const, value: 'word ' }] }
+						]
+					}
+		);
+		const document = {
+			version: 1 as const,
+			markdown: true,
+			children: [{ type: 'paragraph' as const, children: words }]
+		};
+		const start = performance.now();
+		richTextToMarkdown(document, { article: true });
+		// About half a second on a laptop; quadratic took several.
+		expect(performance.now() - start).toBeLessThan(2_500);
+	});
+});
