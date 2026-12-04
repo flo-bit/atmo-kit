@@ -252,6 +252,26 @@ describe('fallbacks', () => {
 		expect(reasons(`${table}\n\n${table}`)).toContain('tableCells');
 	});
 
+	it('names front matter, other line endings and an image inside a sentence', () => {
+		expect(reasons('---\ntitle: x\ntags: [a]\n---\n\n# Hi')).toEqual(['frontMatter']);
+		expect(reasons('+++\ntitle = "x"\n+++\n\nHi')).toEqual(['frontMatter']);
+		expect(reasons('Text\n\n---\n\nmore')).toEqual([]);
+		expect(parseMarkdown('a\r\nb (c)', { article: true }).fallbacks).toEqual([
+			{ reason: 'lineEndings', offset: 1 }
+		]);
+		expect(reasons('x ![a](https://example.com/a.png) y')).toEqual(['image']);
+		expect(reasons('![a](https://example.com/a.png)')).toEqual([]);
+		// Also when the page is past a limit.
+		expect(reasons(`---\nx: 1\n---\n${'a'.repeat(200_001)}`)).toEqual(['length', 'frontMatter']);
+	});
+
+	it('lists every reason, however many of one come first', () => {
+		const text = `${'<b>x</b>\n\n'.repeat(150)}[a](https://example.com "title")`;
+		const found = reasons(text);
+		expect(found.filter((reason) => reason === 'html')).toHaveLength(100);
+		expect(found).toContain('linkTitle');
+	});
+
 	it('outside articles, images are links and say so', () => {
 		expect(reasons('![a](https://example.com/a.png)', false)).toEqual(['image']);
 	});

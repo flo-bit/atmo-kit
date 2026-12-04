@@ -97,12 +97,27 @@ export function markdownLimit(
 	return undefined;
 }
 
+const FRONT_MATTER = /^(?:---|\+\+\+)[ \t]*\r?\n[^]*?\r?\n(?:---|\+\+\+|\.\.\.)[ \t]*(?:\r?\n|$)/;
+
+/**
+ * What the text holds that Markdown does not keep: front matter (`---` … `---` at the start,
+ * read as a rule and a heading) and line endings other than `\n`, which are written back as
+ * `\n`, the `\r` kept in the text.
+ */
+function sourceFallbacks(text: string): MarkdownFallback[] {
+	const found: MarkdownFallback[] = [];
+	if (FRONT_MATTER.test(text)) found.push({ reason: 'frontMatter', offset: 0 });
+	const carriage = text.indexOf('\r');
+	if (carriage >= 0) found.push({ reason: 'lineEndings', offset: carriage });
+	return found;
+}
+
 /** Whether Markdown parsing could be slow; checked in linear time. */
 export function exceedsMarkdownLimits(text: string, article = false): boolean {
 	return !!markdownLimit(text, article);
 }
 
-/** At most this many fallbacks are listed; the rest are counted in none. */
+/** At most this many fallbacks are listed, besides the first of each reason. */
 const MAX_FALLBACKS = 100;
 
 type Context = {
@@ -122,7 +137,11 @@ type Context = {
 
 /** Notes that part of the text was not read as written. */
 function fellBack(context: Context, reason: MarkdownFallbackReason, node?: Nodes): void {
-	if (context.fallbacks.length >= MAX_FALLBACKS) return;
+	if (
+		context.fallbacks.length >= MAX_FALLBACKS &&
+		context.fallbacks.some((fallback) => fallback.reason === reason)
+	)
+		return;
 	const offset = node?.position?.start.offset;
 	context.fallbacks.push(typeof offset === 'number' ? { reason, offset } : { reason });
 }
@@ -374,6 +393,17 @@ function paragraph(nodes: PhrasingContent[], context: Context, depth: number): R
 		} else run.push(node);
 	}
 	flush();
+	// An image with text in the same paragraph becomes a block of its own: written back, the
+	// text is split around it.
+	if (
+		result.some((block) => block.type === 'image') &&
+		result.some((block) => block.type !== 'image')
+	)
+		fellBack(
+			context,
+			'image',
+			nodes.find((node) => node.type === 'image' || node.type === 'imageReference')
+		);
 	return result.length ? result : [{ type: 'paragraph', children: [] }];
 }
 
@@ -559,7 +589,9 @@ function collectDefinitions(
 export function parseMarkdown(text: string, options: MarkdownOptions = {}): RichTextDocument {
 	const article = !!options.article;
 	const limit = markdownLimit(text, article);
-	if (limit) return { ...parsePlainText(text, options), complete: false, fallbacks: [limit] };
+	const before = sourceFallbacks(text);
+	if (limit)
+		return { ...parsePlainText(text, options), complete: false, fallbacks: [limit, ...before] };
 	const tree = markdownTree(text, { article }) as Root;
 	const definitions = new Map<string, Definition>();
 	const used = new Set<string>();
@@ -574,7 +606,7 @@ export function parseMarkdown(text: string, options: MarkdownOptions = {}): Rich
 		linkTargets: options.linkTargets,
 		cells: MAX_TABLE_CELLS,
 		used,
-		fallbacks: []
+		fallbacks: before
 	};
 	const children = blocks(tree.children, context, 0);
 	return context.fallbacks.length
