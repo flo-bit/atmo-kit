@@ -264,10 +264,21 @@
 		refused = false;
 		if (!checkIncomplete || !markdownTools || !text) return json;
 		const fallbacks = document.fallbacks ? [...document.fallbacks] : [];
-		if (!fallbacks.length && !markdownTools.sameRichText(document, editorToDocument(json, targets)))
-			fallbacks.push({ reason: 'editor' });
+		if (!fallbacks.length && !keeps(document, json)) fallbacks.push({ reason: 'editor' });
 		if (fallbacks.length) refused = !ask(fallbacks);
 		return json;
+	}
+
+	/**
+	 * Whether the editor keeps a document: its content means the same, and so does the Markdown
+	 * the editor writes from it once read again.
+	 */
+	function keeps(document: RichTextDocument, json: JSONContent): boolean {
+		const tools = markdownTools!;
+		const edited = editorToDocument(json, targets);
+		if (!tools.sameRichText(document, edited)) return false;
+		const written = tools.richTextToMarkdown(edited, { article });
+		return tools.sameRichText(document, parse(written));
 	}
 
 	function ask(fallbacks: MarkdownFallback[]): boolean {

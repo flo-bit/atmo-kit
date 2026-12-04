@@ -121,6 +121,14 @@ describe('onincomplete', () => {
 		expect(onupdate).not.toHaveBeenCalled();
 	});
 
+	it('is asked when the Markdown the editor writes would not read back the same', async () => {
+		// Kept by the editor's mapping, but the code block in the item is written so that it no
+		// longer reads as one: a loss in writing, not in the mapping.
+		const onincomplete = vi.fn<(fallbacks: MarkdownFallback[]) => boolean>(() => false);
+		await setup(`-     ${' '.repeat(40)}*`, { onincomplete });
+		expect(onincomplete).toHaveBeenCalledWith([{ reason: 'editor' }]);
+	});
+
 	it('stores no images while it writes nothing', async () => {
 		const upload = vi.fn(async () => 'https://example.com/a.png');
 		const onchange = vi.fn();
