@@ -49,6 +49,10 @@
 		commands?: readonly EditorCommand[];
 		/** Asked about a text the editor cannot keep as written; see `RichTextEditor`. */
 		onincomplete?: (fallbacks: MarkdownFallback[]) => boolean | void;
+		/** Keep raw HTML, front matter and `\r\n` line endings as written; see `RichTextEditor`. */
+		keepHtml?: boolean;
+		keepFrontMatter?: boolean;
+		keepLineEndings?: boolean;
 		disabled?: boolean;
 		/** A short note in the toolbar, such as "Saved in this browser". */
 		status?: string;
@@ -91,6 +95,9 @@
 		codeLanguages,
 		deferUpdates = false,
 		onincomplete,
+		keepHtml = false,
+		keepFrontMatter = false,
+		keepLineEndings = false,
 		commands,
 		disabled = false,
 		status = '',
@@ -369,6 +376,9 @@
 			{codeLanguages}
 			{deferUpdates}
 			{onincomplete}
+			{keepHtml}
+			{keepFrontMatter}
+			{keepLineEndings}
 			{commands}
 			{disabled}
 			onupdate={changed}
