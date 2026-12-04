@@ -4,6 +4,7 @@ import { render } from 'vitest-browser-svelte';
 import type { Editor } from '@tiptap/core';
 import { NodeSelection } from '@tiptap/pm/state';
 import RichTextEditor from '../lib/components/RichTextEditor.svelte';
+import ArticleEditor from '../lib/articles/ArticleEditor.svelte';
 import type { MarkdownFallback } from '../lib/richtext.js';
 import '../routes/layout.css';
 
@@ -175,6 +176,25 @@ describe('HTML and front matter in the editor', () => {
 		await expect.poll(text).toBe('Text\n\n```\n---\na: 1\n---\n```\n\nMore');
 	});
 
+	it('replaces front matter when everything is selected and a page is pasted', async () => {
+		const { box, editor, text } = await setup('---\na: 1\n---\n\nOld');
+		await focus(editor());
+		editor().commands.selectAll();
+		const data = new DataTransfer();
+		data.setData('text/plain', '---\nb: 2\n---\n\nNew');
+		paste(box.element() as HTMLElement, data);
+		await expect.poll(text).toBe('---\nb: 2\n---\n\nNew');
+	});
+
+	it('keeps HTML in a line on one line when its source is edited', async () => {
+		const { container, text } = await setup('# A <b>b</b>');
+		container.querySelector<HTMLElement>('code[data-html]')!.click();
+		const field = page.getByRole('textbox', { name: 'HTML' });
+		await field.fill('<b\n\nclass="x">');
+		await page.getByRole('button', { name: 'Save' }).click();
+		await expect.poll(text).toBe('# A <b class="x">b</b>');
+	});
+
 	it('changes nothing without the options', async () => {
 		const { onincomplete, container } = await setup('<div>x</div>\n\nA <b>b</b>', {});
 		expect(container.querySelector('[data-html]')).toBeNull();
@@ -183,5 +203,36 @@ describe('HTML and front matter in the editor', () => {
 			{ reason: 'html', offset: 16 },
 			{ reason: 'html', offset: 20 }
 		]);
+	});
+});
+
+describe('ArticleEditor', () => {
+	it('keeps pasted front matter with keepFrontMatter, and takes the title from it without', async () => {
+		const pasted = '---\ntitle: Hello\ntags: [a, b]\n---\n\nBody';
+		for (const keepFrontMatter of [true, false]) {
+			let text = '';
+			const { unmount } = render(ArticleEditor, {
+				keepFrontMatter,
+				get text() {
+					return text;
+				},
+				set text(next) {
+					text = next;
+				}
+			} as never);
+			const box = page.getByRole('textbox', { name: 'Text' });
+			await expect.element(box).toBeVisible();
+			const data = new DataTransfer();
+			data.setData('text/plain', pasted);
+			box
+				.element()
+				.dispatchEvent(
+					new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true })
+				);
+			await expect.poll(() => text).toBe(keepFrontMatter ? pasted : 'Body');
+			if (!keepFrontMatter)
+				await expect.element(page.getByRole('textbox', { name: 'Title' })).toHaveValue('Hello');
+			unmount();
+		}
 	});
 });
