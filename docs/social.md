@@ -131,7 +131,7 @@ Relative links (`/docs`, `other.md`, `../a.md#b`, `#heading`, `?q=1`) are always
 const notes: LinkTargets = { relative: (url) => resolveNotePath(url) };
 ```
 
-The same rules apply: only what `relative` returns becomes an `href`, and only when it passes `safeLinkHref`, so `//host` or `javascript:` never do, whatever it returns. A destination with a scheme is never relative. Images with a relative destination are kept too, and shown only through the app's `imageSrc`. In the editor, `[label](/path)`, `[label](#a)`, `[label](./a.md)` and `[label](../a.md)` typed as Markdown become links; `[label](word)` stays text, as it is more often a note than a link.
+The same rules apply: only what `relative` returns becomes an `href`, and only when it passes `safeLinkHref` (a root-relative path, `#…`, HTTP(S), `mailto:`, `tel:`), so `javascript:` and the like never do, whatever it returns. Kit does not check where an HTTP(S) address leads: a resolver that keeps links on the app's own site should return paths, not `new URL(url, base).href`. A destination is relative only without a scheme; `//host`, backslashes, spaces at either end and invisible characters are not relative, and such links are text. Images with a relative destination are kept too, and shown only through the app's `imageSrc`. In the editor, `[label](/path)`, `[label](#a)`, `[label](./a.md)` and `[label](../a.md)` typed as Markdown become links; `[label](word)` stays text, as it is more often a note than a link.
 
 A target alone on its line can be an embed (a page card): give the embed `matchTarget(url)` (see below).
 

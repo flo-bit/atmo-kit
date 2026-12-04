@@ -81,7 +81,9 @@ describe('relative links while editing', () => {
 		});
 		await expect.element(page.getByRole('link', { name: 'a' })).toHaveAttribute('href', '/docs');
 		const links = [...box.element().querySelectorAll('a')];
-		expect(links.map((link) => link.getAttribute('href'))).toEqual(['/docs', null, null]);
+		// `//evil.example` is no relative link: it is text.
+		expect(links.map((link) => link.getAttribute('href'))).toEqual(['/docs', null]);
+		await expect.element(box).toHaveTextContent('a b c');
 		expect(links.every((link) => !link.hasAttribute('target'))).toBe(true);
 	});
 

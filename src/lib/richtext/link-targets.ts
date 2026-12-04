@@ -66,19 +66,23 @@ export function bareTarget(text: unknown): string | undefined {
 }
 
 /**
- * A relative reference, as written: a destination without a scheme (`/docs`, `other.md`,
- * `#heading`, `?q=1`), without control characters. It is never an `href` by itself.
+ * A relative reference, as written: a path, `#fragment` or `?query` without a scheme (`/docs`,
+ * `other.md`, `../a.md#b`). Not one: anything with a scheme, a network path (`//host`, or with
+ * a backslash, which browsers read as a slash), spaces at either end, and control, invisible or
+ * format characters, which could hide a scheme. It is never an `href` by itself.
  */
 export function relativeLink(url: unknown): string | undefined {
-	if (typeof url !== 'string' || !url || url.length > 2048 || SCHEME.test(url)) return undefined;
-	// Kept as written, `//host` and backslashes included: none of it becomes an `href` except
-	// through the app's `relative` and `safeLinkHref`, which refuses those.
-	for (const char of url) {
-		const code = char.charCodeAt(0);
-		if (code < 0x20 || (code >= 0x7f && code <= 0x9f)) return undefined;
-	}
+	if (typeof url !== 'string' || !url || url.length > 2048) return undefined;
+	if (SCHEME.test(url) || url.startsWith('//') || url.includes('\\')) return undefined;
+	// Percent-encoded slashes and backslashes at the start are a network path once decoded.
+	if (/^(?:\/|%2f|%5c)(?:\/|%2f|%5c)/i.test(url)) return undefined;
+	if (/^\s|\s$/u.test(url) || INVISIBLE.test(url)) return undefined;
 	return url;
 }
+
+/** Control characters, and invisible or format ones (zero-width, bidi controls, BOM). */
+const INVISIBLE =
+	/[\p{Cc}\p{Cf}\u00ad\u034f\u115f\u1160\u17b4\u17b5\u180b-\u180f\u3164\ufe00-\ufe0f\uffa0]/u;
 
 /** Whether `url` is a destination `targets` keeps: a `bareTarget`, exactly, that the app matches. */
 export function isLinkTarget(url: unknown, targets: LinkTargets | null | undefined): url is string {

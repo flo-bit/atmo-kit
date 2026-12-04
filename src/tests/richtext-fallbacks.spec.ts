@@ -131,6 +131,35 @@ describe('relative links', () => {
 		expect(relativeLink('a\u0085b')).toBeUndefined();
 	});
 
+	it('are only paths, fragments and queries: no network path or hidden scheme', () => {
+		for (const url of [
+			'//evil.com',
+			'\\\\evil.com',
+			'/\\evil.com',
+			'%2F%2Fevil.com',
+			'/%2fevil.com',
+			'%5c%5cevil.com',
+			' javascript:alert(1)',
+			'/docs ',
+			'\u200bjavascript:x',
+			'\u202ejavascript:x',
+			'\ufeff/docs',
+			'a\u00adb'
+		]) {
+			expect(relativeLink(url), JSON.stringify(url)).toBeUndefined();
+			const seen: string[] = [];
+			expect(linkTargetHref(url, { relative: (u) => (seen.push(u), '/x') })).toBeUndefined();
+			expect(seen).toEqual([]);
+		}
+		for (const text of ['[a](//evil.com)', '[a](< javascript:alert(1)>)', '[a](/\\evil.com)']) {
+			const document = parse(text);
+			expect(JSON.stringify(document.children), text).not.toContain('"link"');
+			expect(document.fallbacks?.map((fallback) => fallback.reason)).toEqual(['link']);
+		}
+		for (const url of ['/docs', 'other.md', '../x.md#y', '#a', '?q=1', 'a%20b.md', 'é.md'])
+			expect(relativeLink(url)).toBe(url);
+	});
+
 	it('become an href only through the app, and only a safe one', () => {
 		const relative: LinkTargets = { relative: (url) => `/notes/${url.replace(/\.md$/, '')}` };
 		expect(linkTargetHref('other.md', relative)).toBe('/notes/other');
