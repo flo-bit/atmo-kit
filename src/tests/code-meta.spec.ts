@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { parseMarkdown, richTextToMarkdown, sameRichText } from '../lib/richtext.js';
+import type { RichTextDocument } from '../lib/richtext.js';
 import { documentToEditor, editorToDocument } from '../lib/editor/document.js';
 
 const kept = [
@@ -41,6 +42,19 @@ describe("a code fence's info string", () => {
 		});
 	});
 
+	it('keeps a math fence with more in its info string a code block', () => {
+		const text = '```math title="eq1"\nx^2\n```';
+		const document = parseMarkdown(text, { article: true });
+		const edited = editorToDocument(documentToEditor(document));
+		expect(edited.children[0]).toEqual({
+			type: 'codeBlock',
+			value: 'x^2',
+			lang: 'math',
+			meta: 'title="eq1"'
+		});
+		expect(richTextToMarkdown(edited, { article: true })).toBe(text);
+	});
+
 	it('is written on one line, after a language, and in a fence it cannot end', () => {
 		const write = (block: { lang?: string; meta?: string; value?: string }) =>
 			richTextToMarkdown({
@@ -49,6 +63,18 @@ describe("a code fence's info string", () => {
 				children: [{ type: 'codeBlock', value: 'x', ...block }]
 			});
 		expect(write({ lang: 'js', meta: 'a\nb' })).toBe('```js a b\nx\n```');
+		// Read back the same: the space after the language is the writer's.
+		for (const meta of [' foo', '\nfoo', '  two'])
+			for (const article of [true, false]) {
+				const document: RichTextDocument = {
+					version: 1,
+					markdown: true,
+					children: [{ type: 'codeBlock', value: 'x', lang: 'js', meta }]
+				};
+				expect(
+					sameRichText(document, parseMarkdown(richTextToMarkdown(document), { article }))
+				).toBe(true);
+			}
 		// Without a language, the rest would be read as one.
 		expect(write({ meta: 'title="a"' })).toBe('```\nx\n```');
 		expect(write({ lang: 'js', meta: 'a`b' })).toBe('~~~js a`b\nx\n~~~');

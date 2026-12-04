@@ -484,7 +484,8 @@ function blockNodes(
 				const lang = typeof node.attrs?.language === 'string' ? node.attrs.language : '';
 				const meta = string(node.attrs?.meta);
 				const value = (node.content ?? []).map((child) => child.text ?? '').join('');
-				if (lang === MATH) return [{ type: 'math', value }];
+				// A fence named math with more in its info string stays a code block.
+				if (lang === MATH && !meta) return [{ type: 'math', value }];
 				return [
 					{
 						type: 'codeBlock',

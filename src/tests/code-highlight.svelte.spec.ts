@@ -75,6 +75,23 @@ describe('code highlighting in the article editor', () => {
 		await expect.poll(text).toBe('```python tab="TypeScript" {1}\nlet a = 1;\n```');
 	});
 
+	it('keeps the rest of the info string in plain Markdown too', async () => {
+		const onupdate = vi.fn();
+		render(RichTextEditor, {
+			label: 'Note',
+			markdown: true,
+			value: '```js title="a.js"\nx\n```',
+			onupdate
+		});
+		const editor = page.getByRole('textbox', { name: 'Note' });
+		await expect.element(editor).toBeVisible();
+		await editor.click();
+		await userEvent.keyboard('{Control>}{End}{/Control}y');
+		await expect
+			.poll(() => onupdate.mock.calls.at(-1)?.[0].text)
+			.toBe('```js title="a.js"\nxy\n```');
+	});
+
 	it('copies the code', async () => {
 		const writeText = vi.fn(async () => {});
 		vi.spyOn(navigator.clipboard, 'writeText').mockImplementation(writeText);

@@ -178,6 +178,9 @@ copy button:
   editors give it (`ts`, `shellscript`, …) is recognised and kept as written.
 - **Plain text** writes `text` and is not highlighted. **Math** is a displayed formula.
 - A name Kit does not know is kept, shown in the menu, and not highlighted.
+- The rest of the info string (` ```ts tab="TypeScript" `, ` ```js title="a.js" {1,3} `)
+  is kept as written, as the code block's `meta`, and stays when the language changes. Reading
+  shows only the language.
 
 The highlighter is [lowlight](https://github.com/wooorm/lowlight) (highlight.js, as atmo.blog
 uses on its server). It loads with the first code block an editor shows, and each language with

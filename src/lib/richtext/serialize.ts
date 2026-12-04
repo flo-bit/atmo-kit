@@ -896,15 +896,18 @@ function readsAs(
 	return sameShape(parsed.children, blocks);
 }
 
-/** Whether two documents render the same, ignoring how links, mentions and tags were found. */
-/** A code block's language and the rest of its info string, as they can be written. */
+/**
+ * A code block's language and the rest of its info string, as they are written and read back.
+ * The one space after the language is the writer's, as the parser leaves it out.
+ */
 function codeInfo(block: { lang?: string; meta?: string }): { lang: string; meta: string } {
 	const lang = (block.lang ?? '').replace(/[`\s]/g, '');
 	// Only after a language, on the fence's line.
-	const meta = lang ? (block.meta ?? '').replace(/[\r\n]+/g, ' ').trimEnd() : '';
-	return { lang, meta };
+	const raw = lang ? (block.meta ?? '').replace(/[\r\n]+/g, ' ').trimEnd() : '';
+	return { lang, meta: /^ \S/.test(raw) ? raw.slice(1) : raw };
 }
 
+/** Whether two documents render the same, ignoring how links, mentions and tags were found. */
 export function sameRichText(a: RichTextDocument, b: RichTextDocument): boolean {
 	return sameShape(a.children, b.children);
 }

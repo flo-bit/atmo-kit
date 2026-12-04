@@ -1,5 +1,6 @@
 import { Extension, InputRule, mergeAttributes, type AnyExtension } from '@tiptap/core';
 import Code from '@tiptap/extension-code';
+import CodeBlock from '@tiptap/extension-code-block';
 import Link, { type LinkOptions } from '@tiptap/extension-link';
 import StarterKit from '@tiptap/starter-kit';
 import { Table, TableCell, TableHeader, TableRow } from '@tiptap/extension-table';
@@ -147,6 +148,13 @@ const TargetLink = Link.extend<TargetLinkOptions>({
 	}
 });
 
+/** A code block that keeps the rest of its fence's info string, like the article one. */
+const PlainCodeBlock = CodeBlock.extend({
+	addAttributes() {
+		return { ...this.parent?.(), meta: { default: null, rendered: false } };
+	}
+});
+
 export function markdownExtensions(
 	article = false,
 	linkTargets?: LinkTargets,
@@ -158,9 +166,8 @@ export function markdownExtensions(
 			code: false,
 			// Article Markdown brings a list item that can carry a task's box, and its own quote
 			// and code block.
-			...(article
-				? { listItem: false as const, blockquote: false as const, codeBlock: false as const }
-				: {}),
+			...(article ? { listItem: false as const, blockquote: false as const } : {}),
+			codeBlock: false,
 			link: false
 		}),
 		TargetLink.configure({
@@ -176,6 +183,7 @@ export function markdownExtensions(
 		// ``[`x`](…)``). Tiptap's own excludes every other mark.
 		// Last among the marks, so that it is drawn innermost: `<strong><code>`.
 		Code.extend({ excludes: article ? 'code math' : 'code', priority: 50 }),
+		...(article ? [] : [PlainCodeBlock]),
 		...(article
 			? [
 					...tableExtensions(),
