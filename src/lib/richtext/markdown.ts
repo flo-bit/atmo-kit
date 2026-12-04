@@ -110,10 +110,12 @@ export function markdownLimit(
 	return undefined;
 }
 
-// The opening fence, then a key (`title: x`, `title = "x"`) on the very next line, as YAML and
-// TOML front matter start; a rule followed by an empty line is a rule.
+// The opening fence, then a key (`title: x`, `title = "x"`) on the very next line, or after
+// `#` comment lines, as YAML and TOML front matter start; a rule followed by an empty line is a
+// rule. Each fence is closed by its own kind (YAML also by `...`). A byte order mark before it
+// is part of it.
 export const FRONT_MATTER =
-	/^(?:---[ \t]*\r?\n[ \t]*[\w"'-][^\r\n]*?:|\+\+\+[ \t]*\r?\n[ \t]*[\w"'-][^\r\n]*?=)[^]*?\r?\n(?:---|\+\+\+|\.\.\.)[ \t]*(?:\r?\n|$)/;
+	/^\uFEFF?(?:---[ \t]*\r?\n(?:[ \t]*#[^\r\n]*\r?\n)*[ \t]*[\w"'-][^\r\n]*?:[^]*?\r?\n(?:---|\.\.\.)|\+\+\+[ \t]*\r?\n(?:[ \t]*#[^\r\n]*\r?\n)*[ \t]*[\w"'-][^\r\n]*?=[^]*?\r?\n\+\+\+)[ \t]*(?:\r?\n|$)/;
 
 /**
  * What the text holds that Markdown does not keep: front matter (`---` … `---` at the start,

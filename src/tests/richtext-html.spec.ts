@@ -277,3 +277,37 @@ describe('review fixes', () => {
 		expect(sameRichText(fm, parse(out))).toBe(true);
 	});
 });
+
+describe('front matter fences', () => {
+	it('closes each fence with its own kind', () => {
+		const toml = '+++\ndesc = """\n---\n"""\n+++\n\nBody';
+		expect(parse(toml).children[0]).toEqual({
+			type: 'frontMatter',
+			value: '+++\ndesc = """\n---\n"""\n+++'
+		});
+		expect(write(toml)).toBe(toml);
+		const yaml = '---\ndesc: |\n+++\n---\n\nBody';
+		expect(parse(yaml).children[0]).toEqual({
+			type: 'frontMatter',
+			value: '---\ndesc: |\n+++\n---'
+		});
+		expect(write(yaml)).toBe(yaml);
+	});
+
+	it('keeps a byte order mark before front matter, or says it fell back', () => {
+		const text = '\uFEFF---\ntitle: x\n---\n\nBody';
+		expect(parse(text).fallbacks).toBeUndefined();
+		expect(write(text)).toBe(text);
+		expect(
+			parseMarkdown(text, { article: true }).fallbacks?.map((fallback) => fallback.reason)
+		).toEqual(['frontMatter']);
+	});
+
+	it('takes front matter that starts with a comment', () => {
+		const text = '---\n# settings\ntitle: x\n---\n\nBody';
+		expect(parse(text).children[0].type).toBe('frontMatter');
+		expect(write(text)).toBe(text);
+		// A rule, then a heading, then a rule is no front matter.
+		expect(parse('---\n# Title\n---').children[0].type).toBe('thematicBreak');
+	});
+});
