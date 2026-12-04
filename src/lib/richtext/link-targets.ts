@@ -82,7 +82,7 @@ export function relativeLink(url: unknown): string | undefined {
 
 /** Control characters, and invisible or format ones (zero-width, bidi controls, BOM). */
 const INVISIBLE =
-	/[\p{Cc}\p{Cf}\u00ad\u034f\u115f\u1160\u17b4\u17b5\u180b-\u180f\u3164\ufe00-\ufe0f\uffa0]/u;
+	/\p{Cc}|\p{Cf}|\p{Variation_Selector}|[\u00ad\u115f\u1160\u3164\uffa0]|\u034f|\u17b4|\u17b5/u;
 
 /** Whether `url` is a destination `targets` keeps: a `bareTarget`, exactly, that the app matches. */
 export function isLinkTarget(url: unknown, targets: LinkTargets | null | undefined): url is string {
