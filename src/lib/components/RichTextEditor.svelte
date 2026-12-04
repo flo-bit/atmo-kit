@@ -499,7 +499,9 @@
 		const { doc, selection } = instance.state;
 		// Front matter only where it is front matter, at the start of a text that has none, and
 		// as its source in a code block elsewhere.
-		const atStart = selection.from <= 1 && doc.firstChild?.type.name !== FRONT_MATTER;
+		const first = doc.firstChild;
+		const atStart =
+			selection.from <= 1 && (first?.type.name !== FRONT_MATTER || selection.to >= first.nodeSize);
 		const content = (load(normalized).content ?? []).map((node) =>
 			node.type === FRONT_MATTER && !atStart
 				? {
