@@ -165,6 +165,23 @@ describe('onincomplete', () => {
 		await expect.poll(text).toBe('\\<b>x\\</b>!');
 	});
 
+	it('still checks what the editor writes when the app edits a fallback anyway', async () => {
+		// The app accepts the HTML shown as text, but the editor would also lose the code block in
+		// the item: that is asked about on its own, and declined.
+		const onincomplete = vi.fn<(fallbacks: MarkdownFallback[]) => boolean>(
+			(fallbacks) => fallbacks[0].reason !== 'editor'
+		);
+		const { box, onupdate } = await setup(`<b>x</b>\n\n-     ${' '.repeat(40)}*`, {
+			onincomplete
+		});
+		expect(onincomplete.mock.calls.map(([fallbacks]) => fallbacks.map((f) => f.reason))).toEqual([
+			['html', 'html'],
+			['editor']
+		]);
+		await expect.element(box).toHaveAttribute('contenteditable', 'false');
+		expect(onupdate).not.toHaveBeenCalled();
+	});
+
 	it('asks again for a new value, and when an edit goes past the limits', async () => {
 		const onincomplete = vi.fn<(fallbacks: MarkdownFallback[]) => boolean>(() => false);
 		const { box, text } = await setup('x'.repeat(199_999), { onincomplete });

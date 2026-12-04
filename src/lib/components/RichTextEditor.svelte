@@ -335,6 +335,15 @@
 		const fallbacks = document.fallbacks ? [...document.fallbacks] : [];
 		if (!fallbacks.length && !keeps(document, json)) fallbacks.push({ reason: 'editor' });
 		if (fallbacks.length) refused = !ask(fallbacks);
+		// Edited anyway: the editor itself may still write the text differently, which is asked
+		// about on its own.
+		if (
+			!refused &&
+			fallbacks.length &&
+			fallbacks.at(-1)?.reason !== 'editor' &&
+			!keeps(document, json)
+		)
+			refused = !ask([{ reason: 'editor' }]);
 		return json;
 	}
 
