@@ -196,6 +196,17 @@ describe('reading', () => {
 		expect(body).not.toContain('hidden');
 	});
 
+	it('hides a comment in a line, also with spaces around it', () => {
+		const content = {
+			version: 1 as const,
+			markdown: true,
+			children: [
+				{ type: 'paragraph' as const, children: [{ type: 'html' as const, value: ' <!-- c --> ' }] }
+			]
+		};
+		expect(render(RichText, { props: { content } }).body).not.toContain('<code');
+	});
+
 	it('shows front matter as its source', () => {
 		const { body } = render(RichText, { props: { content: parse('---\ntitle: x\n---\n\nText') } });
 		expect(body).toMatch(/<pre[^>]*data-front-matter[^>]*><code>---\ntitle: x\n---<\/code><\/pre>/);

@@ -7,8 +7,6 @@ export type SourceNodeOptions = {
 	edit: (position: number) => void;
 };
 
-const SOURCE_TYPES = [HTML_BLOCK, HTML_INLINE, FRONT_MATTER];
-
 /** Enter on a selected source node opens its source. */
 function enterEdits(options: SourceNodeOptions, name: string) {
 	return {
@@ -51,7 +49,9 @@ function sourceView(
 		dom.contentEditable = 'false';
 		dom.title = label;
 		const show = () => {
-			dom.textContent = String(current.attrs.value ?? '');
+			const value = String(current.attrs.value ?? '');
+			dom.textContent = value;
+			dom.setAttribute('aria-label', `${label}: ${value.slice(0, 200)}. Press Enter to edit.`);
 		};
 		show();
 		dom.addEventListener('click', () => {
@@ -150,7 +150,3 @@ export const FrontMatterNode = Node.create<SourceNodeOptions>({
 		return sourceView('pre', 'data-front-matter', this.options, 'Front matter');
 	}
 });
-
-export function isSourceNode(name: string | undefined): boolean {
-	return !!name && SOURCE_TYPES.includes(name);
-}

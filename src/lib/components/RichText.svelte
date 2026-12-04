@@ -200,7 +200,7 @@
 				>{/if}
 		{:else if node.type === 'html'}{#if html}{@render html(string(node.value), {
 					block: false
-				})}{:else if htmlText(node.value)}<code class="{codeClass} {sourceClass}"
+				})}{:else if htmlText(node.value).trim()}<code class="{codeClass} {sourceClass}"
 					>{string(node.value)}</code
 				>{/if}
 		{:else if node.type === 'footnoteReference'}

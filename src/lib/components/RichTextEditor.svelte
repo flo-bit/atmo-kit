@@ -468,6 +468,7 @@
 			return;
 		}
 		const normalized = text.replace(/\r\n?/g, '\n');
+		if (!normalized) return;
 		if (instance.isActive('codeBlock')) {
 			instance.view.dispatch(instance.state.tr.insertText(normalized));
 			return;
