@@ -519,9 +519,21 @@
 							(start.parent.type.spec.code && start.sameParent(view.state.doc.resolve(to)))
 						)
 							return plain;
-						const nodes = slice.content.toJSON() ?? [];
+						// Part of one block (a list item, a table cell, a quote) is its text, not a new
+						// list, table or quote: when the slice holds a single path down to one textblock,
+						// open on both sides, only that block's content is written.
+						let content = slice.content;
+						let node = content.childCount === 1 ? content.firstChild : null;
+						let depth = 0;
+						while (node && !node.isTextblock && node.childCount === 1) {
+							node = node.firstChild;
+							depth++;
+						}
+						if (node?.isTextblock && slice.openStart > depth && slice.openEnd > depth)
+							content = node.content;
+						const nodes = content.toJSON() ?? [];
 						// Part of one line is inline content; it is written as a paragraph.
-						const inline = slice.content.firstChild?.isInline;
+						const inline = content.firstChild?.isInline;
 						const document = editorToDocument(
 							{ type: 'doc', content: inline ? [{ type: 'paragraph', content: nodes }] : nodes },
 							targets

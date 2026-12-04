@@ -160,6 +160,56 @@ describe('copying', () => {
 		await expect.poll(text).toBe('A **bold** [link](/docs) and `code`.\n\n- one\n- two');
 	});
 
+	it.each([
+		['a list item', '- one **word** two\n- three'],
+		['a table cell', '| one **word** two | x |\n| --- | --- |\n| a | b |'],
+		['a quote', '> one **word** two'],
+		['a task', '- [ ] one **word** two'],
+		['a callout', '> [!NOTE]\n> one **word** two']
+	])('copies part of %s as its text, which pastes as text', async (_, value) => {
+		const { box, editor, text } = await setup(`${value}\n\nend`);
+		await box.click();
+		let start = 0;
+		editor().state.doc.descendants((node, position) => {
+			if (!start && node.isText && node.text?.includes('one')) start = position;
+		});
+		editor().commands.setTextSelection({ from: start + 4, to: start + 8 });
+		const data = new DataTransfer();
+		box
+			.element()
+			.dispatchEvent(
+				new ClipboardEvent('copy', { clipboardData: data, bubbles: true, cancelable: true })
+			);
+		expect(data.getData('text/plain')).toBe('**word**');
+		// Pasted at the end, it joins the last line.
+		editor().commands.setTextSelection(editor().state.doc.content.size - 1);
+		box
+			.element()
+			.dispatchEvent(
+				new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true })
+			);
+		await expect.poll(text).toMatch(/\n\nend\*\*word\*\*$/);
+	});
+
+	it('copies across blocks as the blocks they are', async () => {
+		const { box, editor } = await setup('- one\n- two\n\nend');
+		await box.click();
+		let from = 0;
+		let to = 0;
+		editor().state.doc.descendants((node, position) => {
+			if (node.isText && node.text === 'one') from = position;
+			if (node.isText && node.text === 'two') to = position + 3;
+		});
+		editor().commands.setTextSelection({ from, to });
+		const data = new DataTransfer();
+		box
+			.element()
+			.dispatchEvent(
+				new ClipboardEvent('copy', { clipboardData: data, bubbles: true, cancelable: true })
+			);
+		expect(data.getData('text/plain')).toBe('- one\n- two');
+	});
+
 	it('copies part of a line, and code inside a code block, as it is', async () => {
 		const { box, editor } = await setup('Some **bold** text\n\n```\na *b*\n```');
 		await box.click();
