@@ -357,7 +357,11 @@ export function htmlText(value: unknown): string {
 	return string(value).replace(/<!--[^]*?(?:-->|$)/g, '');
 }
 
-/** Text content of any node, including unknown ones. */
+/**
+ * The text of any inline node, including kinds added in later versions: a break is `\n`, HTML
+ * its source without comments, a footnote reference nothing. For an app's own plain text of a
+ * line, so that it need not list every node type.
+ */
 export function inlineText(node: Record<string, unknown>, depth = 0): string {
 	if (node.type === 'break') return '\n';
 	if (node.type === 'html') return htmlText(node.value);

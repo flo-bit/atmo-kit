@@ -19,6 +19,7 @@ export { parseMarkdown, parsePlainText };
 export { richTextToMarkdown, sameRichText } from './richtext/serialize.js';
 export {
 	richTextToPlainText,
+	inlineText,
 	safeWebUrl,
 	paragraphParts,
 	isBareAtUri,

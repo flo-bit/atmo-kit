@@ -322,3 +322,13 @@ describe('front matter fences', () => {
 		expect(parse('---\n# Title\n---').children[0].type).toBe('thematicBreak');
 	});
 });
+
+describe('inlineText', () => {
+	it('gives the text of any inline node from the rich text entry', async () => {
+		const { inlineText } = await import('../lib/richtext.js');
+		expect(inlineText({ type: 'html', value: '<b><!-- c -->' })).toBe('<b>');
+		expect(inlineText({ type: 'strong', children: [{ type: 'code', value: 'x' }] })).toBe('x');
+		expect(inlineText({ type: 'break' })).toBe('\n');
+		expect(inlineText({ type: 'someday', value: 'y' })).toBe('y');
+	});
+});

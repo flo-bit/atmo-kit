@@ -274,7 +274,11 @@ source text and hide comments. To render it, pass an `html` snippet:
 `value` is the HTML exactly as the author wrote it. Kit does not sanitize it. Render it with
 your own components, or pass it through a sanitizer (such as DOMPurify) before `{@html}`.
 Plain text, descriptions and search text use the HTML's source without comments, and leave
-out front matter.
+out front matter. `inlineText(node)` from `@atmo-dev/kit/richtext` gives the text of any
+inline node the same way, including kinds added later. Use it rather than listing node types.
+
+With `keepFrontMatter`, `ArticleEditor` keeps pasted front matter as written instead of
+taking its `title` for the title.
 
 ## Link embed
 
