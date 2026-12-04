@@ -97,7 +97,10 @@ export function markdownLimit(
 	return undefined;
 }
 
-const FRONT_MATTER = /^(?:---|\+\+\+)[ \t]*\r?\n[^]*?\r?\n(?:---|\+\+\+|\.\.\.)[ \t]*(?:\r?\n|$)/;
+// The opening fence, then a key (`title: x`, `title = "x"`) on the very next line, as YAML and
+// TOML front matter start; a rule followed by an empty line is a rule.
+const FRONT_MATTER =
+	/^(?:---[ \t]*\r?\n[ \t]*[\w"'-][^\r\n]*?:|\+\+\+[ \t]*\r?\n[ \t]*[\w"'-][^\r\n]*?=)[^]*?\r?\n(?:---|\+\+\+|\.\.\.)[ \t]*(?:\r?\n|$)/;
 
 /**
  * What the text holds that Markdown does not keep: front matter (`---` … `---` at the start,

@@ -256,6 +256,11 @@ describe('fallbacks', () => {
 		expect(reasons('---\ntitle: x\ntags: [a]\n---\n\n# Hi')).toEqual(['frontMatter']);
 		expect(reasons('+++\ntitle = "x"\n+++\n\nHi')).toEqual(['frontMatter']);
 		expect(reasons('Text\n\n---\n\nmore')).toEqual([]);
+		// A rule at the start, another later: no front matter.
+		expect(reasons('---\n\nHello\n\n---\n\nBye')).toEqual([]);
+		expect(reasons('---\nJust a line\n---')).toEqual([]);
+		expect(reasons('---\n- a\n- b\n---')).toEqual([]);
+		expect(reasons('---\r\nlayout: post\r\n---\r\nHi')).toEqual(['frontMatter', 'lineEndings']);
 		expect(parseMarkdown('a\r\nb (c)', { article: true }).fallbacks).toEqual([
 			{ reason: 'lineEndings', offset: 1 }
 		]);
