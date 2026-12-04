@@ -342,24 +342,38 @@ describe('formatting around links', () => {
 	});
 
 	it('writes a long line in linear time', () => {
-		const words = Array.from({ length: 40_000 }, (_, index) =>
-			index % 2
-				? { type: 'strong' as const, children: [{ type: 'text' as const, value: 'word ' }] }
-				: {
-						type: 'strong' as const,
-						children: [
-							{ type: 'emphasis' as const, children: [{ type: 'text' as const, value: 'word ' }] }
-						]
-					}
-		);
-		const document = {
+		const line = (count: number) => ({
 			version: 1 as const,
 			markdown: true,
-			children: [{ type: 'paragraph' as const, children: words }]
+			children: [
+				{
+					type: 'paragraph' as const,
+					children: Array.from({ length: count }, (_, index) =>
+						index % 2
+							? { type: 'strong' as const, children: [{ type: 'text' as const, value: 'word ' }] }
+							: {
+									type: 'strong' as const,
+									children: [
+										{
+											type: 'emphasis' as const,
+											children: [{ type: 'text' as const, value: 'word ' }]
+										}
+									]
+								}
+					)
+				}
+			]
+		});
+		const time = (count: number) => {
+			const start = performance.now();
+			richTextToMarkdown(line(count), { article: true });
+			return performance.now() - start;
 		};
-		const start = performance.now();
-		richTextToMarkdown(document, { article: true });
-		// About half a second on a laptop; quadratic took several.
-		expect(performance.now() - start).toBeLessThan(2_500);
+		time(2_000);
+		// About 0.2 s for 80,000 words; quadratic, it took seconds and 4× per doubling.
+		const small = time(20_000);
+		const large = time(80_000);
+		expect(large).toBeLessThan(1_500);
+		expect(large / Math.max(small, 1)).toBeLessThan(10);
 	});
 });

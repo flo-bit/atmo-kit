@@ -443,11 +443,17 @@ function markEnds(runs: Run[]): { link: number[] } & Record<(typeof STYLES)[numb
 function lineMarkdown(runs: Run[], style: Style, article = false): string {
 	const aggressive = style === 'aggressive';
 	const ends = style === 'minimal' ? markEnds(runs) : undefined;
-	let out = '';
+	// The line in pieces, joined once at the end: reading the end of a string built with `+=`
+	// flattens all of it, which made writing a long line quadratic.
+	const parts: string[] = [];
+	const append = (piece: string) => {
+		if (piece) parts.push(piece);
+	};
+	const last = () => parts.at(-1) ?? '';
 	const stack: Open[] = [];
 	// Set when formatting has just closed in a way that needs a non-word character after it.
 	let boundary = false;
-	const lastChar = () => Array.from(out.slice(-2)).at(-1) ?? '';
+	const lastChar = () => Array.from(last().slice(-2)).at(-1) ?? '';
 	const close = (count: number) => {
 		while (stack.length > count) {
 			const open = stack.pop()!;
@@ -455,7 +461,7 @@ function lineMarkdown(runs: Run[], style: Style, article = false): string {
 			// by a word character. Underscores never close before one.
 			if (open.mark !== 'link' && (PUNCTUATION.test(lastChar()) || open.close.startsWith('_')))
 				boundary = true;
-			out += open.close;
+			append(open.close);
 		}
 	};
 	for (const [index, run] of runs.entries()) {
@@ -491,33 +497,34 @@ function lineMarkdown(runs: Run[], style: Style, article = false): string {
 		const opening = wanted.filter((open) => !stack.some((item) => item.mark === open.mark));
 		for (const [position, open] of opening.entries()) {
 			boundary = false;
-			if (open.mark === 'link') out += '[';
+			if (open.mark === 'link') append('[');
 			else {
 				// `a**(b)**` does not open: before punctuation, an opening run must not follow a
 				// word character. What follows may be another mark opening (`a~~==b==~~`).
 				const before = lastChar();
 				const after = position + 1 < opening.length ? '[' : first;
 				if (WORD.test(before) && PUNCTUATION.test(after))
-					out = out.slice(0, -before.length) + reference(before);
+					parts[parts.length - 1] = last().slice(0, -before.length) + reference(before);
 				// Next to an asterisk, underscores keep the two delimiter runs apart.
 				const char =
 					open.mark === 'delete'
 						? '~'
 						: open.mark === 'highlight'
 							? '='
-							: out.endsWith('*')
+							: last().endsWith('*')
 								? '_'
 								: '*';
 				open.close = char.repeat(open.mark === 'emphasis' ? 1 : 2);
-				out += open.close;
+				append(open.close);
 			}
 			stack.push(open);
 		}
 		if (boundary && WORD.test(first)) piece = reference(first) + piece.slice(first.length);
 		boundary = false;
-		out += piece;
+		append(piece);
 	}
 	close(0);
+	const out = parts.join('');
 	const first = runs[0];
 	const plain = runs.every((run) => !run.code && !run.link && !STYLES.some((style) => run[style]))
 		? runs.map((run) => run.text).join('')
