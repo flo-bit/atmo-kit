@@ -793,6 +793,7 @@
 			bind:open={sourceOpen}
 			title={SOURCE_TITLES[source.type]}
 			value={source.value}
+			inline={source.type === HTML_INLINE}
 			onCloseAutoFocus={(event) => {
 				if (editor && !editor.isDestroyed && editor.isEditable) {
 					event.preventDefault();

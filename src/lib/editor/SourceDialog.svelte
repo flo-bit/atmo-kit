@@ -8,6 +8,7 @@
 		open = $bindable(false),
 		title,
 		value,
+		inline = false,
 		onsave,
 		onremove,
 		onCloseAutoFocus
@@ -15,6 +16,8 @@
 		open?: boolean;
 		title: string;
 		value: string;
+		/** HTML in a line: kept on one line, so that it stays in its paragraph, heading or cell. */
+		inline?: boolean;
 		onsave: (value: string) => void;
 		onremove: () => void;
 		onCloseAutoFocus?: (event: Event) => void;
@@ -33,7 +36,11 @@
 		class="grid gap-4"
 		onsubmit={(event) => {
 			event.preventDefault();
-			const next = source.replace(/\r\n?/g, '\n').replace(/^\n+|\s+$/g, '');
+			const normalized = source.replace(/\r\n?/g, '\n');
+			const next = (inline ? normalized.replace(/\s*\n\s*/g, ' ') : normalized).replace(
+				/^\n+|\s+$/g,
+				''
+			);
 			if (next) onsave(next);
 			else onremove();
 			open = false;
