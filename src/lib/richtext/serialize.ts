@@ -655,7 +655,8 @@ function blocksMarkdown(
 	style: Style,
 	depth: number,
 	inList = false,
-	article = false
+	article = false,
+	loose = false
 ): string[] {
 	if (depth > MAX_DEPTH) return [];
 	const result: string[] = [];
@@ -665,7 +666,7 @@ function blocksMarkdown(
 	for (const block of blocks) {
 		let list: typeof previousList;
 		const count = result.length;
-		const join = joinNext || (block.type === 'html' && !!block.tightBefore);
+		const join = !loose && (joinNext || (block.type === 'html' && !!block.tightBefore));
 		joinNext = false;
 		switch (block.type) {
 			case 'paragraph':
@@ -682,7 +683,7 @@ function blocksMarkdown(
 				break;
 			}
 			case 'blockquote': {
-				const inner = blocksMarkdown(block.children, style, depth + 1, false, article).join('\n\n');
+				const inner = blocksMarkdown(block.children, style, depth + 1, false, article, loose).join('\n\n');
 				// A callout opens with its marker; other blocks than text follow after an empty line.
 				const mark =
 					article && isCallout(block.callout) ? `[!${block.callout.toUpperCase()}]` : undefined;
@@ -707,7 +708,7 @@ function blocksMarkdown(
 					const task = checked?.[index];
 					const inner =
 						(typeof task === 'boolean' ? (task ? '[x] ' : '[ ] ') : '') +
-						blocksMarkdown(item, style, depth + 1, true, article).join(tight ? '\n' : '\n\n');
+						blocksMarkdown(item, style, depth + 1, true, article, loose).join(tight ? '\n' : '\n\n');
 					return inner ? indent(inner, `${marker} `, ' '.repeat(marker.length + 1)) : marker;
 				});
 				result.push(items.join(tight ? '\n' : '\n\n'));
@@ -732,7 +733,7 @@ function blocksMarkdown(
 				break;
 			case 'footnoteDefinition': {
 				if (!FOOTNOTE_ID.test(block.id)) break;
-				const inner = blocksMarkdown(block.children, style, depth + 1, false, article).join('\n\n');
+				const inner = blocksMarkdown(block.children, style, depth + 1, false, article, loose).join('\n\n');
 				result.push(indent(inner, `[^${block.id}]: `, '    '));
 				break;
 			}
@@ -775,8 +776,8 @@ export function richTextToMarkdown(
 	const article = !!options.article;
 	const blocks = Array.isArray(content.children) ? content.children : [];
 	const ending = content.lineEnding === '\r\n' ? content.lineEnding : undefined;
-	const write = (part: readonly RichTextBlock[], style: Style) =>
-		blocksMarkdown(part, style, 0, false, article).join('\n\n');
+	const write = (part: readonly RichTextBlock[], style: Style, loose = false) =>
+		blocksMarkdown(part, style, 0, false, article, loose).join('\n\n');
 	const minimal = write(blocks, 'minimal');
 	if (exceedsMarkdownLimits(minimal, article) || reads(minimal, blocks, article))
 		return withEnding(minimal, ending);
@@ -790,7 +791,11 @@ export function richTextToMarkdown(
 			const fixed = write([block], 'fixed');
 			if (reads(fixed, [block], article)) return fixed;
 			const escaped = write([block], 'aggressive');
-			return reads(escaped, [block], article) ? escaped : write([block], 'aggressiveFixed');
+			if (reads(escaped, [block], article)) return escaped;
+			// HTML written next to a block as it was can read differently there (a tag that does
+			// not end a paragraph joins it); then it is set apart by an empty line.
+			const apart = write([block], 'minimal', true);
+			return reads(apart, [block], article) ? apart : write([block], 'aggressiveFixed', true);
 		})
 		.filter(Boolean)
 		.join('\n\n');

@@ -136,6 +136,20 @@ describe('keepHtml and keepFrontMatter', () => {
 		expect(richTextToMarkdown(changed, { article: true })).toBe('<div>c\n\nText');
 	});
 
+	it('sets HTML apart where writing it as it was would read differently', () => {
+		// The tag was read as a block of its own in the item; written back under the paragraph,
+		// it would join it.
+		const text = '5. Combining.\n<img src="a.gif" />\n\nNext.';
+		const document = parse(text);
+		expect(document.children[0]).toMatchObject({
+			type: 'list',
+			items: [[{ type: 'paragraph' }, { type: 'html', tightBefore: true }]]
+		});
+		const written = richTextToMarkdown(document, { article: true });
+		expect(written).toBe('5. Combining.\n\n   <img src="a.gif" />\n\nNext.');
+		expect(sameRichText(document, parse(written))).toBe(true);
+	});
+
 	it('has the source as plain text, without comments and front matter', () => {
 		const document = parse(
 			'---\na: b\n---\n\n<!-- hidden -->\n\n<Note>\nSee this\n</Note>\n\nA <b>b</b> c'
