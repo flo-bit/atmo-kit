@@ -255,8 +255,10 @@ const content = parseArticleText(text, null, linkTargets, {
   a dialog. They move, copy and delete like images.
 - `keepFrontMatter`: `---` … `---` (or `+++` … `+++`) at the very start becomes a
   `frontMatter` block. It is shown and edited like an HTML block. Front matter pasted anywhere
-  but the start becomes a code block. `RichText` and `ArticleView` show it as its source; to
-  leave it out when reading, parse without `keepFrontMatter`.
+  but the start becomes a code block. `RichText` and `ArticleView` show it as its source. Parsed
+  without `keepFrontMatter`, it is read as Markdown: the `---` as a rule and the keys as a
+  heading. To leave it out when reading, keep it and drop the `frontMatter` block, or strip it
+  from the text before parsing.
 - `keepLineEndings`: a text whose lines all end in `\r\n` is read with `\n`, and
   `richTextToMarkdown` writes `\r\n` again (`document.lineEnding`). A text that mixes line
   endings, or that comes with `facets`, still falls back with `lineEndings`.
