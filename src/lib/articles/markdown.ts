@@ -1,24 +1,36 @@
 import { parseRichText, richTextToPlainText } from '../richtext.js';
-import type { RichTextDocument } from '../richtext/document.js';
+import { htmlText, type RichTextDocument } from '../richtext/document.js';
 import type { LinkTargets } from '../richtext/link-targets.js';
+import type { MarkdownOptions } from '../richtext/markdown.js';
+
+/** What `parseArticleText` can keep as written besides; see `MarkdownOptions`. */
+export type ArticleKeepOptions = Pick<
+	MarkdownOptions,
+	'keepHtml' | 'keepFrontMatter' | 'keepLineEndings'
+>;
 
 const uploaded = (url: string) => /^cid:[a-z2-7]{20,200}$/.test(url);
 
 /**
  * Article Markdown as stored in a document. Uploaded images are `cid:` destinations.
- * `linkTargets` keeps links that are not HTTP(S), such as at-URIs of the app's records.
+ * `linkTargets` keeps links that are not HTTP(S), such as at-URIs of the app's records, and
+ * `keep` raw HTML, front matter and line endings.
  */
 export function parseArticleText(
 	text: string,
 	allowImage: ((url: string) => boolean) | null = uploaded,
-	linkTargets?: LinkTargets
+	linkTargets?: LinkTargets,
+	keep: ArticleKeepOptions = {}
 ): RichTextDocument {
 	return parseRichText(text, {
 		markdown: true,
 		article: true,
 		detectLinks: true,
 		allowImage: allowImage ?? uploaded,
-		linkTargets
+		linkTargets,
+		keepHtml: keep.keepHtml,
+		keepFrontMatter: keep.keepFrontMatter,
+		keepLineEndings: keep.keepLineEndings
 	});
 }
 
@@ -45,7 +57,13 @@ export function plainText(document: RichTextDocument): string {
 export function lead(document: RichTextDocument): string {
 	const paragraphs: RichTextDocument['children'] = [];
 	for (const block of document.children) {
-		if (block.type === 'image') continue;
+		// Front matter and comments say nothing to a reader.
+		if (
+			block.type === 'image' ||
+			block.type === 'frontMatter' ||
+			(block.type === 'html' && !htmlText(block.value).trim())
+		)
+			continue;
 		if (block.type !== 'paragraph') break;
 		paragraphs.push(block);
 	}

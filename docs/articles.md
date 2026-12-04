@@ -118,6 +118,8 @@ Parse on the server and pass the document on, as with any `RichText`:
   with its copy button) and a formula as its source.
 - `header`, `actions`: snippets above the title and at the end of the byline.
 - `byline`: a snippet in place of the author, e.g. the publication.
+- `html`: renders HTML kept with `keepHtml`; see [HTML, front matter and line
+  endings](#html-front-matter-and-line-endings). Without it, HTML is shown as its source.
 - `children`: the text when it is not Markdown, shown when there is no `content`. The app renders and
   styles it; `articleClass` gives it the same typography.
 
@@ -226,6 +228,60 @@ selection is Markdown. When the parser cannot keep a text as written, `onincompl
 	}}
 />
 ```
+
+### HTML, front matter and line endings
+
+Documentation is often full of HTML (`<Note>`, `<details>`, `<br>`, `<!-- … -->`), starts
+with front matter, or has Windows line endings. Kit can keep all three as written. Each one
+needs its own option, so apps that do not set them work as before: there, HTML is shown as
+text and listed as a fallback.
+
+```svelte
+<ArticleEditor bind:text keepHtml keepFrontMatter keepLineEndings />
+```
+
+```ts
+const content = parseArticleText(text, null, linkTargets, {
+	keepHtml: true,
+	keepFrontMatter: true,
+	keepLineEndings: true
+});
+```
+
+- `keepHtml`: raw HTML becomes an `html` node, either a block or inside a line. It is written
+  back exactly as it was. Where Markdown needs an empty line to end an HTML block, Kit adds
+  one; the read-back check covers this. In the editor, a block shows as its source in a box and
+  HTML inside a line as a chip. Click either one, or press Enter on it, to edit its source in
+  a dialog. They move, copy and delete like images.
+- `keepFrontMatter`: `---` … `---` (or `+++` … `+++`) at the very start becomes a
+  `frontMatter` block. It is shown and edited like an HTML block. Front matter pasted anywhere
+  but the start becomes a code block. `RichText` and `ArticleView` show it as its source. Parsed
+  without `keepFrontMatter`, it is read as Markdown: the `---` as a rule and the keys as a
+  heading. To leave it out when reading, keep it and drop the `frontMatter` block, or strip it
+  from the text before parsing.
+- `keepLineEndings`: a text whose lines all end in `\r\n` is read with `\n`, and
+  `richTextToMarkdown` writes `\r\n` again (`document.lineEnding`). A text that mixes line
+  endings, or that comes with `facets`, still falls back with `lineEndings`.
+
+Kit never inserts HTML as HTML. By default `RichText` and `ArticleView` show it as its
+source text and hide comments. To render it, pass an `html` snippet:
+
+```svelte
+<ArticleView {article} {content}>
+	{#snippet html(value, { block })}
+		<DocsComponent source={value} {block} />
+	{/snippet}
+</ArticleView>
+```
+
+`value` is the HTML exactly as the author wrote it. Kit does not sanitize it. Render it with
+your own components, or pass it through a sanitizer (such as DOMPurify) before `{@html}`.
+Plain text, descriptions and search text use the HTML's source without comments, and leave
+out front matter. `inlineText(node)` from `@atmo-dev/kit/richtext` gives the text of any
+inline node the same way, including kinds added later. Use it rather than listing node types.
+
+With `keepFrontMatter`, `ArticleEditor` keeps pasted front matter as written instead of
+taking its `title` for the title.
 
 ## Link embed
 

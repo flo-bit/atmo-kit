@@ -1,0 +1,102 @@
+[
+	{
+		"text": "+++\na = 1\n+++",
+		"article": "+++ a = 1 +++",
+		"plain": "+++\na = 1\n+++"
+	},
+	{
+		"text": "+++\ntitle = \"x\"\n+++\n\nBody",
+		"article": "+++ title = \"x\" +++\n\nBody",
+		"plain": "+++\ntitle = \"x\"\n+++\n\nBody"
+	},
+	{
+		"text": "---\ntitle: x\n---\n\nBody",
+		"article": "---\n\n## title: x\n\nBody",
+		"plain": "---\n\n## title: x\n\nBody"
+	},
+	{
+		"text": "---\ntitle: x\n---\nBody",
+		"article": "---\n\n## title: x\n\nBody",
+		"plain": "---\n\n## title: x\n\nBody"
+	},
+	{
+		"text": "﻿---\ntitle: x\n---\n\nBody",
+		"article": "---\n\n## title: x\n\nBody",
+		"plain": "---\n\n## title: x\n\nBody"
+	},
+	{
+		"text": "<div>x</div>\n\nA <b>b</b> c",
+		"article": "\\<div>x\\</div>\n\nA \\<b>b\\</b> c",
+		"plain": "\\<div>x\\</div>\n\nA \\<b>b\\</b> c"
+	},
+	{
+		"text": "<Note>\nHello **x**\n</Note>",
+		"article": "\\<Note>\\\nHello \\*\\*x\\*\\*\\\n\\</Note>",
+		"plain": "\\<Note>\nHello \\*\\*x\\*\\*\n\\</Note>"
+	},
+	{
+		"text": "<!-- c -->\nText",
+		"article": "\\<!-- c -->\n\nText",
+		"plain": "\\<!-- c -->\n\nText"
+	},
+	{
+		"text": "- a\n<div>x</div>",
+		"article": "- a\n\n\\<div>x\\</div>",
+		"plain": "- a\n\n\\<div>x\\</div>"
+	},
+	{
+		"text": "# H\n<div>x</div>",
+		"article": "# H\n\n\\<div>x\\</div>",
+		"plain": "# H\n\n\\<div>x\\</div>"
+	},
+	{
+		"text": "5. Combining.\n<img src=\"a.gif\" />\n\nNext.",
+		"article": "5. Combining.\n\n   \\<img src=\"a.gif\" />\n\nNext.",
+		"plain": "5. Combining.\n\n   \\<img src=\"a.gif\" />\n\nNext."
+	},
+	{
+		"text": "Ref<HTMLDivElement> and Map<string, number>",
+		"article": "Ref\\<HTMLDivElement> and Map\\<string, number>",
+		"plain": "Ref\\<HTMLDivElement> and Map\\<string, number>"
+	},
+	{
+		"text": "| a | b |\n| --- | --- |\n| one<br>two | x |",
+		"article": "| a | b |\n| --- | --- |\n| one\\<br>two | x |",
+		"plain": "| a | b |\n| --- | --- |\n| one\\<br>two | x |"
+	},
+	{
+		"text": "Hello <a\nhref=\"x\">link</a>\n===",
+		"article": "# Hello \\<a href=\"x\">link\\</a>",
+		"plain": "# Hello \\<a href=\"x\">link\\</a>"
+	},
+	{
+		"text": "a\r\nb\r\n\r\nc",
+		"article": "a\r b\n\nc",
+		"plain": "a\nb\n\nc"
+	},
+	{
+		"text": "a\r\nb\nc",
+		"article": "a\r b c",
+		"plain": "a\nb\nc"
+	},
+	{
+		"text": "- a\n\n* b",
+		"article": "- a\n\n* b",
+		"plain": "- a\n\n* b"
+	},
+	{
+		"text": "**`x`** and [`y`](/docs)",
+		"article": "**`x`** and [`y`](/docs)",
+		"plain": "**`x`** and [`y`](/docs)"
+	},
+	{
+		"text": "> [!NOTE]\n> hi",
+		"article": "> [!NOTE]\n> hi",
+		"plain": "> \\[!NOTE]\n> hi"
+	},
+	{
+		"text": "```js title=\"a\"\nx\n```",
+		"article": "```js\nx\n```",
+		"plain": "```js\nx\n```"
+	}
+]

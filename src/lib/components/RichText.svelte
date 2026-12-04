@@ -2,6 +2,7 @@
 	import type { Snippet } from 'svelte';
 	import {
 		collectFootnotes,
+		htmlText,
 		inlineHref,
 		isCallout,
 		inlineText,
@@ -76,6 +77,13 @@
 		 * source is shown as code.
 		 */
 		math?: Snippet<[value: string, display: boolean]>;
+		/**
+		 * Renders raw HTML the parser kept (`keepHtml`), `block` for HTML on lines of its own.
+		 * Without it, HTML is shown as its source text (comments not at all); Kit never inserts
+		 * it as HTML. `value` is exactly as written and untrusted: render it with the app's own
+		 * components, or sanitize it before `{@html}`. Kit does not sanitize it.
+		 */
+		html?: Snippet<[value: string, options: { block: boolean }]>;
 		class?: string;
 	};
 
@@ -96,6 +104,7 @@
 		imageSrc,
 		codeBlock,
 		math,
+		html,
 		class: className
 	}: RichTextProps = $props();
 
@@ -167,6 +176,7 @@
 
 	const linkClass =
 		'text-accent-700 dark:text-accent-300 underline decoration-accent-700/40 dark:decoration-accent-300/40 underline-offset-2 hover:decoration-accent-700 dark:hover:decoration-accent-300';
+	const sourceClass = 'text-base-600 dark:text-base-400';
 	const codeClass =
 		'rounded bg-[color-mix(in_srgb,var(--base-100)_75%,var(--base-200))] dark:bg-base-950 px-1 py-0.5 font-mono text-[0.875em]';
 </script>
@@ -187,6 +197,11 @@
 		{:else if node.type === 'code'}<code class={codeClass}>{string(node.value)}</code>
 		{:else if node.type === 'math'}{#if math}{@render math(string(node.value), false)}{:else}<code
 					class={codeClass}>{string(node.value)}</code
+				>{/if}
+		{:else if node.type === 'html'}{#if html}{@render html(string(node.value), {
+					block: false
+				})}{:else if htmlText(node.value).trim()}<code class="{codeClass} {sourceClass}"
+					>{string(node.value)}</code
 				>{/if}
 		{:else if node.type === 'footnoteReference'}
 			{@const number = noteNumber(node.id)}
@@ -295,6 +310,24 @@
 				{/each}
 			</svelte:element>
 		{:else if node.type === 'footnoteDefinition'}<!-- Shown with the others, below. -->
+		{:else if node.type === 'html'}{#if html}{@render html(string(node.value), {
+					block: true
+				})}{:else if htmlText(node.value).trim()}
+				<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+				<pre
+					tabindex="0"
+					data-html
+					class="overflow-x-auto rounded-md bg-[color-mix(in_srgb,var(--base-100)_75%,var(--base-200))] p-3 font-mono text-[0.875em] dark:bg-base-950 {sourceClass}"><code
+						>{string(node.value)}</code
+					></pre>{/if}
+		{:else if node.type === 'frontMatter'}
+			<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+			<pre
+				tabindex="0"
+				data-front-matter
+				class="overflow-x-auto rounded-md bg-[color-mix(in_srgb,var(--base-100)_75%,var(--base-200))] p-3 font-mono text-[0.875em] dark:bg-base-950 {sourceClass}"><code
+					>{string(node.value)}</code
+				></pre>
 		{:else if node.type === 'math'}{#if math}{@render math(string(node.value), true)}{:else}
 				<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 				<pre

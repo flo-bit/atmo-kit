@@ -17,6 +17,11 @@ export const IMAGE = 'image';
 export const MATH = 'math';
 export const FOOTNOTE_REFERENCE = 'footnoteReference';
 export const FOOTNOTE_DEFINITION = 'footnoteDefinition';
+/** Raw HTML kept as written (`keepHtml`): a block, and a tag or comment in a line. */
+export const HTML_BLOCK = 'htmlBlock';
+export const HTML_INLINE = 'htmlInline';
+/** Front matter kept as written (`keepFrontMatter`). */
+export const FRONT_MATTER = 'frontMatter';
 
 type Marks = NonNullable<JSONContent['marks']>;
 type EmbedTest = ((url: string) => boolean) | undefined;
@@ -40,7 +45,7 @@ function labelOf(nodes: readonly RichTextInline[], depth = 0): string {
 	if (depth > MAX_DEPTH) return '';
 	return nodes
 		.map((node) =>
-			node.type === 'text' || node.type === 'code' || node.type === 'math'
+			node.type === 'text' || node.type === 'code' || node.type === 'math' || node.type === 'html'
 				? node.value
 				: node.type === 'break'
 					? '\n'
@@ -97,6 +102,17 @@ function inlineContent(nodes: readonly RichTextInline[], marks: Marks, depth = 0
 					: [];
 			case 'footnoteReference':
 				return [{ type: FOOTNOTE_REFERENCE, attrs: { id: node.id } }];
+			case 'html':
+				// With the link and formatting around it, as text has them.
+				return node.value
+					? [
+							{
+								type: HTML_INLINE,
+								attrs: { value: node.value },
+								...(marks.length ? { marks } : {})
+							}
+						]
+					: [];
 			case 'mention':
 				return node.actor.startsWith('did:')
 					? [{ type: 'mention', attrs: { id: node.actor, label: node.text.replace(/^[@＠]/, '') } }]
@@ -233,6 +249,21 @@ function blockContent(
 				];
 			case 'thematicBreak':
 				return [{ type: 'horizontalRule' }];
+			case 'html':
+				return [
+					{
+						type: HTML_BLOCK,
+						attrs: {
+							value: block.value,
+							tightBefore: !!block.tightBefore,
+							tightAfter: !!block.tightAfter
+						}
+					}
+				];
+			case 'frontMatter':
+				return depth
+					? []
+					: [{ type: FRONT_MATTER, attrs: { value: block.value, tightAfter: !!block.tightAfter } }];
 			case 'image':
 				return [
 					{
@@ -326,20 +357,27 @@ function inlineNodes(
 			const id = typeof node.attrs?.id === 'string' ? node.attrs.id : '';
 			return id ? [{ type: 'footnoteReference', id }] : [];
 		}
-		if (node.type !== 'text' || !node.text) return [];
+		const html = node.type === HTML_INLINE ? string(node.attrs?.value) : '';
+		if (!html && (node.type !== 'text' || !node.text)) return [];
 		const marks = node.marks ?? [];
-		let inline: RichTextInline = marks.some((mark) => mark.type === MATH)
-			? { type: 'math', value: node.text }
-			: marks.some((mark) => mark.type === 'code')
-				? { type: 'code', value: node.text }
-				: { type: 'text', value: node.text };
-		for (const mark of marks) {
+		let inline: RichTextInline = html
+			? { type: 'html', value: html }
+			: marks.some((mark) => mark.type === MATH)
+				? { type: 'math', value: node.text! }
+				: marks.some((mark) => mark.type === 'code')
+					? { type: 'code', value: node.text! }
+					: { type: 'text', value: node.text! };
+		for (const mark of html ? marks.filter((mark) => mark.type !== 'code') : marks) {
 			const style = STYLES[mark.type as keyof typeof STYLES];
 			if (style) inline = { type: style, children: [inline] };
 		}
 		const href = keptLink(marks.find((mark) => mark.type === 'link')?.attrs?.href, targets);
 		return [href ? { type: 'link', url: href, children: [inline] } : inline];
 	});
+}
+
+function string(value: unknown): string {
+	return typeof value === 'string' ? value : '';
 }
 
 function blockNodes(
@@ -350,6 +388,31 @@ function blockNodes(
 	if (depth > MAX_DEPTH) return [];
 	return (content ?? []).flatMap((node): RichTextBlock[] => {
 		switch (node.type) {
+			case HTML_BLOCK: {
+				const value = string(node.attrs?.value);
+				return value
+					? [
+							{
+								type: 'html',
+								value,
+								...(node.attrs?.tightBefore === true ? { tightBefore: true as const } : {}),
+								...(node.attrs?.tightAfter === true ? { tightAfter: true as const } : {})
+							}
+						]
+					: [];
+			}
+			case FRONT_MATTER: {
+				const value = string(node.attrs?.value);
+				return value
+					? [
+							{
+								type: 'frontMatter',
+								value,
+								...(node.attrs?.tightAfter === true ? { tightAfter: true as const } : {})
+							}
+						]
+					: [];
+			}
 			case 'paragraph':
 				return [{ type: 'paragraph', children: inlineNodes(node.content, targets) }];
 			case LINK_EMBED: {
@@ -474,7 +537,36 @@ function blockNodes(
  * `linkTargets` allows.
  */
 export function editorToDocument(json: JSONContent, linkTargets?: LinkTargets): RichTextDocument {
-	return { version: 1, markdown: true, children: blockNodes(json.content, linkTargets) };
+	return {
+		version: 1,
+		markdown: true,
+		children: frontMatterFirst(blockNodes(json.content, linkTargets))
+	};
+}
+
+/**
+ * Front matter is only front matter at the start: the first is written there wherever it was
+ * moved, and any other (pasted a second time, or inside a list or quote) as a code block.
+ */
+function frontMatterFirst(blocks: RichTextBlock[]): RichTextBlock[] {
+	let first: RichTextBlock | undefined;
+	const walk = (list: RichTextBlock[], top: boolean): RichTextBlock[] =>
+		list.flatMap((block): RichTextBlock[] => {
+			if (block.type === 'frontMatter') {
+				if (top && !first) {
+					first = block;
+					return [];
+				}
+				return [{ type: 'codeBlock', value: block.value }];
+			}
+			if (block.type === 'blockquote' || block.type === 'footnoteDefinition')
+				return [{ ...block, children: walk(block.children, false) }];
+			if (block.type === 'list')
+				return [{ ...block, items: block.items.map((item) => walk(item, false)) }];
+			return [block];
+		});
+	const rest = walk(blocks, true);
+	return first ? [first, ...rest] : rest;
 }
 
 function mentionDids(node: JSONContent, dids = new Map<string, string>()): Map<string, string> {
