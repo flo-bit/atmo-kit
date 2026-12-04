@@ -21,13 +21,15 @@
 		publishedAt: '2026-11-01T09:00:00Z'
 	};
 	const source =
-		'The week began with rain, so I stayed in and *sorted notes*.\n\n# Small tools\n\nA tool is small when you can hold all of it in your head, like [**`slow`**](#small-tools) below:\n\n```js\nconst slow = (week) => week.filter((day) => day.walks > 0);\n```\n\n- [x] Walk every day\n- [ ] Finish the essay\n\n| Day | Walks |\n| --- | ----- |\n| Mon | 2 |\n| Tue | 1 |';
-	const content = parseArticleText(source);
+		'The week began with rain, so I stayed in and *sorted notes*.\n\n# Small tools\n\nA tool is small when you can hold all of it in your head, like [**`slow`**](#small-tools) below:\n\n```js\nconst slow = (week) => week.filter((day) => day.walks > 0);\n```\n\n- [x] Walk every day\n- [ ] Finish the essay\n\n| Day | Walks |\n| --- | ----- |\n| Mon | 2 |\n| Tue | 1 |\n\nPress <kbd>Esc</kbd> to stop a walk early.\n\n<details>\n<summary>Why walk?</summary>\n\nIt clears the head.\n\n</details>';
+	// HTML and front matter are kept as written, shown as their source, and edited in a dialog.
+	const keep = { keepHtml: true, keepFrontMatter: true, keepLineEndings: true };
+	const content = parseArticleText(source, null, undefined, keep);
 	// Relative links lead where the app says; here, fragments stay on the page.
 	const linkTargets = { relative: (url: string) => (url.startsWith('#') ? url : undefined) };
 	let title = $state(article.title),
 		description = $state(''),
-		text = $state(source),
+		text = $state(`---\ntags: [walking, tools]\n---\n\n${source}`),
 		cover = $state<string>(),
 		status = $state(''),
 		ready = $state(false),
@@ -68,6 +70,7 @@
 			onchange={() => (status = 'Not saved anywhere')}
 			{status}
 			{linkTargets}
+			{...keep}
 		>
 			{#snippet actions()}<Button size="sm" onclick={() => (status = 'Published nowhere')}
 					>Publish</Button

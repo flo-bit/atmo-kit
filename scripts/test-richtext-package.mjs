@@ -92,3 +92,23 @@ test('LinkEmbed is exported as a component, not only as a type', () => {
 	);
 	assert.doesNotMatch(types, /import type \{[^}]*\bLinkEmbed\b(?! as)[^}]*\}/);
 });
+
+test('kept HTML, front matter and CRLF round-trip through the built export', async () => {
+	const { richTextToMarkdown } = await import('@atmo-dev/kit/richtext');
+	const text = '---\r\ntitle: x\r\n---\r\n\r\n<Note>\r\nHi\r\n</Note>\r\n\r\nA <br> b';
+	const options = {
+		markdown: true,
+		article: true,
+		keepHtml: true,
+		keepFrontMatter: true,
+		keepLineEndings: true
+	};
+	const document = parseRichText(text, options);
+	assert.equal(document.fallbacks, undefined);
+	assert.equal(richTextToMarkdown(document, { article: true }), text);
+	assert.equal(richTextToPlainText(document), '<Note>\nHi\n</Note>\n\nA <br> b');
+	assert.deepEqual(
+		parseRichText(text, { markdown: true, article: true }).fallbacks.map((f) => f.reason),
+		['frontMatter', 'lineEndings', 'html', 'html']
+	);
+});

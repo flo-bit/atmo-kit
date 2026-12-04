@@ -683,7 +683,9 @@ function blocksMarkdown(
 				break;
 			}
 			case 'blockquote': {
-				const inner = blocksMarkdown(block.children, style, depth + 1, false, article, loose).join('\n\n');
+				const inner = blocksMarkdown(block.children, style, depth + 1, false, article, loose).join(
+					'\n\n'
+				);
 				// A callout opens with its marker; other blocks than text follow after an empty line.
 				const mark =
 					article && isCallout(block.callout) ? `[!${block.callout.toUpperCase()}]` : undefined;
@@ -708,7 +710,9 @@ function blocksMarkdown(
 					const task = checked?.[index];
 					const inner =
 						(typeof task === 'boolean' ? (task ? '[x] ' : '[ ] ') : '') +
-						blocksMarkdown(item, style, depth + 1, true, article, loose).join(tight ? '\n' : '\n\n');
+						blocksMarkdown(item, style, depth + 1, true, article, loose).join(
+							tight ? '\n' : '\n\n'
+						);
 					return inner ? indent(inner, `${marker} `, ' '.repeat(marker.length + 1)) : marker;
 				});
 				result.push(items.join(tight ? '\n' : '\n\n'));
@@ -733,7 +737,9 @@ function blocksMarkdown(
 				break;
 			case 'footnoteDefinition': {
 				if (!FOOTNOTE_ID.test(block.id)) break;
-				const inner = blocksMarkdown(block.children, style, depth + 1, false, article, loose).join('\n\n');
+				const inner = blocksMarkdown(block.children, style, depth + 1, false, article, loose).join(
+					'\n\n'
+				);
 				result.push(indent(inner, `[^${block.id}]: `, '    '));
 				break;
 			}

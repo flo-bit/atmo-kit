@@ -689,15 +689,15 @@ export function parseMarkdown(text: string, options: MarkdownOptions = {}): Rich
 			// The text goes on in the next line, without an empty line between.
 			...(/^[ \t]*\S/.test(body.split('\n', 1)[0]) ? { tightAfter: true as const } : {})
 		});
-	const document: RichTextDocument = { version: 1, markdown: true, children };
+	const parsed: RichTextDocument = { version: 1, markdown: true, children };
 	if (crlf) {
-		document.lineEnding = '\r\n';
+		parsed.lineEnding = '\r\n';
 		// Offsets in the text as given, where every line break is two characters.
 		for (const fallback of context.fallbacks)
 			if (fallback.offset)
 				fallback.offset += source.slice(0, fallback.offset).split('\n').length - 1;
 	}
 	return context.fallbacks.length
-		? { ...document, complete: false, fallbacks: context.fallbacks }
-		: document;
+		? { ...parsed, complete: false, fallbacks: context.fallbacks }
+		: parsed;
 }
