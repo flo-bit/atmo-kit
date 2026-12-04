@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import type { Editor } from '@tiptap/core';
 import RichTextEditor from '../lib/components/RichTextEditor.svelte';
+import ArticleEditor from '../lib/articles/ArticleEditor.svelte';
 import type { MarkdownFallback } from '../lib/richtext.js';
 import type { LinkTargets } from '../lib/richtext/link-targets.js';
 
@@ -118,6 +119,30 @@ describe('onincomplete', () => {
 		await expect.element(box).toHaveAttribute('contenteditable', 'false');
 		await expect.element(box).toHaveAttribute('aria-disabled', 'true');
 		expect(onupdate).not.toHaveBeenCalled();
+	});
+
+	it('stores no images while it writes nothing', async () => {
+		const upload = vi.fn(async () => 'https://example.com/a.png');
+		const onchange = vi.fn();
+		const { container } = render(ArticleEditor, {
+			text: '<b>x</b>',
+			images: { upload },
+			onchange,
+			onincomplete: () => false
+		});
+		const box = page.getByRole('textbox', { name: 'Text' });
+		await expect.element(box).toHaveAttribute('contenteditable', 'false');
+		await expect.element(page.getByRole('button', { name: 'Add image' })).toBeDisabled();
+		// The picker's own input, as a file chosen before the text was refused would reach it.
+		const input = container.querySelector<HTMLInputElement>('input[type=file][multiple]')!;
+		const files = new DataTransfer();
+		files.items.add(new File([new Uint8Array([1])], 'a.png', { type: 'image/png' }));
+		input.files = files.files;
+		input.dispatchEvent(new Event('change', { bubbles: true }));
+		await new Promise((resolve) => setTimeout(resolve, 100));
+		expect(upload).not.toHaveBeenCalled();
+		expect(box.element().querySelector('[data-image]')).toBeNull();
+		expect(onchange).not.toHaveBeenCalled();
 	});
 
 	it('edits it anyway when the app says so', async () => {

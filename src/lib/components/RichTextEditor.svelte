@@ -183,7 +183,7 @@
 	/** What the menus' commands can use; read when a command runs. */
 	const commandContext = {
 		get pickImages() {
-			return images?.upload && !disabled ? () => picker?.click() : undefined;
+			return images?.upload && !disabled && !refused ? () => picker?.click() : undefined;
 		},
 		linkTargets: targets,
 		get commands() {
@@ -324,6 +324,14 @@
 	}
 
 	/**
+	 * Whether the editor shows a text it does not write, because `onincomplete` declined it.
+	 * Images cannot be added then; an app disables its own controls that change the text.
+	 */
+	export function isRefused(): boolean {
+		return refused;
+	}
+
+	/**
 	 * Writes `value` and calls `onupdate` now if an edit is waiting (only with `deferUpdates`),
 	 * and returns the text. Call it before reading `value` to save.
 	 */
@@ -346,7 +354,8 @@
 	/** Store files with `images.upload` and insert them at `position`, or at the cursor. */
 	export async function insertImages(files: readonly File[], position?: number): Promise<void> {
 		const upload = images?.upload;
-		if (!editor || !article || !upload || disabled) return;
+		// Nothing is stored for a text the editor does not write.
+		if (!editor || !article || !upload || disabled || refused) return;
 		const instance = editor;
 		// A file the app could not store is left out; telling the user is up to `upload`.
 		const stored = (await Promise.allSettled(files.map((file) => upload(file)))).flatMap(
@@ -355,7 +364,7 @@
 					? [{ type: IMAGE, attrs: { url: result.value, alt: '', title: '' } }]
 					: []
 		);
-		if (instance.isDestroyed || !stored.length) return;
+		if (instance.isDestroyed || !stored.length || refused || !instance.isEditable) return;
 		const at = Math.min(position ?? instance.state.selection.to, instance.state.doc.content.size);
 		instance.chain().focus().insertContentAt(at, stored).run();
 	}

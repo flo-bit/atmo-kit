@@ -280,7 +280,12 @@
 				class="hidden"
 				onchange={pickCover}
 			/>
-			<IconButton label="Add image" variant="ghost" {disabled} onclick={() => picker?.click()}>
+			<IconButton
+				label="Add image"
+				variant="ghost"
+				disabled={disabled || !!editor?.isRefused()}
+				onclick={() => picker?.click()}
+			>
 				<Icon img={ImagePlus} size={20} />
 			</IconButton>
 		{/if}
