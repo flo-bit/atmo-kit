@@ -13,6 +13,9 @@ export type MarkdownWriteOptions = {
 	article?: boolean;
 };
 
+/** Read back with everything the document can hold, as it was made. */
+const KEEP = { keepHtml: true, keepFrontMatter: true } as const;
+
 /** A stretch of text with one set of formatting; `br` is a line break. */
 type Run = {
 	text: string;
@@ -23,6 +26,8 @@ type Run = {
 	code?: boolean;
 	/** TeX source, written between dollars. */
 	math?: boolean;
+	/** Raw HTML, written as it is. */
+	html?: boolean;
 	/** A footnote reference with this id; it has no text. */
 	ref?: string;
 	link?: string;
@@ -41,6 +46,7 @@ function sameMarks(a: Run, b: Run): boolean {
 		!a.highlight === !b.highlight &&
 		!a.code === !b.code &&
 		!a.math === !b.math &&
+		!a.html === !b.html &&
 		a.ref === b.ref &&
 		a.link === b.link
 	);
@@ -62,7 +68,7 @@ function plainText(nodes: readonly RichTextInline[], depth = 0): string {
 	if (depth > MAX_DEPTH) return '';
 	return nodes
 		.map((node) =>
-			node.type === 'text' || node.type === 'code' || node.type === 'math'
+			node.type === 'text' || node.type === 'code' || node.type === 'math' || node.type === 'html'
 				? node.value
 				: node.type === 'break'
 					? '\n'
@@ -102,6 +108,9 @@ function flatten(nodes: readonly RichTextInline[], marks: Omit<Run, 'text'>, dep
 				return [{ ...marks, code: true, text: node.value.replace(/\n/g, ' ') }];
 			case 'math':
 				return [{ ...marks, math: true, text: node.value.replace(/\n/g, ' ') }];
+			case 'html':
+				// As written, a line break in a tag included.
+				return [{ ...marks, html: true, text: node.value }];
 			case 'footnoteReference':
 				// Without the surrounding formatting, which then closes and opens around it.
 				return FOOTNOTE_ID.test(node.id) ? [{ text: '', ref: node.id }] : [];
@@ -133,7 +142,14 @@ function hoistWhitespace(input: Run[]): Run[] {
 	let runs = merge(input);
 	const result: Run[] = [];
 	runs.forEach((run, index) => {
-		if (run.br || run.code || run.math || run.ref || !STYLES.some((style) => run[style]))
+		if (
+			run.br ||
+			run.code ||
+			run.math ||
+			run.html ||
+			run.ref ||
+			!STYLES.some((style) => run[style])
+		)
 			return void result.push(run);
 		const previous = runs[index - 1];
 		const next = runs[index + 1];
@@ -158,7 +174,7 @@ function hoistWhitespace(input: Run[]): Run[] {
 	for (;;) {
 		const trimmed: Run[] = [];
 		runs.forEach((run, index) => {
-			if (run.br || run.code || run.math || run.ref) return void trimmed.push(run);
+			if (run.br || run.code || run.math || run.html || run.ref) return void trimmed.push(run);
 			let text = run.text;
 			const previous = runs[index - 1];
 			const next = runs[index + 1];
@@ -235,6 +251,10 @@ function shapeOf(blocks: readonly RichTextBlock[], depth = 0): Shape[] {
 				];
 			case 'math':
 				return [{ m: block.value }];
+			case 'html':
+				return [{ html: block.value }];
+			case 'frontMatter':
+				return [{ fm: block.value }];
 			case 'footnoteDefinition':
 				return [{ f: block.id, c: shapeOf(block.children, depth + 1) }];
 			case 'codeBlock':
@@ -490,11 +510,13 @@ function lineMarkdown(runs: Run[], style: Style, article = false): string {
 		close(keep);
 		let piece = run.ref
 			? `[^${run.ref}]`
-			: run.math
-				? mathSpan(run.text)
-				: run.code
-					? codeSpan(run.text)
-					: textMarkdown(run.text, !!run.link, aggressive, article);
+			: run.html
+				? run.text
+				: run.math
+					? mathSpan(run.text)
+					: run.code
+						? codeSpan(run.text)
+						: textMarkdown(run.text, !!run.link, aggressive, article);
 		const first = Array.from(piece)[0] ?? '';
 		const opening = wanted.filter((open) => !stack.some((item) => item.mark === open.mark));
 		for (const [position, open] of opening.entries()) {
@@ -528,10 +550,17 @@ function lineMarkdown(runs: Run[], style: Style, article = false): string {
 	close(0);
 	const out = parts.join('');
 	const first = runs[0];
-	const plain = runs.every((run) => !run.code && !run.link && !STYLES.some((style) => run[style]))
+	const plain = runs.every(
+		(run) => !run.code && !run.html && !run.link && !STYLES.some((style) => run[style])
+	)
 		? runs.map((run) => run.text).join('')
 		: '';
-	return first && !first.code && !first.link && !STYLES.some((style) => first[style]) && !aggressive
+	return first &&
+		!first.code &&
+		!first.html &&
+		!first.link &&
+		!STYLES.some((style) => first[style]) &&
+		!aggressive
 		? escapeLineStart(out, plain)
 		: out;
 }
@@ -631,8 +660,13 @@ function blocksMarkdown(
 	if (depth > MAX_DEPTH) return [];
 	const result: string[] = [];
 	let previousList: { ordered: boolean; alternate: boolean } | undefined;
+	/** Set after HTML that the next block followed on the next line, as it was written. */
+	let joinNext = false;
 	for (const block of blocks) {
 		let list: typeof previousList;
+		const count = result.length;
+		const join = joinNext || (block.type === 'html' && !!block.tightBefore);
+		joinNext = false;
 		switch (block.type) {
 			case 'paragraph':
 				for (const lines of paragraphs(block.children))
@@ -705,7 +739,23 @@ function blocksMarkdown(
 			case 'table':
 				result.push(tableMarkdown(block, style, article));
 				break;
+			case 'html':
+				// As written. An empty line after it ends it, unless it ended by itself (a comment)
+				// and the next block followed on the next line, as read; the read-back check holds.
+				if (block.value) result.push(block.value);
+				joinNext = !!block.tightAfter && result.length > count;
+				break;
+			case 'frontMatter':
+				// Only first, where it is read as front matter again.
+				if (!count && !depth && !inList && block.value) {
+					result.push(block.value);
+					joinNext = !!block.tightAfter;
+				}
+				break;
 		}
+		// Followed on the next line, without the empty line between.
+		if (join && count > 0 && result.length === count + 1)
+			result.splice(count - 1, 2, `${result[count - 1]}\n${result[count]}`);
 		previousList = list;
 	}
 	return result;
@@ -724,13 +774,17 @@ export function richTextToMarkdown(
 ): string {
 	const article = !!options.article;
 	const blocks = Array.isArray(content.children) ? content.children : [];
+	const ending = content.lineEnding === '\r\n' ? content.lineEnding : undefined;
 	const write = (part: readonly RichTextBlock[], style: Style) =>
 		blocksMarkdown(part, style, 0, false, article).join('\n\n');
 	const minimal = write(blocks, 'minimal');
-	if (exceedsMarkdownLimits(minimal, article) || reads(minimal, blocks, article)) return minimal;
-	// Find the blocks that did not survive and write only those otherwise.
-	return blocks
-		.flatMap((block) => {
+	if (exceedsMarkdownLimits(minimal, article) || reads(minimal, blocks, article))
+		return withEnding(minimal, ending);
+	// Find the blocks that did not survive and write only those otherwise. Front matter stays
+	// where it is: first.
+	const text = blocks
+		.flatMap((block, index) => {
+			if (block.type === 'frontMatter' && index) return [];
 			const text = write([block], 'minimal');
 			if (reads(text, [block], article)) return text;
 			const fixed = write([block], 'fixed');
@@ -740,14 +794,21 @@ export function richTextToMarkdown(
 		})
 		.filter(Boolean)
 		.join('\n\n');
+	return withEnding(text, ending);
+}
+
+/** The line endings the text was read with. */
+function withEnding(text: string, ending: '\r\n' | undefined): string {
+	return ending ? text.replaceAll('\n', ending) : text;
 }
 
 function reads(markdown: string, blocks: readonly RichTextBlock[], article: boolean): boolean {
-	// Whatever link destinations the document has were allowed when it was made.
+	// Whatever link destinations the document has were allowed when it was made, and so were
+	// HTML and front matter: a document without them reads the same either way.
 	const linkTargets = { match: () => true };
 	const parsed = parseMarkdown(
 		markdown,
-		article ? { article, allowImage: () => true, linkTargets } : { linkTargets }
+		article ? { article, allowImage: () => true, linkTargets, ...KEEP } : { linkTargets, ...KEEP }
 	);
 	return sameShape(parsed.children, blocks);
 }

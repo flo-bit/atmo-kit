@@ -1,0 +1,207 @@
+import { describe, expect, it } from 'vitest';
+import { createRawSnippet } from 'svelte';
+import { render } from 'svelte/server';
+import RichText from '../lib/components/RichText.svelte';
+import {
+	documentToEditor,
+	editorToDocument,
+	parseMarkdown,
+	richTextToMarkdown,
+	richTextToPlainText,
+	sameRichText,
+	type MarkdownOptions
+} from '../lib/richtext.js';
+
+const KEEP: MarkdownOptions = {
+	article: true,
+	detectLinks: true,
+	keepHtml: true,
+	keepFrontMatter: true,
+	keepLineEndings: true
+};
+const parse = (text: string, options: MarkdownOptions = KEEP) => parseMarkdown(text, options);
+const write = (text: string) => richTextToMarkdown(parse(text), { article: true });
+/** Markdown → document → editor → document → Markdown, as `RichTextEditor` does it. */
+function throughEditor(text: string): string {
+	const document = parse(text);
+	const edited = editorToDocument(documentToEditor(document));
+	expect(sameRichText(document, edited)).toBe(true);
+	return richTextToMarkdown(edited, { article: true });
+}
+
+const exact = [
+	'<Note>\nHello **x**\n</Note>',
+	'<Note>\n\nHello **x**\n\n</Note>',
+	'<Steps>\n  <Step title="a">\n    Do this\n  </Step>\n</Steps>\n\nAfter.',
+	'Text with a <br> break and <a href="https://example.com/">a link</a>.',
+	'Use `Ref` as Ref<HTMLDivElement> here.',
+	'<!-- a comment -->\n\nText.',
+	'<!-- a comment -->\nText right after.',
+	'<!--\n\nlong\n\ncomment\n\n-->',
+	'- a\n- b\n<div>x</div>',
+	'# Heading\n<div>x</div>',
+	'Before.\n\n<details>\n<summary>More</summary>\n\nHidden **text**.\n\n</details>\n\nAfter.',
+	'| a | b |\n| --- | --- |\n| one<br>two | x |',
+	'**<kbd>Ctrl</kbd>** and *<sub>2</sub>*',
+	'- item\n\n  <div>\n  inside\n  </div>',
+	'> <div>\n> quoted\n> </div>',
+	'<img src="https://example.com/a.png" alt="a">',
+	'---\ntitle: A page\ntags: [a, b]\n---\n\n# Hello',
+	'---\ntitle: A page\n---\n# Hello',
+	'---\ntitle: A page\n---',
+	'+++\ntitle = "A page"\n+++\n\nText.',
+	'---\ntitle: x\n---\n\n<Note>\nhi\n</Note>\n\nText <b>bold</b>.'
+];
+
+describe('keepHtml and keepFrontMatter', () => {
+	it.each(exact)('writes back byte for byte: %j', (text) => {
+		const document = parse(text);
+		expect(document.complete).toBeUndefined();
+		expect(write(text)).toBe(text);
+		if (!process.env.SKIP_EDITOR) expect(throughEditor(text)).toBe(text);
+	});
+
+	it.each(exact)('with CRLF too: %j', (text) => {
+		const crlf = text.replaceAll('\n', '\r\n');
+		const document = parse(crlf);
+		expect(document.fallbacks).toBeUndefined();
+		expect(document.lineEnding).toBe(text.includes('\n') ? '\r\n' : undefined);
+		expect(write(crlf)).toBe(crlf);
+		if (!process.env.SKIP_EDITOR) expect(throughEditor(crlf).replaceAll('\r\n', '\n')).toBe(text);
+	});
+
+	it('keeps HTML as written, in blocks and in a line', () => {
+		expect(parse('<div>\n*x*\n</div>\n\na <b>b</b>').children).toEqual([
+			{ type: 'html', value: '<div>\n*x*\n</div>' },
+			{
+				type: 'paragraph',
+				children: [
+					{ type: 'text', value: 'a ' },
+					{ type: 'html', value: '<b>' },
+					{ type: 'text', value: 'b' },
+					{ type: 'html', value: '</b>' }
+				]
+			}
+		]);
+	});
+
+	it('keeps front matter only at the very start', () => {
+		const document = parse('---\ntitle: x\n---\n\nText');
+		expect(document.children[0]).toEqual({ type: 'frontMatter', value: '---\ntitle: x\n---' });
+		// A rule and a paragraph, not front matter.
+		expect(parse('---\n\ntitle: x\n---').children[0].type).toBe('thematicBreak');
+		expect(parse('Text\n\n---\ntitle: x\n---').children.some((b) => b.type === 'frontMatter')).toBe(
+			false
+		);
+	});
+
+	it('reports fallbacks after front matter at their place in the text', () => {
+		const text = '---\na: b\n---\n\n[x](javascript:alert(1))';
+		expect(parse(text).fallbacks).toEqual([{ reason: 'link', offset: 14 }]);
+	});
+
+	it('reports fallbacks in a CRLF text at their place in it', () => {
+		const text = 'a\r\n\r\n[x](javascript:alert(1))';
+		expect(parse(text).fallbacks).toEqual([{ reason: 'link', offset: 5 }]);
+	});
+
+	it('keeps the fallback for mixed line endings', () => {
+		const text = 'a\r\nb\nc';
+		const document = parse(text);
+		expect(document.lineEnding).toBeUndefined();
+		expect(document.fallbacks?.map((fallback) => fallback.reason)).toEqual(['lineEndings']);
+		expect(parse('a\rb').fallbacks?.map((fallback) => fallback.reason)).toEqual(['lineEndings']);
+	});
+
+	it('writes the HTML a document holds unescaped, even when edited', () => {
+		const document = parse('<div>x</div>');
+		const edited = {
+			...document,
+			children: [{ type: 'html' as const, value: '<span>*y*</span>' }]
+		};
+		expect(richTextToMarkdown(edited, { article: true })).toBe('<span>*y*</span>');
+	});
+
+	it('ends an HTML block with an empty line when the next block would join it', () => {
+		const document = parse('<!-- c -->\nText');
+		const html = document.children[0];
+		expect(html).toEqual({ type: 'html', value: '<!-- c -->', tightAfter: true });
+		const changed = {
+			...document,
+			children: [
+				{ type: 'html' as const, value: '<div>c', tightAfter: true as const },
+				document.children[1]
+			]
+		};
+		expect(richTextToMarkdown(changed, { article: true })).toBe('<div>c\n\nText');
+	});
+
+	it('has the source as plain text, without comments and front matter', () => {
+		const document = parse(
+			'---\na: b\n---\n\n<!-- hidden -->\n\n<Note>\nSee this\n</Note>\n\nA <b>b</b> c'
+		);
+		expect(richTextToPlainText(document)).toBe('<Note>\nSee this\n</Note>\n\nA <b>b</b> c');
+	});
+});
+
+describe('without the options', () => {
+	const text = '---\ntitle: x\n---\n\n<div>x</div>\n\na <b>b</b>';
+
+	it('reads HTML and front matter as before', () => {
+		const document = parse(text, { article: true });
+		expect(document.children.some((block) => block.type === 'html')).toBe(false);
+		expect(document.children.some((block) => block.type === 'frontMatter')).toBe(false);
+		expect(document.fallbacks?.map((fallback) => fallback.reason)).toEqual([
+			'frontMatter',
+			'html',
+			'html',
+			'html'
+		]);
+		expect(parse(text.replaceAll('\n', '\r\n'), { article: true }).lineEnding).toBeUndefined();
+	});
+
+	it('writes the same as before', () => {
+		expect(richTextToMarkdown(parse(text, { article: true }), { article: true })).toBe(
+			'---\n\n## title: x\n\n\\<div>x\\</div>\n\na \\<b>b\\</b>'
+		);
+	});
+});
+
+describe('reading', () => {
+	const hostile =
+		'<script>alert(1)</script>\n\nText <img src=x onerror="alert(2)"> and <!-- note -->.\n\n<!-- hidden -->';
+
+	it('never inserts HTML as HTML', () => {
+		const { body } = render(RichText, { props: { content: parse(hostile) } });
+		expect(body).not.toContain('<script>');
+		expect(body).not.toContain('<img');
+		expect(body).toContain('&lt;script>alert(1)&lt;/script>');
+		expect(body).toContain('&lt;img src=x onerror="alert(2)">');
+		// Comments are not shown.
+		expect(body).not.toContain('note');
+		expect(body).not.toContain('hidden');
+	});
+
+	it('shows front matter as its source', () => {
+		const { body } = render(RichText, { props: { content: parse('---\ntitle: x\n---\n\nText') } });
+		expect(body).toMatch(/<pre[^>]*data-front-matter[^>]*><code>---\ntitle: x\n---<\/code><\/pre>/);
+	});
+
+	it('gives the raw value to the app', () => {
+		const calls: [string, boolean][] = [];
+		const html = createRawSnippet((value: () => string, options: () => { block: boolean }) => {
+			calls.push([value(), options().block]);
+			return { render: () => `<span data-rendered="${options().block}"></span>` };
+		});
+		const { body } = render(RichText, { props: { content: parse(hostile), html } });
+		expect(calls).toEqual([
+			['<script>alert(1)</script>', true],
+			['<img src=x onerror="alert(2)">', false],
+			['<!-- note -->', false],
+			['<!-- hidden -->', true]
+		]);
+		expect(body).not.toContain('<script>');
+		expect(body).toContain('data-rendered="true"');
+		expect(body).toContain('data-rendered="false"');
+	});
+});

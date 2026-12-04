@@ -22,6 +22,11 @@ export type RichTextDocument = {
 	 */
 	complete?: false;
 	fallbacks?: MarkdownFallback[];
+	/**
+	 * From `parseMarkdown` with `keepLineEndings`: the text's line endings were `\r\n`. It was
+	 * read with `\n`, and `richTextToMarkdown` writes `\r\n` again.
+	 */
+	lineEnding?: '\r\n';
 };
 
 /**
@@ -41,9 +46,11 @@ export type RichTextDocument = {
  * - `footnote`: a footnote whose label is not kept (over 100 characters, or with `^`).
  * - `definition`: a reference definition nothing uses, or a second one for the same label.
  * - `codeMeta`: what follows the language of a code block (```` ```js title="a" ````).
- * - `frontMatter`: `---` … `---` (or `+++`) at the start, read as a rule and a heading.
- * - `lineEndings`: `\r\n` or `\r`; written back as `\n`, with the `\r` left in the text.
- * - `html`: raw HTML, shown as text.
+ * - `frontMatter`: `---` … `---` (or `+++`) at the start, read as a rule and a heading. Not
+ *   with `keepFrontMatter`, which keeps it.
+ * - `lineEndings`: `\r\n` or `\r`; written back as `\n`, with the `\r` left in the text. With
+ *   `keepLineEndings`, only for a text that mixes them.
+ * - `html`: raw HTML, shown as text. Not with `keepHtml`, which keeps it.
  * - `unsupported`: other syntax shown as written.
  * - `editor`: only from `RichTextEditor`: the editor would write the document differently.
  */
@@ -94,7 +101,25 @@ export type RichTextBlock =
 	/** Article Markdown only. TeX source of a displayed formula. */
 	| { type: 'math'; value: string }
 	/** Article Markdown only. Shown at the end of the text, not where it was written. */
-	| { type: 'footnoteDefinition'; id: string; children: RichTextBlock[] };
+	| { type: 'footnoteDefinition'; id: string; children: RichTextBlock[] }
+	/**
+	 * With `keepHtml`: raw HTML as written, never inserted as HTML by the kit. `RichText` shows
+	 * its source unless the app renders it (`html`).
+	 */
+	| {
+			type: 'html';
+			value: string;
+			/** No empty line before it: it follows the block before on the next line. */
+			tightBefore?: true;
+			/** No empty line after it, as after a comment that ends on its line. */
+			tightAfter?: true;
+	  }
+	/**
+	 * With `keepFrontMatter`: `---` … `---` (or `+++` … `+++`) at the start of the text, as
+	 * written, fences included. Only ever the first block of a document; `tightAfter` when the
+	 * text follows on the next line.
+	 */
+	| { type: 'frontMatter'; value: string; tightAfter?: true };
 
 export type RichTextAlign = 'left' | 'center' | 'right' | null;
 
@@ -120,7 +145,9 @@ export type RichTextInline =
 	| { type: 'link'; url: string; children: RichTextInline[] }
 	/** A DID from a facet, or a handle detected in unfaceted text. */
 	| { type: 'mention'; actor: string; text: string }
-	| { type: 'tag'; tag: string; text: string };
+	| { type: 'tag'; tag: string; text: string }
+	/** With `keepHtml`: an HTML tag or comment in a line, as written; see the block. */
+	| { type: 'html'; value: string };
 
 export type RichTextLinkOptions = {
 	socialClient?: PreferredSocialClient | null;
@@ -325,9 +352,15 @@ export function trimBreaks(children: Record<string, unknown>[]): Record<string, 
 /** Documents from the parser nest far less; deeper (tampered) nodes are cut off. */
 export const MAX_RENDER_DEPTH = 32;
 
+/** The source of HTML without its comments, which say nothing to a reader. */
+export function htmlText(value: unknown): string {
+	return string(value).replace(/<!--[^]*?(?:-->|$)/g, '');
+}
+
 /** Text content of any node, including unknown ones. */
 export function inlineText(node: Record<string, unknown>, depth = 0): string {
 	if (node.type === 'break') return '\n';
+	if (node.type === 'html') return htmlText(node.value);
 	if (depth > MAX_RENDER_DEPTH) return '';
 	return (
 		string(node.value) ||
@@ -353,7 +386,10 @@ function blockText(node: Record<string, unknown>, depth: number): string {
 		case 'blockquote':
 			return blocksText(node.children, '\n\n', depth + 1);
 		case 'thematicBreak':
+		case 'frontMatter':
 			return '';
+		case 'html':
+			return htmlText(node.value).trim();
 		case 'codeBlock':
 		case 'math':
 			return string(node.value);
@@ -419,7 +455,10 @@ export function collectFootnotes(content: unknown): Footnotes {
 	return { order, definitions, references };
 }
 
-/** Readable text without Markdown syntax, for meta descriptions, previews and search. */
+/**
+ * Readable text without Markdown syntax, for meta descriptions, previews and search. Kept HTML
+ * is its source, without comments; front matter is left out.
+ */
 export function richTextToPlainText(content: RichTextDocument): string {
 	return blocksText(content?.children);
 }

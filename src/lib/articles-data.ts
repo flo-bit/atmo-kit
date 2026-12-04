@@ -8,7 +8,8 @@ export {
 	autoDescription,
 	excerpt,
 	articleCodeKey,
-	articleMathKey
+	articleMathKey,
+	type ArticleKeepOptions
 } from './articles/markdown.js';
 export { readPastedArticle, type PastedArticle } from './articles/paste.js';
 export { prepareArticleImage } from './articles/images.js';

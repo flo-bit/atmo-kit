@@ -27,6 +27,7 @@
 		embeds = true,
 		embedData,
 		linkTargets,
+		html,
 		header,
 		byline,
 		actions,
@@ -62,6 +63,11 @@
 		embedData?: Record<string, unknown>;
 		/** Links that are not HTTP(S) the text keeps, as given to `parseArticleText`. */
 		linkTargets?: LinkTargets;
+		/**
+		 * Renders raw HTML kept by the parser (`keepHtml`); see `RichText`. Without it, HTML is
+		 * shown as its source. Kit does not sanitize `value`.
+		 */
+		html?: Snippet<[value: string, options: { block: boolean }]>;
 		/** Above the title, e.g. a link to the publication. */
 		header?: Snippet;
 		/** In place of the author, e.g. the publication. */
@@ -129,6 +135,7 @@
 			{embedData}
 			{linkTargets}
 			{imageSrc}
+			{html}
 			headingOffset={1}
 			class="mt-10 {articleClass}"
 		>
@@ -136,9 +143,9 @@
 				<ArticleCodeBlock {value} html={code[articleCodeKey(value, lang)]} />
 			{/snippet}
 			{#snippet math(value, display)}
-				{@const html = formulas[articleMathKey(value, display)]}
+				{@const markup = formulas[articleMathKey(value, display)]}
 				<!-- eslint-disable-next-line svelte/no-at-html-tags -- app-rendered formula markup -->
-				{#if html}{@html html}{:else}<code>{value}</code>{/if}
+				{#if markup}{@html markup}{:else}<code>{value}</code>{/if}
 			{/snippet}
 		</RichText>
 	{:else if children}

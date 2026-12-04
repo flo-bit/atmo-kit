@@ -61,6 +61,19 @@ export type MarkdownOptions = PlainTextOptions & {
 	 * kept as written; without this, such links are text. See `LinkTargets`.
 	 */
 	linkTargets?: LinkTargets;
+	/**
+	 * Keep raw HTML, in blocks and in a line, as `html` nodes exactly as written, instead of
+	 * showing it as text (`html` fallback). Kit never inserts it as HTML; see `RichText`'s `html`.
+	 */
+	keepHtml?: boolean;
+	/** Keep front matter at the start (`---` … `---`, `+++` … `+++`) as a `frontMatter` block. */
+	keepFrontMatter?: boolean;
+	/**
+	 * Read a text with `\r\n` line endings as `\n`, and have `richTextToMarkdown` write `\r\n`
+	 * again (`lineEnding`). A text mixing line endings still falls back (`lineEndings`), and so
+	 * does one with `facets`, whose offsets count the `\r`.
+	 */
+	keepLineEndings?: boolean;
 };
 const CONTAINER_RE = /[ \t]*(?:>|(?:[-*+]|\d{1,9}[.)])(?=[ \t]|$))/y;
 const LIST_RE = /[ \t]*(?:[-*+]|\d{1,9}[.)])(?:[ \t]|$)/y;
@@ -99,7 +112,7 @@ export function markdownLimit(
 
 // The opening fence, then a key (`title: x`, `title = "x"`) on the very next line, as YAML and
 // TOML front matter start; a rule followed by an empty line is a rule.
-const FRONT_MATTER =
+export const FRONT_MATTER =
 	/^(?:---[ \t]*\r?\n[ \t]*[\w"'-][^\r\n]*?:|\+\+\+[ \t]*\r?\n[ \t]*[\w"'-][^\r\n]*?=)[^]*?\r?\n(?:---|\+\+\+|\.\.\.)[ \t]*(?:\r?\n|$)/;
 
 /**
@@ -107,12 +120,18 @@ const FRONT_MATTER =
  * read as a rule and a heading) and line endings other than `\n`, which are written back as
  * `\n`, the `\r` kept in the text.
  */
-function sourceFallbacks(text: string): MarkdownFallback[] {
+function sourceFallbacks(text: string, keep: { frontMatter: boolean }): MarkdownFallback[] {
 	const found: MarkdownFallback[] = [];
-	if (FRONT_MATTER.test(text)) found.push({ reason: 'frontMatter', offset: 0 });
+	if (!keep.frontMatter && FRONT_MATTER.test(text))
+		found.push({ reason: 'frontMatter', offset: 0 });
 	const carriage = text.indexOf('\r');
 	if (carriage >= 0) found.push({ reason: 'lineEndings', offset: carriage });
 	return found;
+}
+
+/** Whether every line of a text that has a `\r` ends with `\r\n`. */
+function onlyCrlf(text: string): boolean {
+	return !/[\r\n]/.test(text.replaceAll('\r\n', ''));
 }
 
 /** Whether Markdown parsing could be slow; checked in linear time. */
@@ -136,6 +155,9 @@ type Context = {
 	/** Identifiers of the definitions links and images refer to. */
 	used: Set<string>;
 	fallbacks: MarkdownFallback[];
+	keepHtml: boolean;
+	/** Added to offsets of fallbacks: where `source` starts in the text, after front matter. */
+	shift: number;
 };
 
 /** Notes that part of the text was not read as written. */
@@ -146,7 +168,9 @@ function fellBack(context: Context, reason: MarkdownFallbackReason, node?: Nodes
 	)
 		return;
 	const offset = node?.position?.start.offset;
-	context.fallbacks.push(typeof offset === 'number' ? { reason, offset } : { reason });
+	context.fallbacks.push(
+		typeof offset === 'number' ? { reason, offset: offset + context.shift } : { reason }
+	);
 }
 
 type ImageBlock = Extract<RichTextBlock, { type: 'image' }>;
@@ -360,13 +384,19 @@ function phrases(
 				else if (alt) result.push({ type: 'text', value: alt });
 				break;
 			}
+			case 'html':
+				// Raw HTML is shown as written, as text unless the app keeps it.
+				if (context.keepHtml) {
+					result.push({ type: 'html', value: node.value });
+					break;
+				}
+				fellBack(context, 'html', node);
+				result.push({ type: 'text', value: node.value });
+				break;
 			default:
-				// Raw HTML and anything unsupported is shown as written.
-				fellBack(context, node.type === 'html' ? 'html' : 'unsupported', node);
-				result.push({
-					type: 'text',
-					value: node.type === 'html' ? node.value : literal(node, context)
-				});
+				// Anything unsupported is shown as written.
+				fellBack(context, 'unsupported', node);
+				result.push({ type: 'text', value: literal(node as Nodes, context) });
 		}
 	}
 	return context.article ? joinText(soften(result)) : withBreaks(result as RichTextInline[]);
@@ -454,9 +484,18 @@ function calloutOf(
 	};
 }
 
+/** Whether only a line break, no empty line, stands between two nodes. */
+function adjacent(context: Context, before?: Nodes, after?: Nodes): boolean {
+	const end = before?.position?.end.offset;
+	const start = after?.position?.start.offset;
+	if (end === undefined || start === undefined || start < end) return false;
+	const gap = context.source.slice(end, start);
+	return gap.indexOf('\n') === gap.lastIndexOf('\n') && gap.includes('\n');
+}
+
 function blocks(nodes: RootContent[], context: Context, depth: number): RichTextBlock[] {
 	const result: RichTextBlock[] = [];
-	for (const node of nodes) {
+	for (const [index, node] of nodes.entries()) {
 		if (depth > MAX_DEPTH) {
 			fellBack(context, 'depth', node);
 			result.push({
@@ -546,18 +585,32 @@ function blocks(nodes: RootContent[], context: Context, depth: number): RichText
 			case 'thematicBreak':
 				result.push({ type: 'thematicBreak' });
 				break;
+			case 'html':
+				if (context.keepHtml) {
+					result.push({
+						type: 'html',
+						value: node.value,
+						...(adjacent(context, nodes[index - 1], node) ? { tightBefore: true as const } : {}),
+						...(adjacent(context, node, nodes[index + 1]) ? { tightAfter: true as const } : {})
+					});
+					break;
+				}
+				fellBack(context, 'html', node);
+				result.push({
+					type: 'paragraph',
+					children: withBreaks([{ type: 'text', value: node.value }])
+				});
+				break;
 			case 'definition':
 				// One nothing refers to, or a second one for the same label, is left out.
 				if (!context.used.has(node.identifier) || context.definitions.get(node.identifier) !== node)
 					fellBack(context, 'definition', node);
 				break;
 			default:
-				fellBack(context, node.type === 'html' ? 'html' : 'unsupported', node);
+				fellBack(context, 'unsupported', node);
 				result.push({
 					type: 'paragraph',
-					children: withBreaks([
-						{ type: 'text', value: node.type === 'html' ? node.value : literal(node, context) }
-					])
+					children: withBreaks([{ type: 'text', value: literal(node, context) }])
 				});
 		}
 	}
@@ -592,16 +645,31 @@ function collectDefinitions(
 export function parseMarkdown(text: string, options: MarkdownOptions = {}): RichTextDocument {
 	const article = !!options.article;
 	const limit = markdownLimit(text, article);
-	const before = sourceFallbacks(text);
+	// A text whose every line ends with `\r\n` is read with `\n` and written back with `\r\n`.
+	const crlf =
+		!!options.keepLineEndings &&
+		!limit &&
+		text.includes('\r') &&
+		!hasFacets(options.facets) &&
+		onlyCrlf(text);
+	const source = crlf ? text.replaceAll('\r\n', '\n') : text;
+	const frontMatter =
+		options.keepFrontMatter && !limit ? FRONT_MATTER.exec(source)?.[0] : undefined;
+	const before = sourceFallbacks(crlf ? source : text, { frontMatter: !!frontMatter });
 	if (limit)
 		return { ...parsePlainText(text, options), complete: false, fallbacks: [limit, ...before] };
-	const tree = markdownTree(text, { article }) as Root;
+	const shift = frontMatter?.length ?? 0;
+	const body = source.slice(shift);
+	const tree = markdownTree(body, { article }) as Root;
 	const definitions = new Map<string, Definition>();
 	const used = new Set<string>();
 	collectDefinitions(tree, definitions, used);
 	const context: Context = {
-		source: text,
-		ranges: resolveFacets(text, options.facets),
+		source: body,
+		// Facets index the whole text; those in front matter are left out.
+		ranges: resolveFacets(source, options.facets).flatMap((range) =>
+			range.start >= shift ? [{ ...range, start: range.start - shift, end: range.end - shift }] : []
+		),
 		detect: !hasFacets(options.facets) && !!options.detectLinks,
 		definitions,
 		article,
@@ -609,10 +677,27 @@ export function parseMarkdown(text: string, options: MarkdownOptions = {}): Rich
 		linkTargets: options.linkTargets,
 		cells: MAX_TABLE_CELLS,
 		used,
-		fallbacks: before
+		fallbacks: before,
+		keepHtml: !!options.keepHtml,
+		shift
 	};
 	const children = blocks(tree.children, context, 0);
+	if (frontMatter)
+		children.unshift({
+			type: 'frontMatter',
+			value: frontMatter.replace(/\r?\n$/, ''),
+			// The text goes on in the next line, without an empty line between.
+			...(/^[ \t]*\S/.test(body.split('\n', 1)[0]) ? { tightAfter: true as const } : {})
+		});
+	const document: RichTextDocument = { version: 1, markdown: true, children };
+	if (crlf) {
+		document.lineEnding = '\r\n';
+		// Offsets in the text as given, where every line break is two characters.
+		for (const fallback of context.fallbacks)
+			if (fallback.offset)
+				fallback.offset += source.slice(0, fallback.offset).split('\n').length - 1;
+	}
 	return context.fallbacks.length
-		? { version: 1, markdown: true, children, complete: false, fallbacks: context.fallbacks }
-		: { version: 1, markdown: true, children };
+		? { ...document, complete: false, fallbacks: context.fallbacks }
+		: document;
 }
