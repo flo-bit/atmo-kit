@@ -230,7 +230,7 @@
 		const target = event.target instanceof Element ? event.target : null;
 		const source = data?.getData('text/plain');
 		if (forwarding || !source || data?.files.length || !target || target.closest('input')) return;
-		const read = readPastedArticle(source, !!title.trim());
+		const read = readPastedArticle(source, !!title.trim(), { keepFrontMatter });
 		if (read.text === source.replace(/\r\n?/g, '\n')) return;
 		event.preventDefault();
 		event.stopPropagation();
