@@ -6,6 +6,7 @@ import RichTextEditor from '../lib/components/RichTextEditor.svelte';
 import ArticleEditor from '../lib/articles/ArticleEditor.svelte';
 import type { MarkdownFallback } from '../lib/richtext.js';
 import type { LinkTargets } from '../lib/richtext/link-targets.js';
+import '../routes/layout.css';
 
 async function setup(
 	value: string,
@@ -69,6 +70,10 @@ describe('relative links while editing', () => {
 		await expect.element(plain.box).toHaveTextContent('Read the docs and more.');
 		const shown = plain.box.element().querySelector('a[data-link-target="/docs"]');
 		expect(shown?.hasAttribute('href')).toBe(false);
+		// Not styled as a link that leads somewhere: the text's colour, a dotted underline.
+		const style = getComputedStyle(shown!);
+		expect(style.color).toBe(getComputedStyle(plain.box.element()).color);
+		expect(style.textDecorationStyle).toBe('dotted');
 		await plain.box.click();
 		await typeAtEnd('!');
 		await expect.poll(plain.text).toBe('Read [the docs](/docs) and [more](other.md#a).!');
