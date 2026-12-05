@@ -1,5 +1,11 @@
 # @atmo-dev/kit
 
+## 0.32.1
+
+### Patch Changes
+
+- 4521250: The video player keeps the chosen playback speed when the stream is attached after it was chosen (hls.js loads after the player), instead of falling back to 1×.
+
 ## 0.32.0
 
 ### Minor Changes
