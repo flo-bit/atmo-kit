@@ -183,7 +183,8 @@
 	}
 	function nextSpeed() {
 		speed = SPEEDS[(SPEEDS.indexOf(speed) + 1) % SPEEDS.length];
-		if (video) video.playbackRate = speed;
+		// A source attached later (hls.js loads after the player) resets the rate to the default.
+		if (video) video.defaultPlaybackRate = video.playbackRate = speed;
 		poke();
 	}
 	function toggleFullscreen() {

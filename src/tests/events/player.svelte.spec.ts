@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-svelte';
 import VodPlayer, { type VodPlayerApi } from '../../lib/events/VodPlayer.svelte';
@@ -36,6 +36,13 @@ describe('event video player', () => {
 
 		await page.getByRole('button', { name: 'Playback speed 1×' }).click({ force: true });
 		expect(video.playbackRate).toBe(1.25);
+		// hls.js attaches the stream later, which resets the rate; the chosen speed stays.
+		const emptied = new Promise((resolve) =>
+			video.addEventListener('emptied', resolve, { once: true })
+		);
+		video.src = playlist;
+		await emptied;
+		expect(video.playbackRate).toBe(1.25);
 
 		// The transcript seeks through the API.
 		await expect.poll(() => api).toBeDefined();
@@ -53,13 +60,19 @@ describe('event video player', () => {
 		container.querySelector('[role=group]')!.dispatchEvent(new PointerEvent('pointerleave'));
 		await expect.poll(hidden).toBe(true);
 
-		await userEvent.tab();
-		await userEvent.tab();
-		expect(controls.contains(document.activeElement)).toBe(true);
-		await expect.poll(hidden).toBe(false);
-		// Longer than the idle timeout that hides them after pointer activity.
-		await new Promise((resolve) => setTimeout(resolve, 2800));
-		expect(hidden()).toBe(false);
+		// Longer than the idle timeout (2.5 s) that hides them after pointer activity; the
+		// timers are fake from before focus moves, so that the timeout set then is the one skipped.
+		vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+		try {
+			await userEvent.tab();
+			await userEvent.tab();
+			expect(controls.contains(document.activeElement)).toBe(true);
+			await expect.poll(hidden).toBe(false);
+			await vi.advanceTimersByTimeAsync(2800);
+			expect(hidden()).toBe(false);
+		} finally {
+			vi.useRealTimers();
+		}
 
 		(document.activeElement as HTMLElement).blur();
 		await expect.poll(hidden).toBe(true);
