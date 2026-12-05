@@ -39,20 +39,32 @@ describe('StreamPlayer', () => {
 	});
 
 	it('says so when a recording cannot be played, and tries again on request', async () => {
+		// The engine waits 1.5, 3 and 4.5 s between its retries; only those waits are skipped.
+		vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
 		const { container } = await render(StreamPlayer, {
 			src: '/playground/video/missing.m3u8',
 			title: 'Gone'
 		});
-		// The engine retries a few times before giving up.
-		await expect
-			.element(page.getByText('This video could not be played.'), { timeout: 40_000 })
-			.toBeVisible();
+		const failed = page.getByText('This video could not be played.');
+		try {
+			// The engine retries a few times before giving up.
+			await vi.waitFor(
+				async () => {
+					await vi.advanceTimersByTimeAsync(1500);
+					expect(failed.query()).not.toBeNull();
+				},
+				{ timeout: 15_000, interval: 50 }
+			);
+		} finally {
+			vi.useRealTimers();
+		}
+		await expect.element(failed).toBeVisible();
 		// Not an endless spinner.
 		expect(container.querySelector('.animate-spin')).toBeNull();
 		expect(container.textContent).not.toContain('Reconnecting');
 		await page.getByRole('button', { name: 'Try again' }).click();
 		await expect.poll(() => container.textContent).not.toContain('could not be played');
-	}, 60_000);
+	});
 
 	it('hands volume changes back to the app', async () => {
 		let volume = 0.4;
