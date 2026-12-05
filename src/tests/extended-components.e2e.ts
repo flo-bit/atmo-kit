@@ -94,12 +94,15 @@ test('inline titles support undo/redo, single-line Enter, controlled reset, and 
 	await openPage(page, '/examples');
 	const title = page.getByRole('textbox', { name: 'Draft title' });
 	const initial = 'A small corner of the web';
-	await title.focus();
-	await title.evaluate((element) => {
-		const selection = getSelection();
-		selection?.selectAllChildren(element);
-		selection?.collapseToEnd();
-	});
+	// Through the editor: a DOM selection made right after focus can be undone by ProseMirror,
+	// which writes its own selection back about 20 ms after the editor gains focus.
+	await title.evaluate((element) =>
+		(
+			element as unknown as { editor: { commands: { focus(at: 'end'): void } } }
+		).editor.commands.focus('end')
+	);
+	await expect(title).toBeFocused();
+	await page.waitForTimeout(50);
 	await title.press('!');
 	await expect(title).toHaveText(`${initial}!`);
 	await title.press('ControlOrMeta+z');

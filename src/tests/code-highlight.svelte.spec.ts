@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import RichTextEditor from '../lib/components/RichTextEditor.svelte';
 import type { CodeLanguage } from '../lib/richtext/code-languages.js';
+import { placeCaret } from './editor-helpers.js';
 
 const spans = (selector: string) =>
 	Array.from(document.querySelectorAll(`[data-code-block] ${selector}`)).map(
@@ -20,7 +21,8 @@ async function setup(value: string, props: Record<string, unknown> = {}) {
 describe('code highlighting in the article editor', () => {
 	it('highlights a block in its language, with the class names of the reading view', async () => {
 		await setup('```js\nconst a = "hi"; // note\n```');
-		await expect.poll(() => spans('.hljs-keyword')).toEqual(['const']);
+		// The first test loads the highlighter and a language cold: 2-3.5 s on a slow CI runner.
+		await expect.poll(() => spans('.hljs-keyword'), { timeout: 5_000 }).toEqual(['const']);
 		expect(spans('.hljs-string')).toEqual(['"hi"']);
 		expect(spans('.hljs-comment')).toEqual(['// note']);
 		// Styled by the theme's `.article-code`, as `ArticleCodeBlock` is (checked end to end).
@@ -39,8 +41,8 @@ describe('code highlighting in the article editor', () => {
 	it('highlights again what is typed, and keeps the fence on save', async () => {
 		const { editor, text } = await setup('```ts\nlet a = 1;\n```');
 		await expect.poll(() => spans('.hljs-keyword')).toEqual(['let']);
-		await editor.click();
-		await userEvent.keyboard('{Control>}{End}{/Control}\nreturn a;');
+		await placeCaret(editor, 'let a = 1;');
+		await userEvent.keyboard('\nreturn a;');
 		await expect.poll(text).toBe('```ts\nlet a = 1;\nreturn a;\n```');
 		await expect.poll(() => spans('.hljs-keyword')).toEqual(['let', 'return']);
 	});
@@ -85,9 +87,8 @@ describe('code highlighting in the article editor', () => {
 		});
 		const editor = page.getByRole('textbox', { name: 'Note' });
 		await expect.element(editor).toBeVisible();
-		// Click the code itself: where Ctrl+End lands differs by platform.
-		await editor.getByText('x', { exact: true }).click();
-		await userEvent.keyboard('{End}y');
+		await placeCaret(editor, 'x');
+		await userEvent.keyboard('y');
 		await expect
 			.poll(() => onupdate.mock.calls.at(-1)?.[0].text)
 			.toBe('```js title="a.js"\nxy\n```');

@@ -142,6 +142,8 @@ test('real portal preserves scoped palette and follows document mode changes', a
 test('WCAG checks in both modes, scoped modal, and representative accent ramps', async ({
 	page
 }) => {
+	// Eight full-page axe audits: about 5 s on a CI runner, up to 30 s on a busy one.
+	test.setTimeout(90000);
 	await audit(page);
 	await page.getByRole('button', { name: 'Switch to light mode' }).click();
 	await audit(page);

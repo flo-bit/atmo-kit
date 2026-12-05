@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { openPage } from './e2e-helpers.js';
 import AxeBuilder from '@axe-core/playwright';
 
 async function audit(page: Page) {
@@ -14,7 +15,7 @@ test('masonry keeps natural image ratios and zooms subtly unless reduced motion 
 	page
 }) => {
 	await page.emulateMedia({ reducedMotion: 'no-preference' });
-	await page.goto('/examples');
+	await openPage(page, '/examples');
 	const thumbnail = page.getByRole('button', { name: /View photo 1/ });
 	await expect(thumbnail).toBeVisible();
 	const image = thumbnail.locator('img');
@@ -58,7 +59,7 @@ for (const [width, mode] of [
 			reads++;
 			await route.abort();
 		});
-		await page.goto('/examples');
+		await openPage(page, '/examples');
 		await expect(page.getByRole('button', { name: /View photo 1/ })).toBeVisible();
 		if (mode === 'light') await page.getByRole('button', { name: 'Switch to light mode' }).click();
 		await page.getByRole('button', { name: 'Choose photo album', exact: true }).click();

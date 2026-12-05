@@ -1,11 +1,12 @@
 import { expect, test } from '@playwright/test';
+import { openPage } from './e2e-helpers.js';
 
 test.describe('native touch lightbox', () => {
 	test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
 	test('photos follow the finger before release, then snap, loop and restore focus', async ({
 		page
 	}) => {
-		await page.goto('/examples');
+		await openPage(page, '/examples');
 		const thumbnail = page.getByRole('button', { name: /View photo 1/ });
 		await thumbnail.click();
 		const dialog = page.getByRole('dialog');
@@ -15,23 +16,24 @@ test.describe('native touch lightbox', () => {
 		const image = dialog.getByRole('img', { name: 'A quiet coastline', exact: true });
 		const before = (await image.boundingBox())!.x;
 		const cdp = await page.context().newCDPSession(page);
+		// Each move reaches the page before the next, as a finger's would: on a busy runner Chrome
+		// otherwise coalesced moves, the track fell short of half a photo and snapped back.
+		const moveTo = async (x: number, y = 422) => {
+			await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y }] });
+			await page.evaluate(
+				() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))
+			);
+		};
 		await cdp.send('Input.dispatchTouchEvent', {
 			type: 'touchStart',
 			touchPoints: [{ x: 315, y: 422 }]
 		});
-		await cdp.send('Input.dispatchTouchEvent', {
-			type: 'touchMove',
-			touchPoints: [{ x: 230, y: 422 }]
-		});
+		await moveTo(230);
 		// A pointerup-only gesture shortcut cannot pass these assertions.
 		await expect.poll(() => track.evaluate((n) => n.scrollLeft)).toBeGreaterThan(420);
 		expect((await image.boundingBox())!.x).toBeLessThan(before - 30);
 		await expect(dialog).toHaveAccessibleName('An afternoon outdoors · 1 / 2');
-		for (let step = 1; step <= 6; step++)
-			await cdp.send('Input.dispatchTouchEvent', {
-				type: 'touchMove',
-				touchPoints: [{ x: 230 - step * 28, y: 422 }]
-			});
+		for (let step = 1; step <= 6; step++) await moveTo(230 - step * 28);
 		await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
 		await expect(dialog).toHaveAccessibleName('An afternoon outdoors · 2 / 2');
 		await expect.poll(() => track.evaluate((n) => n.scrollLeft)).toBe(780);
@@ -41,12 +43,7 @@ test.describe('native touch lightbox', () => {
 				touchPoints: [{ x: fromX, y: fromY }]
 			});
 			for (let step = 1; step <= 8; step++)
-				await cdp.send('Input.dispatchTouchEvent', {
-					type: 'touchMove',
-					touchPoints: [
-						{ x: fromX + ((toX - fromX) * step) / 8, y: fromY + ((toY - fromY) * step) / 8 }
-					]
-				});
+				await moveTo(fromX + ((toX - fromX) * step) / 8, fromY + ((toY - fromY) * step) / 8);
 			await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
 		}
 		await swipe(315, 60);
@@ -72,7 +69,7 @@ test.describe('native touch lightbox', () => {
 test('horizontal trackpad scrolling and mouse dragging move the shared lightbox, including after resize', async ({
 	page
 }) => {
-	await page.goto('/examples');
+	await openPage(page, '/examples');
 	await page.getByRole('button', { name: /View photo 1/ }).click();
 	const dialog = page.getByRole('dialog');
 	const track = dialog.locator('[data-slot="photo-lightbox-track"]');

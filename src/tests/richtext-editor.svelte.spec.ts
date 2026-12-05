@@ -5,6 +5,7 @@ import RichTextEditor from '../lib/components/RichTextEditor.svelte';
 import type { RichTextEditorContent } from '../lib/components/RichTextEditor.svelte';
 import type { Editor } from '@tiptap/core';
 import RichTextEditorHandleFixture from './RichTextEditorHandleFixture.svelte';
+import { placeCaret } from './editor-helpers.js';
 import type { LinkEmbed } from '../lib/embeds/types.js';
 import { parseRichText, sameRichText } from '../lib/richtext.js';
 
@@ -36,14 +37,6 @@ function pasteText(element: Element, text: string) {
 	element.dispatchEvent(
 		new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true })
 	);
-}
-
-/** Platform-independent "move to the end of the document". */
-async function caretToEnd(element: Element) {
-	const selection = window.getSelection()!;
-	selection.selectAllChildren(element);
-	selection.collapseToEnd();
-	await new Promise((resolve) => setTimeout(resolve, 50));
 }
 
 describe('Markdown editing', () => {
@@ -123,8 +116,7 @@ describe('Markdown editing', () => {
 		const editor = page.getByRole('combobox', { name: 'Description' });
 		await expect.element(editor).toBeVisible();
 		void box;
-		await editor.click();
-		await caretToEnd(editor.element());
+		await placeCaret(editor);
 		await userEvent.keyboard('!');
 		expect(last()?.text).toBe('Hi @alice.example!');
 		expect(last()?.facets).toEqual([
@@ -150,8 +142,7 @@ describe('stored mentions', () => {
 		async (markdown) => {
 			const { box, last } = setup({ value, facets: mention, markdown });
 			await expect.element(box).toHaveTextContent(value);
-			await box.click();
-			await caretToEnd(box.element());
+			await placeCaret(box);
 			await userEvent.keyboard('!');
 			expect(last()?.text).toBe(`${value}!`);
 			expect(last()?.facets).toEqual(mention);
@@ -166,8 +157,7 @@ describe('stored mentions', () => {
 		await expect.element(box).toHaveTextContent(value);
 		await rerender({ facets: mention });
 		expect(onupdate).not.toHaveBeenCalled();
-		await box.click();
-		await caretToEnd(box.element());
+		await placeCaret(box);
 		await userEvent.keyboard('!');
 		expect(last()?.text).toBe(`${value}!`);
 		expect(last()?.facets).toEqual(mention);
@@ -202,8 +192,7 @@ describe('embeds while editing', () => {
 	it('embeds a typed link on Enter, and existing ones when loaded', async () => {
 		const { box, last, rerender } = setup({ embeds: [testEmbed], value: `Before\n${post}\nAfter` });
 		await expect.element(page.getByTestId('link-embed-fixture')).toBeVisible();
-		await box.click();
-		await caretToEnd(box.element());
+		await placeCaret(box);
 		await userEvent.keyboard('{Enter}');
 		await userEvent.keyboard(`${post.replace('3n27yw4tk7k2s', 'second')}{Enter}`);
 		await expect.element(page.getByText('second', { exact: true })).toBeVisible();
@@ -235,8 +224,7 @@ describe('embeds while editing', () => {
 	it('embeds in plain text too', async () => {
 		const { box, last } = setup({ embeds: [testEmbed], markdown: false, value: `Hi\n${post}` });
 		await expect.element(page.getByTestId('link-embed-fixture')).toBeVisible();
-		await box.click();
-		await caretToEnd(box.element());
+		await placeCaret(box);
 		await userEvent.keyboard('*bye*');
 		expect(last()?.text).toBe(`Hi\n${post}\n*bye*`);
 	});
