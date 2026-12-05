@@ -257,6 +257,13 @@ export const HighlightedCodeBlock = CodeBlock.extend<CodeBlockOptions & Record<s
 	addOptions() {
 		return { ...this.parent!(), highlight: true, languages: CODE_LANGUAGES };
 	},
+	addAttributes() {
+		return {
+			...this.parent?.(),
+			// The rest of the fence's info string (```` ```js title="a.js" ````), kept as written.
+			meta: { default: null, rendered: false }
+		};
+	},
 	// The fence's info string is the author's: it becomes a class only when it is a plain name.
 	renderHTML({ node, HTMLAttributes }) {
 		const language = fenceLanguage(node.attrs.language);

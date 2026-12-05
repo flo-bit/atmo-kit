@@ -61,6 +61,38 @@ describe('code highlighting in the article editor', () => {
 		).toBeNull();
 	});
 
+	it('keeps the rest of the info string when the language changes', async () => {
+		const { text } = await setup('```ts tab="TypeScript" {1}\nlet a = 1;\n```');
+		const menu = page.getByRole('combobox', { name: 'Language' });
+		await expect.element(menu).toHaveValue('typescript');
+		await expect.poll(() => spans('.hljs-keyword')).toEqual(['let']);
+		await menu.selectOptions('javascript');
+		await expect.poll(text).toBe('```javascript tab="TypeScript" {1}\nlet a = 1;\n```');
+		// Without a language it cannot be written, and comes back with one.
+		await menu.selectOptions('');
+		await expect.poll(text).toBe('```\nlet a = 1;\n```');
+		await menu.selectOptions('python');
+		await expect.poll(text).toBe('```python tab="TypeScript" {1}\nlet a = 1;\n```');
+	});
+
+	it('keeps the rest of the info string in plain Markdown too', async () => {
+		const onupdate = vi.fn();
+		render(RichTextEditor, {
+			label: 'Note',
+			markdown: true,
+			value: '```js title="a.js"\nx\n```',
+			onupdate
+		});
+		const editor = page.getByRole('textbox', { name: 'Note' });
+		await expect.element(editor).toBeVisible();
+		// Click the code itself: where Ctrl+End lands differs by platform.
+		await editor.getByText('x', { exact: true }).click();
+		await userEvent.keyboard('{End}y');
+		await expect
+			.poll(() => onupdate.mock.calls.at(-1)?.[0].text)
+			.toBe('```js title="a.js"\nxy\n```');
+	});
+
 	it('copies the code', async () => {
 		const writeText = vi.fn(async () => {});
 		vi.spyOn(navigator.clipboard, 'writeText').mockImplementation(writeText);

@@ -45,7 +45,7 @@ export type RichTextDocument = {
  *   paragraph, which becomes a block of its own.
  * - `footnote`: a footnote whose label is not kept (over 100 characters, or with `^`).
  * - `definition`: a reference definition nothing uses, or a second one for the same label.
- * - `codeMeta`: what follows the language of a code block (```` ```js title="a" ````).
+ * - `codeMeta`: no longer reported; what follows a code block's language is kept as `meta`.
  * - `frontMatter`: `---` … `---` (or `+++`) at the start, read as a rule and a heading. Not
  *   with `keepFrontMatter`, which keeps it.
  * - `lineEndings`: `\r\n` or `\r`; written back as `\n`, with the `\r` left in the text. With
@@ -92,7 +92,17 @@ export type RichTextBlock =
 			/** Article Markdown only: per item, whether a task is done; `null` for an ordinary item. */
 			checked?: (boolean | null)[];
 	  }
-	| { type: 'codeBlock'; value: string; lang?: string }
+	| {
+			type: 'codeBlock';
+			value: string;
+			/** The first word of the fence's info string. */
+			lang?: string;
+			/**
+			 * The rest of the info string after `lang` (```` ```js title="a.js" {1,3} ````), as
+			 * written, and written back with it. Not shown when reading.
+			 */
+			meta?: string;
+	  }
 	| { type: 'thematicBreak' }
 	/** Article Markdown only. `url` is HTTP(S) or a destination the app allowed. */
 	| { type: 'image'; url: string; alt?: string; title?: string }

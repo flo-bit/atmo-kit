@@ -255,7 +255,7 @@ function shapeOf(blocks: readonly RichTextBlock[], depth = 0): Shape[] {
 			case 'footnoteDefinition':
 				return [{ f: block.id, c: shapeOf(block.children, depth + 1) }];
 			case 'codeBlock':
-				return [{ c: block.value, lang: block.lang ?? '' }];
+				return [{ c: block.value, lang: block.lang ?? '', meta: codeInfo(block).meta }];
 			case 'thematicBreak':
 				return [{ hr: true }];
 			case 'image':
@@ -732,10 +732,13 @@ function blocksMarkdown(
 				break;
 			}
 			case 'codeBlock': {
-				let fence = '```';
-				while (block.value.includes(fence)) fence += '`';
-				const lang = (block.lang ?? '').replace(/[`\s]/g, '');
-				result.push(`${fence}${lang}\n${block.value ? `${block.value}\n` : ''}${fence}`);
+				const { lang, meta } = codeInfo(block);
+				const info = lang + (meta && !/^\s/.test(meta) ? ' ' : '') + meta;
+				// A backtick fence cannot have one in its info string.
+				const mark = meta.includes('`') ? '~' : '`';
+				let fence = mark.repeat(3);
+				while (block.value.includes(fence)) fence += mark;
+				result.push(`${fence}${info}\n${block.value ? `${block.value}\n` : ''}${fence}`);
 				break;
 			}
 			case 'thematicBreak':
@@ -891,6 +894,17 @@ function readsAs(
 		article ? { article, allowImage: () => true, linkTargets, ...keep } : { linkTargets, ...keep }
 	);
 	return sameShape(parsed.children, blocks);
+}
+
+/**
+ * A code block's language and the rest of its info string, as they are written and read back.
+ * The one space after the language is the writer's, as the parser leaves it out.
+ */
+function codeInfo(block: { lang?: string; meta?: string }): { lang: string; meta: string } {
+	const lang = (block.lang ?? '').replace(/[`\s]/g, '');
+	// Only after a language, on the fence's line.
+	const raw = lang ? (block.meta ?? '').replace(/[\r\n]+/g, ' ').trimEnd() : '';
+	return { lang, meta: /^ \S/.test(raw) ? raw.slice(1) : raw };
 }
 
 /** Whether two documents render the same, ignoring how links, mentions and tags were found. */

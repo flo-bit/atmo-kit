@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { onMount, untrack } from 'svelte';
 	import { Editor, type AnyExtension, type JSONContent } from '@tiptap/core';
+	import { TextSelection } from '@tiptap/pm/state';
 	import Document from '@tiptap/extension-document';
 	import Paragraph from '@tiptap/extension-paragraph';
 	import Text from '@tiptap/extension-text';
@@ -17,14 +18,18 @@
 		editorToDocument,
 		FRONT_MATTER,
 		HTML_BLOCK,
-		HTML_INLINE,
 		IMAGE,
 		LINK_EMBED,
 		markdownFacets
 	} from '../editor/document.js';
 	import { embedCurrentParagraph, LinkEmbedNode } from '../editor/link-embed-node.js';
 	import { ImageNode } from '../editor/image-node.js';
-	import { FrontMatterNode, HtmlBlockNode, HtmlInlineNode } from '../editor/html-nodes.js';
+	import {
+		firstTextPosition,
+		FrontMatterNode,
+		HtmlBlockNode,
+		HtmlInlineMark
+	} from '../editor/html-nodes.js';
 	import { safeHttpUrl } from '../urls.js';
 	import { linkEmbedOptions, selectLinkEmbeds } from '../embeds/context.js';
 	import { resolveLinkEmbed } from '../embeds/resolve.js';
@@ -132,11 +137,14 @@
 		onincomplete?: (fallbacks: MarkdownFallback[]) => boolean | void;
 		/**
 		 * With `markdown="article"`: keep raw HTML as written, as `parseMarkdown`'s `keepHtml`
-		 * does. A block is shown as its source in a box, a tag in a line as a chip; clicking one
-		 * (or Enter) edits its source. Never inserted as HTML. Read once.
+		 * does. It is edited as its source text, a block like a code block and a tag in a line
+		 * like inline code. Never inserted as HTML. Read once.
 		 */
 		keepHtml?: boolean;
-		/** With `markdown="article"`: keep front matter as written, edited like HTML. Read once. */
+		/**
+		 * With `markdown="article"`: keep front matter as written, edited as text like an HTML
+		 * block. Read once.
+		 */
 		keepFrontMatter?: boolean;
 		/** With `markdown`: write a text with `\r\n` line endings back with them. Read once. */
 		keepLineEndings?: boolean;
@@ -253,42 +261,6 @@
 		change(image.position, node.attrs, node.nodeSize);
 	}
 
-	/** The dialog for the source of HTML or front matter, loaded when one is first opened. */
-	let SourceDialog = $state.raw<typeof import('../editor/SourceDialog.svelte').default>();
-	let sourceOpen = $state(false);
-	/** The node the dialog is about. */
-	let source = $state.raw<{ position: number; type: string; value: string }>();
-	const SOURCE_TITLES: Record<string, string> = {
-		[HTML_BLOCK]: 'HTML',
-		[HTML_INLINE]: 'HTML',
-		[FRONT_MATTER]: 'Front matter'
-	};
-
-	function editSource(position: number): void {
-		if (!editor || editor.isDestroyed || !editor.isEditable) return;
-		if (position < 0 || position > editor.state.doc.content.size) return;
-		const node = editor.state.doc.nodeAt(position);
-		if (!node || !SOURCE_TITLES[node.type.name]) return;
-		editor.commands.setNodeSelection(position);
-		source = { position, type: node.type.name, value: String(node.attrs.value ?? '') };
-		sourceOpen = true;
-		if (!SourceDialog)
-			void import('../editor/SourceDialog.svelte').then(
-				(module) => (SourceDialog = module.default),
-				() => (sourceOpen = false)
-			);
-	}
-	/** Applies `change` to the node the dialog is about, if it is still where it was. */
-	function withSource(
-		change: (position: number, attrs: Record<string, unknown>, size: number) => void
-	): void {
-		if (!source || !editor || editor.isDestroyed || !editor.isEditable) return;
-		if (source.position < 0 || source.position > editor.state.doc.content.size) return;
-		const node = editor.state.doc.nodeAt(source.position);
-		if (node?.type.name !== source.type || node.attrs.value !== source.value) return;
-		change(source.position, node.attrs, node.nodeSize);
-	}
-
 	function parse(text: string, textFacets?: unknown): RichTextDocument {
 		return markdownTools
 			? markdownTools.parseMarkdown(text, {
@@ -315,6 +287,27 @@
 		)
 			json.content!.push({ type: 'paragraph' });
 		return json;
+	}
+
+	/** A text opens with the cursor after its front matter, not in it. */
+	function atText(instance: Editor): void {
+		const position = firstTextPosition(instance.state.doc);
+		if (position !== undefined)
+			instance.view.dispatch(
+				instance.state.tr
+					.setSelection(TextSelection.create(instance.state.doc, position))
+					.setMeta('addToHistory', false)
+					.setMeta('preventUpdate', true)
+			);
+	}
+
+	/**
+	 * Puts the cursor at the start of the text, after front matter, which
+	 * `editor.commands.focus('start')` would put it in.
+	 */
+	export function focusText(): void {
+		if (!editor || editor.isDestroyed) return;
+		editor.commands.focus(firstTextPosition(editor.state.doc) ?? 'start');
 	}
 
 	function load(text: string, textFacets?: unknown): JSONContent {
@@ -469,7 +462,17 @@
 		}
 		const normalized = text.replace(/\r\n?/g, '\n');
 		if (!normalized) return;
-		if (instance.isActive('codeBlock')) {
+		// In code, and in the source of HTML or front matter (a block, or a tag in a line), a
+		// paste is text.
+		const { $from: start, $to: end } = instance.state.selection;
+		const inCode = (marks: readonly { type: { spec: { code?: boolean } } }[]) =>
+			marks.some((mark) => mark.type.spec.code);
+		if (
+			start.parent.type.spec.code ||
+			inCode(start.marks()) ||
+			inCode(start.nodeAfter?.marks ?? []) ||
+			inCode(end.nodeBefore?.marks ?? [])
+		) {
 			instance.view.dispatch(instance.state.tr.insertText(normalized));
 			return;
 		}
@@ -517,7 +520,7 @@
 				? {
 						type: 'codeBlock',
 						attrs: { language: null },
-						content: [{ type: 'text', text: String(node.attrs?.value ?? '') }]
+						content: node.content ?? []
 					}
 				: node
 		);
@@ -536,7 +539,7 @@
 		'space-y-3 leading-relaxed whitespace-pre-wrap [&_strong:not([data-link-embed]_*)]:font-semibold [&_h1:not([data-link-embed]_*)]:text-xl [&_h2:not([data-link-embed]_*)]:text-lg [&_:is(h1,h2,h3,h4,h5,h6):not([data-link-embed]_*)]:leading-snug [&_:is(h1,h2,h3,h4,h5,h6):not([data-link-embed]_*)]:font-semibold [&_blockquote:not([data-link-embed]_*)]:space-y-3 [&_blockquote:not([data-link-embed]_*)]:border-l-2 [&_blockquote:not([data-link-embed]_*)]:border-base-300 [&_blockquote:not([data-link-embed]_*)]:pl-4 dark:[&_blockquote:not([data-link-embed]_*)]:border-[color-mix(in_srgb,var(--base-800)_80%,var(--base-950))] [&_:is(ul,ol):not([data-link-embed]_*)]:space-y-1 [&_:is(ul,ol):not([data-link-embed]_*)]:pl-6 [&_ul:not([data-link-embed]_*)]:list-disc [&_ol:not([data-link-embed]_*)]:list-decimal [&_li:not([data-link-embed]_*)]:space-y-3 [&_:not(pre)>code:not([data-link-embed]_*)]:rounded [&_:not(pre)>code:not([data-link-embed]_*)]:bg-[color-mix(in_srgb,var(--base-100)_75%,var(--base-200))] [&_:not(pre)>code:not([data-link-embed]_*)]:px-1 [&_:not(pre)>code:not([data-link-embed]_*)]:py-0.5 [&_:not(pre)>code:not([data-link-embed]_*)]:font-mono [&_:not(pre)>code:not([data-link-embed]_*)]:text-[0.875em] dark:[&_:not(pre)>code:not([data-link-embed]_*)]:bg-base-950 [&_pre:not([data-link-embed]_*)]:overflow-x-auto [&_pre:not([data-link-embed]_*)]:rounded-md [&_pre:not([data-link-embed]_*)]:bg-[color-mix(in_srgb,var(--base-100)_75%,var(--base-200))] [&_pre:not([data-link-embed]_*)]:p-3 [&_pre:not([data-link-embed]_*)]:font-mono [&_pre:not([data-link-embed]_*)]:text-[0.875em] dark:[&_pre:not([data-link-embed]_*)]:bg-base-950 [&_hr:not([data-link-embed]_*)]:border-base-300 dark:[&_hr:not([data-link-embed]_*)]:border-[color-mix(in_srgb,var(--base-800)_80%,var(--base-950))] [&_a:not([data-link-embed]_*)]:text-accent-700 [&_a:not([data-link-embed]_*)]:underline [&_a:not([data-link-embed]_*)]:decoration-accent-700/40 [&_a:not([data-link-embed]_*)]:underline-offset-2 dark:[&_a:not([data-link-embed]_*)]:text-accent-300 dark:[&_a:not([data-link-embed]_*)]:decoration-accent-300/40 [&_a[data-link-target]:not([href])]:text-inherit! [&_a[data-link-target]:not([href])]:decoration-dotted dark:[&_a[data-link-target]:not([href])]:text-inherit! [&[contenteditable=true]_[data-image]]:cursor-pointer [&_[data-image]]:whitespace-normal [&_[data-image]>img]:mx-auto [&_[data-image]>img]:max-w-full [&_[data-image]>img]:rounded-md [&_[data-image]>figcaption]:mt-2 [&_[data-image]>figcaption]:text-center [&_[data-image]>figcaption]:text-sm [&_[data-image]>figcaption]:text-base-600 dark:[&_[data-image]>figcaption]:text-base-400 [&_.tableWrapper]:overflow-x-auto [&_table]:border-collapse [&_table]:text-left [&_table]:whitespace-normal [&_:is(th,td)]:border [&_:is(th,td)]:border-base-300 [&_:is(th,td)]:px-3 [&_:is(th,td)]:py-1.5 [&_:is(th,td)]:align-top [&_:is(th,td)]:min-w-16 dark:[&_:is(th,td)]:border-[color-mix(in_srgb,var(--base-800)_80%,var(--base-950))] [&_th]:font-semibold [&_.selectedCell]:bg-accent-500/10';
 	// Task lists, math and footnotes of article Markdown.
 	const articleClass =
-		"[&_li[data-task]]:relative [&_li[data-task]]:list-none [&_li[data-task]]:before:absolute [&_li[data-task]]:before:-left-5 [&_li[data-task=false]]:before:content-['☐'] [&_li[data-task=true]]:before:content-['☑'] [&_ul[data-type=taskList]]:list-none! [&_ul[data-type=taskList]]:pl-0! [&_ul[data-type=taskList]>li]:flex [&_ul[data-type=taskList]>li]:gap-2 [&_ul[data-type=taskList]>li>label]:my-0! [&_ul[data-type=taskList]>li>div]:min-w-0 [&_ul[data-type=taskList]>li>div]:flex-1 [&_ul[data-type=taskList]>li>div]:space-y-3 [&_ul[data-type=taskList]_input]:accent-accent-600 [&_[data-math]]:font-mono [&_[data-math]]:text-[0.875em] [&_[data-math]]:text-accent-700 [&_[data-math]]:before:content-['$'] [&_[data-math]]:after:content-['$'] [&_[data-math]]:before:opacity-50 [&_[data-math]]:after:opacity-50 dark:[&_[data-math]]:text-accent-300 [&_[data-footnote-ref]]:text-accent-700 dark:[&_[data-footnote-ref]]:text-accent-300 [&_[data-footnote]]:relative [&_[data-footnote]]:space-y-3 [&_[data-footnote]]:pl-10 [&_[data-footnote]]:text-[0.9em] [&_[data-footnote]]:before:absolute [&_[data-footnote]]:before:left-0 [&_[data-footnote]]:before:text-base-500 [&_[data-footnote]]:before:content-['['_attr(data-footnote)_']'] [&_pre:is([data-html],[data-front-matter])]:whitespace-pre-wrap [&_pre:is([data-html],[data-front-matter])]:text-base-600 dark:[&_pre:is([data-html],[data-front-matter])]:text-base-400 [&_code[data-html]]:text-base-600 dark:[&_code[data-html]]:text-base-400 [&[contenteditable=true]_[data-html]]:cursor-pointer [&[contenteditable=true]_[data-front-matter]]:cursor-pointer";
+		"[&_li[data-task]]:relative [&_li[data-task]]:list-none [&_li[data-task]]:before:absolute [&_li[data-task]]:before:-left-5 [&_li[data-task=false]]:before:content-['☐'] [&_li[data-task=true]]:before:content-['☑'] [&_ul[data-type=taskList]]:list-none! [&_ul[data-type=taskList]]:pl-0! [&_ul[data-type=taskList]>li]:flex [&_ul[data-type=taskList]>li]:gap-2 [&_ul[data-type=taskList]>li>label]:my-0! [&_ul[data-type=taskList]>li>div]:min-w-0 [&_ul[data-type=taskList]>li>div]:flex-1 [&_ul[data-type=taskList]>li>div]:space-y-3 [&_ul[data-type=taskList]_input]:accent-accent-600 [&_[data-math]]:font-mono [&_[data-math]]:text-[0.875em] [&_[data-math]]:text-accent-700 [&_[data-math]]:before:content-['$'] [&_[data-math]]:after:content-['$'] [&_[data-math]]:before:opacity-50 [&_[data-math]]:after:opacity-50 dark:[&_[data-math]]:text-accent-300 [&_[data-footnote-ref]]:text-accent-700 dark:[&_[data-footnote-ref]]:text-accent-300 [&_[data-footnote]]:relative [&_[data-footnote]]:space-y-3 [&_[data-footnote]]:pl-10 [&_[data-footnote]]:text-[0.9em] [&_[data-footnote]]:before:absolute [&_[data-footnote]]:before:left-0 [&_[data-footnote]]:before:text-base-500 [&_[data-footnote]]:before:content-['['_attr(data-footnote)_']'] [&_pre:is([data-html],[data-front-matter])]:whitespace-pre-wrap [&_pre:is([data-html],[data-front-matter])]:text-base-600 dark:[&_pre:is([data-html],[data-front-matter])]:text-base-400 [&_code[data-html]]:text-base-600 dark:[&_code[data-html]]:text-base-400";
 
 	// An empty line says how to get the menu, while it is the one being written.
 	const hintClass =
@@ -554,13 +557,8 @@
 						? [
 								...markdownTools.markdownExtensions(article, targets, code),
 								...(article ? [ImageNode.configure({ src: imageSrc, edit: editImage })] : []),
-								...(keep.keepHtml
-									? [
-											HtmlBlockNode.configure({ edit: editSource }),
-											HtmlInlineNode.configure({ edit: editSource })
-										]
-									: []),
-								...(keep.keepFrontMatter ? [FrontMatterNode.configure({ edit: editSource })] : [])
+								...(keep.keepHtml ? [HtmlBlockNode, HtmlInlineMark] : []),
+								...(keep.keepFrontMatter ? [FrontMatterNode] : [])
 							]
 						: ([Document, Paragraph, Text, HardBreak, History] as AnyExtension[])),
 					Placeholder.configure({
@@ -693,6 +691,7 @@
 			});
 			instance = created;
 			editor = created;
+			atText(created);
 		};
 		if (markdown)
 			void Promise.all([
@@ -731,8 +730,8 @@
 			current = value;
 			currentFacets = facetsKey;
 			imageOpen = false;
-			sourceOpen = false;
 			editor.commands.setContent(open(value, facets), { emitUpdate: false });
+			atText(editor);
 		}
 	});
 	$effect(() => {
@@ -740,7 +739,6 @@
 		editor?.setEditable(!locked, false);
 		editor?.view.dom.setAttribute('aria-disabled', String(locked));
 		if (locked) imageOpen = false;
-		if (locked) sourceOpen = false;
 	});
 </script>
 
@@ -782,33 +780,6 @@
 				)}
 			onremove={() =>
 				withImage((position, _attrs, size) =>
-					editor
-						?.chain()
-						.deleteRange({ from: position, to: position + size })
-						.run()
-				)}
-		/>
-	{/if}
-	{#if SourceDialog && source}
-		<SourceDialog
-			bind:open={sourceOpen}
-			title={SOURCE_TITLES[source.type]}
-			value={source.value}
-			inline={source.type === HTML_INLINE}
-			onCloseAutoFocus={(event) => {
-				if (editor && !editor.isDestroyed && editor.isEditable) {
-					event.preventDefault();
-					editor.commands.focus();
-				}
-			}}
-			onsave={(value) =>
-				withSource((position, attrs) =>
-					editor?.view.dispatch(
-						editor.state.tr.setNodeMarkup(position, undefined, { ...attrs, value })
-					)
-				)}
-			onremove={() =>
-				withSource((position, _attrs, size) =>
 					editor
 						?.chain()
 						.deleteRange({ from: position, to: position + size })

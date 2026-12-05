@@ -103,13 +103,14 @@ function inlineContent(nodes: readonly RichTextInline[], marks: Marks, depth = 0
 			case 'footnoteReference':
 				return [{ type: FOOTNOTE_REFERENCE, attrs: { id: node.id } }];
 			case 'html':
-				// With the link and formatting around it, as text has them.
+				// Its source, marked, with the link and formatting around it as text has them. A line
+				// break in a tag stays in the text.
 				return node.value
 					? [
 							{
-								type: HTML_INLINE,
-								attrs: { value: node.value },
-								...(marks.length ? { marks } : {})
+								type: 'text',
+								text: node.value,
+								marks: [...marks.filter((mark) => mark.type !== 'code'), { type: HTML_INLINE }]
 							}
 						]
 					: [];
@@ -243,7 +244,7 @@ function blockContent(
 				return [
 					{
 						type: 'codeBlock',
-						attrs: { language: block.lang ?? null },
+						attrs: { language: block.lang ?? null, ...(block.meta ? { meta: block.meta } : {}) },
 						...(block.value ? { content: [{ type: 'text', text: block.value }] } : {})
 					}
 				];
@@ -253,17 +254,20 @@ function blockContent(
 				return [
 					{
 						type: HTML_BLOCK,
-						attrs: {
-							value: block.value,
-							tightBefore: !!block.tightBefore,
-							tightAfter: !!block.tightAfter
-						}
+						attrs: { tightBefore: !!block.tightBefore, tightAfter: !!block.tightAfter },
+						...(block.value ? { content: [{ type: 'text', text: block.value }] } : {})
 					}
 				];
 			case 'frontMatter':
 				return depth
 					? []
-					: [{ type: FRONT_MATTER, attrs: { value: block.value, tightAfter: !!block.tightAfter } }];
+					: [
+							{
+								type: FRONT_MATTER,
+								attrs: { tightAfter: !!block.tightAfter },
+								...(block.value ? { content: [{ type: 'text', text: block.value }] } : {})
+							}
+						];
 			case 'image':
 				return [
 					{
@@ -357,9 +361,9 @@ function inlineNodes(
 			const id = typeof node.attrs?.id === 'string' ? node.attrs.id : '';
 			return id ? [{ type: 'footnoteReference', id }] : [];
 		}
-		const html = node.type === HTML_INLINE ? string(node.attrs?.value) : '';
-		if (!html && (node.type !== 'text' || !node.text)) return [];
+		if (node.type !== 'text' || !node.text) return [];
 		const marks = node.marks ?? [];
+		const html = marks.some((mark) => mark.type === HTML_INLINE) ? node.text : '';
 		let inline: RichTextInline = html
 			? { type: 'html', value: html }
 			: marks.some((mark) => mark.type === MATH)
@@ -376,6 +380,11 @@ function inlineNodes(
 	});
 }
 
+/** The text a source block holds. */
+function textOf(node: JSONContent): string {
+	return (node.content ?? []).map((child) => child.text ?? '').join('');
+}
+
 function string(value: unknown): string {
 	return typeof value === 'string' ? value : '';
 }
@@ -389,7 +398,7 @@ function blockNodes(
 	return (content ?? []).flatMap((node): RichTextBlock[] => {
 		switch (node.type) {
 			case HTML_BLOCK: {
-				const value = string(node.attrs?.value);
+				const value = textOf(node);
 				return value
 					? [
 							{
@@ -402,7 +411,7 @@ function blockNodes(
 					: [];
 			}
 			case FRONT_MATTER: {
-				const value = string(node.attrs?.value);
+				const value = textOf(node);
 				return value
 					? [
 							{
@@ -482,13 +491,16 @@ function blockNodes(
 			}
 			case 'codeBlock': {
 				const lang = typeof node.attrs?.language === 'string' ? node.attrs.language : '';
+				const meta = string(node.attrs?.meta);
 				const value = (node.content ?? []).map((child) => child.text ?? '').join('');
-				if (lang === MATH) return [{ type: 'math', value }];
+				// A fence named math with more in its info string stays a code block.
+				if (lang === MATH && !meta) return [{ type: 'math', value }];
 				return [
 					{
 						type: 'codeBlock',
-						value: (node.content ?? []).map((child) => child.text ?? '').join(''),
-						...(lang ? { lang } : {})
+						value,
+						...(lang ? { lang } : {}),
+						...(lang && meta ? { meta } : {})
 					}
 				];
 			}

@@ -185,6 +185,17 @@ function literal(node: Nodes, context: Context): string {
 	return start === undefined || end === undefined ? '' : context.source.slice(start, end);
 }
 
+/**
+ * What follows the language in a fence's info string, as written (escapes and entities
+ * included). The one space after the language is left out; other spacing is kept, so that
+ * `lang`, a space unless `meta` starts with one, and `meta` are the info string again.
+ */
+function codeMeta(source: string): string | undefined {
+	const info = /^[ \t]*(?:`{3,}|~{3,})[ \t]*(\S+)([^\r\n]*)/.exec(source);
+	const rest = info?.[2].replace(/[ \t]+$/, '') ?? '';
+	return (/^ \S/.test(rest) ? rest.slice(1) : rest) || undefined;
+}
+
 /** Single newlines are line breaks, as in plain-text descriptions. */
 function withBreaks(nodes: RichTextInline[]): RichTextInline[] {
 	return nodes.flatMap((node) =>
@@ -575,15 +586,16 @@ function blocks(nodes: RootContent[], context: Context, depth: number): RichText
 						: {})
 				});
 				break;
-			case 'code':
-				// The info string after the language (```js title="a.js"```) is not kept.
-				if (node.meta) fellBack(context, 'codeMeta', node);
+			case 'code': {
+				const meta = node.lang && node.meta ? codeMeta(literal(node, context)) : undefined;
 				result.push({
 					type: 'codeBlock',
 					value: node.value,
-					...(node.lang ? { lang: node.lang } : {})
+					...(node.lang ? { lang: node.lang } : {}),
+					...(meta ? { meta } : {})
 				});
 				break;
+			}
 			case 'thematicBreak':
 				result.push({ type: 'thematicBreak' });
 				break;

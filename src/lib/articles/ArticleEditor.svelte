@@ -173,7 +173,8 @@
 		fit(descriptionField);
 	});
 	const focusBody = () => {
-		if (body) body.commands.focus('start');
+		// The text, not its front matter.
+		if (body) editor?.focusText();
 		else host?.querySelector<HTMLElement>('[role="textbox"], [role="combobox"]')?.focus();
 	};
 	function focusEnd(field: HTMLTextAreaElement | undefined) {

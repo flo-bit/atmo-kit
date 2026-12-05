@@ -178,6 +178,9 @@ copy button:
   editors give it (`ts`, `shellscript`, …) is recognised and kept as written.
 - **Plain text** writes `text` and is not highlighted. **Math** is a displayed formula.
 - A name Kit does not know is kept, shown in the menu, and not highlighted.
+- The rest of the info string (` ```ts tab="TypeScript" `, ` ```js title="a.js" {1,3} `)
+  is kept as written, as the code block's `meta`, and stays when the language changes. Reading
+  shows only the language.
 
 The highlighter is [lowlight](https://github.com/wooorm/lowlight) (highlight.js, as atmo.blog
 uses on its server). It loads with the first code block an editor shows, and each language with
@@ -250,11 +253,12 @@ const content = parseArticleText(text, null, linkTargets, {
 
 - `keepHtml`: raw HTML becomes an `html` node, either a block or inside a line. It is written
   back exactly as it was. Where Markdown needs an empty line to end an HTML block, Kit adds
-  one; the read-back check covers this. In the editor, a block shows as its source in a box and
-  HTML inside a line as a chip. Click either one, or press Enter on it, to edit its source in
-  a dialog. They move, copy and delete like images.
+  one; the read-back check covers this. In the editor, HTML is edited as its source text: a block
+  like a code block, and HTML inside a line like inline code. Typing inside it edits the HTML;
+  typing beside a tag in a line is ordinary text.
 - `keepFrontMatter`: `---` … `---` (or `+++` … `+++`) at the very start becomes a
-  `frontMatter` block. It is shown and edited like an HTML block. Front matter pasted anywhere
+  `frontMatter` block. It is shown and edited like an HTML block, and a text opens with the
+  cursor after it (`focusText()` on `RichTextEditor` puts it there too). Front matter pasted anywhere
   but the start becomes a code block. `RichText` and `ArticleView` show it as its source. Parsed
   without `keepFrontMatter`, it is read as Markdown: the `---` as a rule and the keys as a
   heading. To leave it out when reading, keep it and drop the `frontMatter` block, or strip it
