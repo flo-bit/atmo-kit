@@ -85,8 +85,9 @@ describe('code highlighting in the article editor', () => {
 		});
 		const editor = page.getByRole('textbox', { name: 'Note' });
 		await expect.element(editor).toBeVisible();
-		await editor.click();
-		await userEvent.keyboard('{Control>}{End}{/Control}y');
+		// Click the code itself: where Ctrl+End lands differs by platform.
+		await editor.getByText('x', { exact: true }).click();
+		await userEvent.keyboard('{End}y');
 		await expect
 			.poll(() => onupdate.mock.calls.at(-1)?.[0].text)
 			.toBe('```js title="a.js"\nxy\n```');
