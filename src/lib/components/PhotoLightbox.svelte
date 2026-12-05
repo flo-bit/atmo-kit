@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { untrack } from 'svelte';
+	import { untrack, type Snippet } from 'svelte';
 	import { Dialog } from 'bits-ui';
 	import { ChevronLeft, ChevronRight, X } from '@sketchyicons/svelte';
 	import Icon from './Icon.svelte';
@@ -13,6 +13,13 @@
 		label?: string;
 		returnFocus?: HTMLElement | null;
 		class?: string;
+		/**
+		 * Draws a slide's photo instead of the plain image, which it receives as `image` to use
+		 * where it changes nothing. Mark a replacement `data-lightbox-photo` so a pull down moves it.
+		 */
+		photo?: Snippet<[{ photo: Photo; index: number; current: boolean; image: Snippet }]>;
+		/** Controls for the photo on screen, beside the position in the bottom corner. */
+		actions?: Snippet<[{ photo: Photo; index: number }]>;
 	};
 	let {
 		photos,
@@ -20,7 +27,9 @@
 		index = $bindable(0),
 		label = 'Photos',
 		returnFocus,
-		class: className
+		class: className,
+		photo: photoSnippet,
+		actions
 	}: PhotoLightboxProps = $props();
 	let selected = $derived(photos[index]);
 	let viewport = $state<HTMLDivElement>();
@@ -202,7 +211,7 @@
 				const down = dy > Math.abs(dx);
 				if (undecided(event, dx, dy, down)) return;
 				const slide = node.children[Math.round(node.scrollLeft / (node.clientWidth || 1))];
-				const image = slide?.querySelector('img');
+				const image = slide?.querySelector<HTMLElement>('[data-lightbox-photo], img');
 				// Sideways is the track's own scrolling.
 				if (!down || !image) return void (start = undefined);
 				pulled = image;
@@ -376,26 +385,45 @@
 							aria-hidden={slide.copy || slide.index !== index}
 							class="flex h-full min-h-0 w-full min-w-0 shrink-0 snap-start snap-always items-center justify-center"
 						>
-							<img
-								src={slide.photo.src}
-								alt={slide.photo.alt || ''}
-								draggable={false}
-								width={slide.photo.width}
-								height={slide.photo.height}
-								loading={slide.index === index ? 'eager' : 'lazy'}
-								decoding="async"
-								class="pointer-events-auto h-auto max-h-full w-auto max-w-full object-contain"
-							/>
+							{#snippet image()}
+								<img
+									src={slide.photo.src}
+									alt={slide.photo.alt || ''}
+									draggable={false}
+									width={slide.photo.width}
+									height={slide.photo.height}
+									loading={slide.index === index ? 'eager' : 'lazy'}
+									decoding="async"
+									class="pointer-events-auto h-auto max-h-full w-auto max-w-full object-contain"
+								/>
+							{/snippet}
+							{#if photoSnippet}
+								{@render photoSnippet({
+									photo: slide.photo,
+									index: slide.index,
+									current: !slide.copy && slide.index === index,
+									image
+								})}
+							{:else}
+								{@render image()}
+							{/if}
 						</div>
 					{/each}
 				</div>
-				<p
-					role="status"
-					aria-label="Photo position"
-					class="pointer-events-none fixed right-4 bottom-4 rounded-full bg-black/60 px-3 py-1.5 text-xs text-white/90 tabular-nums"
-				>
-					{index + 1} / {photos.length}
-				</p>
+				<div class="pointer-events-none fixed right-4 bottom-4 flex items-center gap-2">
+					{#if actions}
+						<div class="pointer-events-auto flex items-center gap-2">
+							{@render actions({ photo: selected, index })}
+						</div>
+					{/if}
+					<p
+						role="status"
+						aria-label="Photo position"
+						class="rounded-full bg-black/60 px-3 py-1.5 text-xs text-white/90 tabular-nums"
+					>
+						{index + 1} / {photos.length}
+					</p>
+				</div>
 				<Dialog.Close
 					aria-label="Close dialog"
 					class="pointer-events-auto fixed top-4 right-4 inline-flex size-11 items-center justify-center rounded-full bg-black/30 text-white transition-colors hover:bg-black/60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
