@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import RichTextEditor from '../lib/components/RichTextEditor.svelte';
 import type { LinkTargets } from '../lib/richtext/link-targets.js';
+import { placeCaret } from './editor-helpers.js';
 
 const did = 'did:plc:izttpdp3l6vss5crelt5kcux';
 const target = `at:space/${did}/works.atmo.notes.page/abc/${did}/works.atmo.notes.document/self`;
@@ -37,8 +38,8 @@ describe('link targets in the editor', () => {
 		const link = page.getByRole('link', { name: 'the plan' });
 		await expect.element(link).toHaveAttribute('href', '/note/abc');
 		await expect.element(link).toHaveAttribute('data-link-target', target);
-		await editor.click();
-		await userEvent.keyboard('{Control>}{End}{/Control} Done');
+		await placeCaret(editor);
+		await userEvent.keyboard(' Done');
 		await expect.poll(text).toBe(`See [the plan](${target}). Done`);
 	});
 
@@ -46,8 +47,8 @@ describe('link targets in the editor', () => {
 		const { editor, text } = await setup(`See [the plan](${target}).`, null);
 		await expect.element(editor).toHaveTextContent('See the plan.');
 		expect(editor.element().querySelector('a')).toBeNull();
-		await editor.click();
-		await userEvent.keyboard('{Control>}{End}{/Control}!');
+		await placeCaret(editor);
+		await userEvent.keyboard('!');
 		await expect.poll(text).toBe('See the plan.!');
 	});
 
@@ -195,8 +196,8 @@ describe('link targets from HTML and paste', () => {
 			});
 			const box = page.getByRole('textbox', { name: 'Article' });
 			await expect.element(box).toHaveTextContent('See plan');
-			await box.click();
-			await userEvent.keyboard('{Control>}{End}{/Control}{ArrowLeft}');
+			await placeCaret(box);
+			await userEvent.keyboard('{ArrowLeft}');
 			const group = page.getByRole('group', { name: 'Link' });
 			await expect.element(group).toBeVisible();
 			const link = group.element().querySelector('a');

@@ -1,4 +1,4 @@
-import { page, userEvent } from 'vitest/browser';
+import { page, userEvent, type Locator } from 'vitest/browser';
 import { describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import type { Editor } from '@tiptap/core';
@@ -6,6 +6,7 @@ import RichTextEditor from '../lib/components/RichTextEditor.svelte';
 import ArticleEditor from '../lib/articles/ArticleEditor.svelte';
 import type { MarkdownFallback } from '../lib/richtext.js';
 import type { LinkTargets } from '../lib/richtext/link-targets.js';
+import { placeCaret } from './editor-helpers.js';
 import '../routes/layout.css';
 
 async function setup(
@@ -39,8 +40,9 @@ async function setup(
 	};
 }
 
-async function typeAtEnd(text: string) {
-	await userEvent.keyboard(`{Control>}{End}{/Control}${text}`);
+async function typeAtEnd(box: Locator, text: string) {
+	await placeCaret(box);
+	await userEvent.keyboard(text);
 }
 
 describe('code inside links and formatting while editing', () => {
@@ -51,8 +53,7 @@ describe('code inside links and formatting while editing', () => {
 		await expect.element(link).toHaveAttribute('href', 'https://example.com/');
 		expect(link.element().querySelector('strong > code')?.textContent).toBe('run');
 		expect(box.element().querySelector('em > code')?.textContent).toBe('x');
-		await box.click();
-		await typeAtEnd(' Done');
+		await typeAtEnd(box, ' Done');
 		await expect.poll(text).toBe(`${value} Done`);
 	});
 
@@ -74,8 +75,7 @@ describe('relative links while editing', () => {
 		const style = getComputedStyle(shown!);
 		expect(style.color).toBe(getComputedStyle(plain.box.element()).color);
 		expect(style.textDecorationStyle).toBe('dotted');
-		await plain.box.click();
-		await typeAtEnd('!');
+		await typeAtEnd(plain.box, '!');
 		await expect.poll(plain.text).toBe('Read [the docs](/docs) and [more](other.md#a).!');
 	});
 
@@ -105,8 +105,7 @@ describe('onincomplete', () => {
 	it('is not asked about a text the editor keeps', async () => {
 		const onincomplete = vi.fn(() => false);
 		const { box, text } = await setup('**`x`** [a](/b)', { onincomplete });
-		await box.click();
-		await typeAtEnd('!');
+		await typeAtEnd(box, '!');
 		await expect.poll(text).toBe('**`x`** [a](/b)!');
 		expect(onincomplete).not.toHaveBeenCalled();
 	});
@@ -160,8 +159,7 @@ describe('onincomplete', () => {
 
 	it('edits it anyway when the app says so', async () => {
 		const { box, text } = await setup('<b>x</b>', { onincomplete: () => true });
-		await box.click();
-		await typeAtEnd('!');
+		await typeAtEnd(box, '!');
 		await expect.poll(text).toBe('\\<b>x\\</b>!');
 	});
 
@@ -185,8 +183,7 @@ describe('onincomplete', () => {
 	it('asks again for a new value, and when an edit goes past the limits', async () => {
 		const onincomplete = vi.fn<(fallbacks: MarkdownFallback[]) => boolean>(() => false);
 		const { box, text } = await setup('x'.repeat(199_999), { onincomplete });
-		await box.click();
-		await typeAtEnd('ab');
+		await typeAtEnd(box, 'ab');
 		// The first character fits and is written; the second takes it past the limit.
 		await expect.poll(() => text()?.length).toBe(200_001);
 		expect(onincomplete).toHaveBeenCalledWith([{ reason: 'length', offset: 0 }]);
