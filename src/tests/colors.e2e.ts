@@ -23,8 +23,9 @@ async function color(page: Page, variable: string) {
 	}, variable);
 }
 
+// A set mode wins over the opposite browser preference; system mode follows either one.
 for (const browserMode of ['light', 'dark'] as const) {
-	for (const mode of ['light', 'dark', 'system'] as const) {
+	for (const mode of [browserMode === 'light' ? 'dark' : 'light', 'system'] as const) {
 		test(`${mode} document mode with a ${browserMode} browser preference`, async ({ page }) => {
 			await page.emulateMedia({ colorScheme: browserMode });
 			const dark = (mode === 'system' ? browserMode : mode) === 'dark';
