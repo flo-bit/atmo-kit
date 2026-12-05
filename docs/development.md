@@ -74,6 +74,11 @@ reporter shows individual timings in CI. Traces are opt-in, so successful runs
 don't record and discard DOM snapshots for every action. For debugging, use
 `pnpm test:e2e --trace retain-on-failure` (optionally with a test file).
 
+In editor tests, put the caret with `placeCaret` from `src/tests/editor-helpers.ts`, not
+with Ctrl+End (it differs by platform) or a DOM selection set right after focus (the editor
+can write its own selection over it). To check flakiness the way CI sees it, run a test
+file repeatedly in a Linux container limited to one or two CPUs.
+
 Keep browser coverage focused: the catalog checks every inline demo renders, and
 standalone smoke tests cover one demo per lazy-loaded module plus every isolated
 iframe. Interaction, security, accessibility, and layout regressions belong in
