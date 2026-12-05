@@ -2,6 +2,7 @@ import { page, userEvent } from 'vitest/browser';
 import { describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import PostComposer from '../lib/components/composer/PostComposer.svelte';
+import { placeCaret } from './editor-helpers.js';
 import type { ComposerContent, ComposerDrafts } from '../lib/social/composer.js';
 
 const editor = () => page.getByRole('textbox', { name: 'Post text' });
@@ -73,7 +74,10 @@ describe('PostComposer', () => {
 		await editor().fill('👩🏽‍💻');
 		await expect.element(page.getByRole('status', { name: '0 characters left' })).toBeVisible();
 		await expect.element(page.getByRole('button', { name: 'Post', exact: true })).toBeEnabled();
-		await editor().fill('👩🏽‍💻!');
+		// Type one more character rather than filling again: a second fill replaces the text
+		// through a selection the editor can still overwrite on a slow runner.
+		await placeCaret(editor());
+		await userEvent.keyboard('!');
 		await expect.element(page.getByRole('status', { name: '-1 characters left' })).toBeVisible();
 		await expect.element(page.getByRole('button', { name: 'Post', exact: true })).toBeDisabled();
 	});
