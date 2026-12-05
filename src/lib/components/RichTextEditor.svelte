@@ -462,8 +462,17 @@
 		}
 		const normalized = text.replace(/\r\n?/g, '\n');
 		if (!normalized) return;
-		// In code, and in the source of HTML or front matter, a paste is text.
-		if (instance.state.selection.$from.parent.type.spec.code) {
+		// In code, and in the source of HTML or front matter (a block, or a tag in a line), a
+		// paste is text.
+		const { $from: start, $to: end } = instance.state.selection;
+		const inCode = (marks: readonly { type: { spec: { code?: boolean } } }[]) =>
+			marks.some((mark) => mark.type.spec.code);
+		if (
+			start.parent.type.spec.code ||
+			inCode(start.marks()) ||
+			inCode(start.nodeAfter?.marks ?? []) ||
+			inCode(end.nodeBefore?.marks ?? [])
+		) {
 			instance.view.dispatch(instance.state.tr.insertText(normalized));
 			return;
 		}

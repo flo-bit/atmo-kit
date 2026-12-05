@@ -141,6 +141,23 @@ describe('HTML and front matter in the editor', () => {
 		await expect.poll(text).toBe('---\na: 10\n---\n\nA <b class="x">!b</b> c');
 	});
 
+	it('pastes text into a tag in a line as it is', async () => {
+		const { box, editor, text } = await setup('A <a href="https://old.example/">x</a> b');
+		const start = find(editor(), 'paragraph') + 1 + 'A <a href="'.length;
+		await focus(editor());
+		editor().commands.setTextSelection({ from: start, to: start + 'https://old.example/'.length });
+		const url = new DataTransfer();
+		url.setData('text/plain', 'https://new.example/');
+		paste(box.element() as HTMLElement, url);
+		await expect.poll(text).toBe('A <a href="https://new.example/">x</a> b');
+		// Markdown is text there too, a leading space included.
+		editor().commands.setTextSelection(find(editor(), 'paragraph') + 1 + 'A <a'.length);
+		const markdown = new DataTransfer();
+		markdown.setData('text/plain', ' class="**big_red**"');
+		paste(box.element() as HTMLElement, markdown);
+		await expect.poll(text).toBe('A <a class="**big_red**" href="https://new.example/">x</a> b');
+	});
+
 	it('replaces a selection that covers them, as any text', async () => {
 		const { editor, text } = await setup('One\n\n<div>x</div>\n\nA <br> b');
 		editor().commands.focus();
