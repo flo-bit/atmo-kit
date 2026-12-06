@@ -6,6 +6,20 @@ import { createRawSnippet } from 'svelte';
 
 const playlist = '/playground/video/sample.m3u8';
 
+/** The live player counts time with timers and `Date.now()`; faking them skips its waits. */
+const fakeClock = () =>
+	vi.useFakeTimers({
+		toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date']
+	});
+
+/** Moves fake time on in `step` ms until `done` holds, for at most a minute of fake time. */
+async function advanceUntil(done: () => boolean, step = 1000) {
+	for (let elapsed = 0; elapsed < 60_000 && !done(); elapsed += step) {
+		await vi.advanceTimersByTimeAsync(step);
+	}
+	expect(done()).toBe(true);
+}
+
 describe('StreamPlayer', () => {
 	it('plays a recording with a timeline, speed and the settings menu', async () => {
 		const { container } = await render(StreamPlayer, { src: playlist, title: 'Recording' });
@@ -214,6 +228,7 @@ describe('StreamPlayer', () => {
 			.mockImplementation(async () =>
 				works ? new Response('answer', { status: 201 }) : new Response('no', { status: 400 })
 			);
+		fakeClock();
 		try {
 			let delay: 'low' | 'smooth' = 'low';
 			const screen = await render(StreamPlayer, {
@@ -233,25 +248,26 @@ describe('StreamPlayer', () => {
 			await expect.element(lowest).toHaveAttribute('aria-checked', 'true');
 			expect(note.query()).toBeNull();
 			// Four refused requests, about ten seconds: the player goes over to HLS.
-			await expect.element(note, { timeout: 20_000 }).toBeVisible();
+			await advanceUntil(() => note.query() !== null);
 			// The viewer's choice is still the one ticked, and is not written over.
 			await expect.element(lowest).toHaveAttribute('aria-checked', 'true');
 			expect(delay).toBe('low');
 			const before = peers;
 			// Back online a while later, with WebRTC working again.
-			await new Promise((resolve) => setTimeout(resolve, 15_500));
+			await vi.advanceTimersByTimeAsync(15_500);
 			expect(peers).toBe(before);
 			works = true;
 			window.dispatchEvent(new Event('online'));
-			await expect.poll(() => note.query(), { timeout: 10_000 }).toBeNull();
+			await advanceUntil(() => note.query() === null, 500);
 			// One session: the one that was tried is the one that plays.
 			expect(peers).toBe(before + 1);
 			screen.unmount();
 		} finally {
+			vi.useRealTimers();
 			fetchSpy.mockRestore();
 			vi.unstubAllGlobals();
 		}
-	}, 60_000);
+	});
 
 	it('keeps playing when `live` drops while media still arrives, and stops once it does not', async () => {
 		let bytes = 0;
@@ -281,6 +297,7 @@ describe('StreamPlayer', () => {
 		const fetchSpy = vi
 			.spyOn(window, 'fetch')
 			.mockResolvedValue(new Response('answer', { status: 201 }));
+		fakeClock();
 		try {
 			const props = {
 				user: 'did:plc:stillreceivingmedia00000',
@@ -289,23 +306,26 @@ describe('StreamPlayer', () => {
 			};
 			const screen = await render(StreamPlayer, props);
 			// Media is arriving (the engine looks every two seconds).
-			await new Promise((resolve) => setTimeout(resolve, 5000));
+			await vi.advanceTimersByTimeAsync(5000);
 			// The channel's socket drops and the page says "not live": the video is fine.
 			await screen.rerender({ ...props, live: false });
-			await new Promise((resolve) => setTimeout(resolve, 12_000));
+			await vi.advanceTimersByTimeAsync(12_000);
 			expect(page.getByText('Gone for today').query()).toBeNull();
 			expect(closed).toBe(0);
 			// The stream really ends: nothing arrives any more.
 			flowing = false;
-			await expect.element(page.getByText('Gone for today'), { timeout: 25_000 }).toBeVisible();
+			const gone = page.getByText('Gone for today');
+			await advanceUntil(() => gone.query() !== null);
+			await expect.element(gone).toBeVisible();
 			// The engine may have tried one reconnect of its own before the player let go.
 			expect(closed).toBeGreaterThan(0);
 			screen.unmount();
 		} finally {
+			vi.useRealTimers();
 			fetchSpy.mockRestore();
 			vi.unstubAllGlobals();
 		}
-	}, 60_000);
+	});
 
 	it('ignores page-wide shortcuts while typing inside a shadow DOM input', async () => {
 		let theater = false;
