@@ -6,6 +6,20 @@ import { createRawSnippet } from 'svelte';
 
 const playlist = '/playground/video/sample.m3u8';
 
+/** The live player counts time with timers and `Date.now()`; faking them skips its waits. */
+const fakeClock = () =>
+	vi.useFakeTimers({
+		toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date']
+	});
+
+/** Moves fake time on in `step` ms until `done` holds, for at most a minute of fake time. */
+async function advanceUntil(done: () => boolean, step = 1000) {
+	for (let elapsed = 0; elapsed < 60_000 && !done(); elapsed += step) {
+		await vi.advanceTimersByTimeAsync(step);
+	}
+	expect(done()).toBe(true);
+}
+
 describe('StreamPlayer', () => {
 	it('plays a recording with a timeline, speed and the settings menu', async () => {
 		const { container } = await render(StreamPlayer, { src: playlist, title: 'Recording' });
@@ -169,6 +183,145 @@ describe('StreamPlayer', () => {
 			expect(document.activeElement?.getAttribute('aria-label')).toBe('Settings');
 			screen.unmount();
 		} finally {
+			fetchSpy.mockRestore();
+			vi.unstubAllGlobals();
+		}
+	});
+
+	it('keeps the chosen delay ticked after falling back to HLS, says so, and returns to WebRTC', async () => {
+		let works = false;
+		let peers = 0;
+		class StubPeer {
+			iceGatheringState = 'complete';
+			connectionState = 'connected';
+			localDescription = { sdp: 'offer' };
+			constructor() {
+				peers += 1;
+			}
+			addTransceiver() {}
+			addEventListener() {}
+			async createOffer() {
+				return { sdp: 'offer' };
+			}
+			async setLocalDescription() {}
+			async setRemoteDescription() {}
+			async getStats() {
+				return new Map(works ? [['in', { type: 'inbound-rtp', bytesReceived: peers * 1000 }]] : []);
+			}
+			close() {}
+		}
+		vi.stubGlobal('RTCPeerConnection', StubPeer);
+		// Nothing leaves the test: WHEP is refused until `works`, and HLS never loads.
+		class DeadRequest extends EventTarget {
+			readyState = 0;
+			status = 0;
+			open() {}
+			setRequestHeader() {}
+			abort() {}
+			send() {
+				setTimeout(() => this.dispatchEvent(new Event('error')), 10);
+			}
+		}
+		vi.stubGlobal('XMLHttpRequest', DeadRequest);
+		const fetchSpy = vi
+			.spyOn(window, 'fetch')
+			.mockImplementation(async () =>
+				works ? new Response('answer', { status: 201 }) : new Response('no', { status: 400 })
+			);
+		fakeClock();
+		try {
+			let delay: 'low' | 'smooth' = 'low';
+			const screen = await render(StreamPlayer, {
+				user: 'did:plc:abcdefghijklmnopqrstuvwx',
+				live: true,
+				get delay() {
+					return delay;
+				},
+				set delay(value) {
+					delay = value;
+				}
+			});
+			const settings = page.getByRole('button', { name: 'Settings' });
+			await settings.click({ force: true });
+			const lowest = page.getByRole('menuitemradio', { name: 'Lowest' });
+			const note = page.getByText('Lowest is not working right now');
+			await expect.element(lowest).toHaveAttribute('aria-checked', 'true');
+			expect(note.query()).toBeNull();
+			// Four refused requests, about ten seconds: the player goes over to HLS.
+			await advanceUntil(() => note.query() !== null);
+			// The viewer's choice is still the one ticked, and is not written over.
+			await expect.element(lowest).toHaveAttribute('aria-checked', 'true');
+			expect(delay).toBe('low');
+			const before = peers;
+			// Back online a while later, with WebRTC working again.
+			await vi.advanceTimersByTimeAsync(15_500);
+			expect(peers).toBe(before);
+			works = true;
+			window.dispatchEvent(new Event('online'));
+			await advanceUntil(() => note.query() === null, 500);
+			// One session: the one that was tried is the one that plays.
+			expect(peers).toBe(before + 1);
+			screen.unmount();
+		} finally {
+			vi.useRealTimers();
+			fetchSpy.mockRestore();
+			vi.unstubAllGlobals();
+		}
+	});
+
+	it('keeps playing when `live` drops while media still arrives, and stops once it does not', async () => {
+		let bytes = 0;
+		let flowing = true;
+		let closed = 0;
+		class StubPeer {
+			iceGatheringState = 'complete';
+			connectionState = 'connected';
+			localDescription = { sdp: 'offer' };
+			addTransceiver() {}
+			addEventListener() {}
+			async createOffer() {
+				return { sdp: 'offer' };
+			}
+			async setLocalDescription() {}
+			async setRemoteDescription() {}
+			async getStats() {
+				if (flowing) bytes += 1000;
+				// A session opened after the stream ended receives nothing at all.
+				return new Map([['in', { type: 'inbound-rtp', bytesReceived: flowing ? bytes : 0 }]]);
+			}
+			close() {
+				closed += 1;
+			}
+		}
+		vi.stubGlobal('RTCPeerConnection', StubPeer);
+		const fetchSpy = vi
+			.spyOn(window, 'fetch')
+			.mockResolvedValue(new Response('answer', { status: 201 }));
+		fakeClock();
+		try {
+			const props = {
+				user: 'did:plc:stillreceivingmedia00000',
+				live: true,
+				offline: createRawSnippet(() => ({ render: () => '<p>Gone for today</p>' }))
+			};
+			const screen = await render(StreamPlayer, props);
+			// Media is arriving (the engine looks every two seconds).
+			await vi.advanceTimersByTimeAsync(5000);
+			// The channel's socket drops and the page says "not live": the video is fine.
+			await screen.rerender({ ...props, live: false });
+			await vi.advanceTimersByTimeAsync(12_000);
+			expect(page.getByText('Gone for today').query()).toBeNull();
+			expect(closed).toBe(0);
+			// The stream really ends: nothing arrives any more.
+			flowing = false;
+			const gone = page.getByText('Gone for today');
+			await advanceUntil(() => gone.query() !== null);
+			await expect.element(gone).toBeVisible();
+			// The engine may have tried one reconnect of its own before the player let go.
+			expect(closed).toBeGreaterThan(0);
+			screen.unmount();
+		} finally {
+			vi.useRealTimers();
 			fetchSpy.mockRestore();
 			vi.unstubAllGlobals();
 		}

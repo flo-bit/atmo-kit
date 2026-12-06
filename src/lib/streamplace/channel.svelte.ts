@@ -3,7 +3,7 @@
    reads is published as whole new values in `$state.raw` fields. */
 import { SvelteMap } from 'svelte/reactivity';
 import { appviewUrl } from '../events/atproto-helpers.js';
-import { NODE_WS } from './api.js';
+import { NODE, NODE_WS } from './api.js';
 import { detectFacets } from './facets.js';
 import { groupReactions, reactionTarget, type Reaction } from './reactions.js';
 import type {
@@ -22,6 +22,8 @@ import type {
 const MAX_MESSAGES = 500;
 /** A stream counts as live while segments keep arriving. */
 const LIVE_WINDOW = 15_000;
+/** Without the socket, the node is asked this often whether segments still arrive. */
+const SEGMENT_POLL = 5000;
 
 export type Teleport = { uri?: string; cid?: string; streamer: string; startsAt: string };
 
@@ -57,6 +59,11 @@ export class Channel {
 
 	#lastSegmentAt = $state(-Infinity);
 	#now = $state(Date.now());
+	/**
+	 * Whether video is arriving. Segments on the socket say so; a socket that is not
+	 * connected says nothing either way, so the last known answer holds until the socket is
+	 * back or the node answers a plain request about the latest segment.
+	 */
 	readonly live = $derived(this.#now - this.#lastSegmentAt < LIVE_WINDOW);
 	readonly ended = $derived(!!this.livestream?.record.endedAt);
 
@@ -69,6 +76,10 @@ export class Channel {
 	#attempt = 0;
 	#retry?: ReturnType<typeof setTimeout>;
 	#clock?: ReturnType<typeof setInterval>;
+	/** No word from the socket about segments: time stands still for `live`. */
+	#silent = true;
+	#poll?: ReturnType<typeof setInterval>;
+	#polling?: AbortController;
 	#queue: Record<string, unknown>[] = [];
 	#flush?: ReturnType<typeof setTimeout>;
 	#index = new Map<string, ChatMessage>();
@@ -108,7 +119,11 @@ export class Channel {
 	connect() {
 		if (!this.#closed) return;
 		this.#closed = false;
-		this.#clock = setInterval(() => (this.#now = Date.now()), 2000);
+		this.#silent = true;
+		this.#clock = setInterval(() => {
+			if (!this.#silent) this.#now = Date.now();
+		}, 2000);
+		this.#poll = setInterval(() => void this.#askForSegment(), SEGMENT_POLL);
 		this.#open();
 	}
 
@@ -122,6 +137,9 @@ export class Channel {
 		this.#queue = [];
 		clearInterval(this.#clock);
 		this.#clock = undefined;
+		clearInterval(this.#poll);
+		this.#polling?.abort();
+		this.#silent = true;
 		const socket = this.#socket;
 		this.#socket = undefined;
 		socket?.close();
@@ -140,7 +158,11 @@ export class Channel {
 			this.connected = true;
 			// Channels that never streamed send no segment at all.
 			clearTimeout(this.#settle);
-			this.#settle = setTimeout(() => (this.settled = true), 2500);
+			this.#settle = setTimeout(() => {
+				this.settled = true;
+				// A live stream's segments are in the first messages: none by now means none.
+				this.#silent = false;
+			}, 2500);
 		};
 		socket.onmessage = (event) => {
 			if (this.#socket !== socket) return;
@@ -160,10 +182,51 @@ export class Channel {
 		socket.onclose = () => {
 			if (this.#socket !== socket) return;
 			this.connected = false;
+			clearTimeout(this.#settle);
+			this.#silent = true;
 			if (this.#closed) return;
 			this.#attempt += 1;
 			this.#retry = setTimeout(() => this.#open(), Math.min(10_000, 500 * 2 ** this.#attempt));
 		};
+	}
+
+	/**
+	 * While the socket is down, asks the node for the channel's latest segment instead. A
+	 * newer one than last time means video is arriving; an answer without one lets `live`
+	 * run out as it would with the socket. No answer changes nothing.
+	 */
+	async #askForSegment() {
+		// The node only answers this for a DID.
+		if (this.connected || this.#closed || !this.user.startsWith('did:')) return;
+		this.#polling?.abort();
+		const request = (this.#polling = new AbortController());
+		const timeout = setTimeout(() => request.abort(), SEGMENT_POLL - 500);
+		let start: number;
+		let end: number;
+		try {
+			const response = await fetch(
+				`${NODE}/xrpc/place.stream.live.getSegments?userDID=${encodeURIComponent(this.user)}&limit=1`,
+				{ signal: request.signal }
+			);
+			if (!response.ok) return;
+			const body = (await response.json()) as { segments?: { record?: Segment }[] };
+			const segment = body.segments?.[0]?.record;
+			start = Date.parse(segment?.startTime ?? '') || 0;
+			end = start + (segment?.duration ?? 0) / 1e6;
+		} catch {
+			return;
+		} finally {
+			clearTimeout(timeout);
+		}
+		if (this.connected || this.#closed || request.signal.aborted) return;
+		const now = Date.now();
+		// As on the socket: a newer segment than last time proves video is arriving whatever
+		// this device's clock says; the first one seen counts by its own time.
+		const advancing = this.#lastSegmentStart > 0 && start > this.#lastSegmentStart;
+		if (start > this.#lastSegmentStart) this.#lastSegmentStart = start;
+		this.#lastSegmentAt = Math.max(this.#lastSegmentAt, advancing ? now : Math.min(now, end));
+		this.#now = now;
+		this.settled = true;
 	}
 
 	/**
@@ -208,6 +271,7 @@ export class Channel {
 						advancing ? now : Math.min(now, end || 0)
 					);
 					this.#now = now;
+					this.#silent = false;
 					this.settled = true;
 					break;
 				}

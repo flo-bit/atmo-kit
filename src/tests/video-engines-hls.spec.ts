@@ -34,6 +34,7 @@ class FakeHls {
 	levels = [];
 	recovered = 0;
 	stopped = 0;
+	loads = 0;
 	config: { loader?: new (config: unknown) => FakeLoaderInstance };
 	constructor(config: { loader?: new (config: unknown) => FakeLoaderInstance } = {}) {
 		this.config = config;
@@ -48,7 +49,10 @@ class FakeHls {
 	stopLoad() {
 		this.stopped += 1;
 	}
-	loadSource() {}
+	loadSource() {
+		this.loads += 1;
+	}
+	startLoad() {}
 	attachMedia() {}
 	destroy() {}
 }
@@ -138,4 +142,67 @@ it('notifies hls.js via onAbort when an in-flight prefetched load is aborted, an
 	await vi.waitFor(() => expect(FakeHls.last).toBeDefined());
 	expect(FakeHls.last.config.loader).toBeUndefined();
 	live.destroy();
+});
+
+it('starts live playback again when it stays stuck with video buffered, and not while paused', async () => {
+	const { startHls } = await import('../lib/video/engines.js');
+	const element = Object.assign(new Video(), {
+		paused: false,
+		readyState: 4,
+		play: vi.fn(async () => {})
+	});
+	const onwaiting = vi.fn();
+	const engine = startHls(
+		element as unknown as HTMLVideoElement,
+		'https://n.example/live.m3u8',
+		{ onwaiting },
+		{ live: true }
+	);
+	await vi.waitFor(() => expect(FakeHls.last?.handlers.parsed).toBeDefined());
+	const hls = FakeHls.last;
+	expect(hls.loads).toBe(1);
+	await vi.advanceTimersByTimeAsync(20_000);
+	// What hls.js 1.7 does after a gap: segments keep arriving, nothing to play.
+	element.readyState = 1;
+	const seconds = async (count: number) => {
+		for (let i = 0; i < count; i++) {
+			hls.handlers.buffered('buffered', {});
+			await vi.advanceTimersByTimeAsync(1000);
+		}
+	};
+	element.paused = true;
+	await seconds(60);
+	expect(hls.loads).toBe(1);
+	element.paused = false;
+	await seconds(9);
+	expect(hls.loads).toBe(1);
+	await seconds(2);
+	expect(hls.loads).toBe(2);
+	expect(onwaiting).toHaveBeenCalledWith('network');
+	// The element is told to go on playing: nobody else does on a page without autoplay.
+	hls.handlers.parsed('parsed', {});
+	expect(element.play).toHaveBeenCalledTimes(1);
+	// Playing again: nothing more is restarted.
+	element.readyState = 4;
+	await vi.advanceTimersByTimeAsync(120_000);
+	expect(hls.loads).toBe(2);
+	engine.destroy();
+	element.readyState = 1;
+	await vi.advanceTimersByTimeAsync(120_000);
+	expect(hls.loads).toBe(2);
+});
+
+it('leaves a recording that waits for data alone', async () => {
+	const { startHls } = await import('../lib/video/engines.js');
+	const element = Object.assign(new Video(), { paused: false, readyState: 4 });
+	const engine = startHls(element as unknown as HTMLVideoElement, '/video', {}, { live: false });
+	await vi.waitFor(() => expect(FakeHls.last?.handlers.parsed).toBeDefined());
+	await vi.advanceTimersByTimeAsync(20_000);
+	element.readyState = 1;
+	for (let i = 0; i < 120; i++) {
+		FakeHls.last.handlers.buffered('buffered', {});
+		await vi.advanceTimersByTimeAsync(1000);
+	}
+	expect(FakeHls.last.loads).toBe(1);
+	engine.destroy();
 });

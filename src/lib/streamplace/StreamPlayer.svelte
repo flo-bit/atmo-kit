@@ -47,8 +47,9 @@
 	} from '@sketchyicons/svelte';
 	import Icon from '../components/Icon.svelte';
 	import Player from '../video/Player.svelte';
-	import { startHls, startWebRTC, type Engine, type Level } from '../video/engines.js';
+	import { probeWebRTC, startHls, startWebRTC, type Engine, type Level } from '../video/engines.js';
 	import { livePlaylist, whepUrl } from './api.js';
+	import { webrtcReturn } from './fallback.js';
 
 	let {
 		user,
@@ -72,7 +73,12 @@
 	}: StreamPlayerProps = $props();
 
 	const isLive = $derived(!src);
-	const isOffline = $derived(isLive && !live);
+	/** Media that arrived this recently means the stream is still on, whatever `live` says. */
+	const RECEIVING = 8000;
+	// `live` comes from the channel's socket, which can be wrong while video still arrives.
+	// svelte-ignore state_referenced_locally
+	let wanted = $state(live);
+	const isOffline = $derived(isLive && !wanted);
 
 	let video = $state<HTMLVideoElement>();
 	let engine: Engine | undefined;
@@ -85,6 +91,7 @@
 	/** The browser refused sound without a click, so playback started silently. */
 	let needsGesture = $state(false);
 	let webrtcFailed = $state(false);
+	const fallback = webrtcReturn();
 	let levels = $state.raw<Level[]>([]);
 	let level = $state(-1);
 	let rendition = $state('source');
@@ -120,17 +127,76 @@
 	// A different channel or recording starts fresh on WebRTC and source quality.
 	// Derived so unrelated prop updates never reset fallback state.
 	const streamKey = $derived(`${user ?? ''}\0${src ?? ''}`);
+	// What to play, changing only when it really does: a parent that passes the same values
+	// again must not restart playback.
+	const playing = $derived.by(() => {
+		void streamKey;
+		return untrack(() => ({ user, src }));
+	});
 	$effect(() => {
 		void streamKey;
 		webrtcFailed = false;
+		fallback.reset();
 		rendition = 'source';
 		stats = {};
 	});
 	$effect(() => {
 		if (isOffline) {
 			webrtcFailed = false;
+			fallback.reset();
 			menu = false;
 		}
+	});
+
+	// Playback follows `live`, but is not taken down while its engine still receives media:
+	// the channel can lose its socket while the video is fine. A stream that ends stops
+	// sending, and then this ends too.
+	$effect(() => {
+		void streamKey;
+		if (live) return void (wanted = true);
+		const receiving = () => Date.now() - (engine?.lastMediaAt?.() ?? 0) < RECEIVING;
+		if (!receiving()) return void (wanted = false);
+		const timer = setInterval(() => {
+			if (!receiving()) wanted = false;
+		}, 1000);
+		return () => clearInterval(timer);
+	});
+
+	// After falling back to HLS, WebRTC is tried again in the background and taken only once
+	// media arrives on it, so a try that fails is never seen.
+	$effect(() => {
+		if (!isLive || !wanted || !user || delay !== 'low') return;
+		if (typeof RTCPeerConnection === 'undefined') return;
+		if (!webrtcFailed) {
+			const timer = setInterval(() => {
+				if (status === 'playing' && !video?.paused) fallback.playing(1000);
+			}, 1000);
+			return () => clearInterval(timer);
+		}
+		const url = whepUrl(user, rendition);
+		let cancel: (() => void) | undefined;
+		const attempt = () => {
+			if (cancel || document.hidden) return;
+			fallback.trying(Date.now());
+			cancel = probeWebRTC(url, (works) => {
+				cancel = undefined;
+				if (works) webrtcFailed = false;
+				else fallback.failed(Date.now());
+			});
+		};
+		const timer = setInterval(() => {
+			const node = video;
+			// A failed HLS fallback has nothing to lose: time counts there as well.
+			const playing = status === 'failed' || (!!node && !node.paused && node.readyState > 2);
+			if (fallback.tick(Date.now(), 1000, playing)) attempt();
+		}, 1000);
+		const online = () => fallback.online(Date.now()) && attempt();
+		window.addEventListener('online', online);
+		return () => {
+			clearInterval(timer);
+			window.removeEventListener('online', online);
+			cancel?.();
+		};
 	});
 
 	async function play() {
@@ -160,12 +226,12 @@
 	// (Re)start playback whenever the source, protocol or rendition changes.
 	$effect(() => {
 		const element = video;
-		const source = src;
-		const name = user;
+		const source = playing.src;
+		const name = playing.user;
 		const mode = protocol;
 		const chosen = rendition;
 		void attempt;
-		if (!element || (!source && (!name || !live))) {
+		if (!element || (!source && (!name || !wanted))) {
 			status = 'idle';
 			return;
 		}
@@ -177,7 +243,10 @@
 			onwaiting: () => (status = 'reconnecting'),
 			onlevels: (list: Level[]) => (levels = list),
 			onfail: () => {
-				if (mode === 'webrtc') webrtcFailed = true;
+				if (mode === 'webrtc') {
+					fallback.failed(Date.now());
+					webrtcFailed = true;
+				}
 				// The engine has stopped trying; say so instead of spinning forever.
 				else status = 'failed';
 			}
@@ -243,6 +312,7 @@
 
 	function retry() {
 		webrtcFailed = false;
+		fallback.reset();
 		attempt += 1;
 	}
 	function unmute() {
@@ -268,6 +338,7 @@
 	function pickDelay(value: string) {
 		delay = value as 'low' | 'smooth';
 		webrtcFailed = false;
+		fallback.reset();
 	}
 
 	let menuButton = $state<HTMLButtonElement>();
@@ -329,7 +400,8 @@
 	heading: string,
 	items: { value: string; label: string }[],
 	selected: string,
-	pick: (value: string) => void
+	pick: (value: string) => void,
+	note?: string
 )}
 	<div role="group" aria-label={heading} class="py-1">
 		<p class="px-3 py-1 text-[11px] font-medium text-white/60">{heading}</p>
@@ -345,6 +417,7 @@
 				{#if option.value === selected}<Icon img={Check} size={15} />{/if}
 			</button>
 		{/each}
+		{#if note}<p class="max-w-52 px-3 py-1 text-[11px] text-white/60">{note}</p>{/if}
 	</div>
 {/snippet}
 
@@ -412,8 +485,12 @@
 								{ value: 'low', label: 'Lowest' },
 								{ value: 'smooth', label: 'Smoother' }
 							],
-							protocol === 'webrtc' ? 'low' : 'smooth',
-							pickDelay
+							delay,
+							pickDelay,
+							// The choice stays as made; what plays instead is said, not ticked.
+							delay === 'low' && protocol === 'hls'
+								? 'Lowest is not working right now. Playing a few seconds behind.'
+								: undefined
 						)}
 					{/if}
 					<div class="py-1">

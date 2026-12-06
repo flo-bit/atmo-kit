@@ -1,5 +1,6 @@
 import type Hls from 'hls.js';
 import type { HlsConfig, Loader, LoaderCallbacks, LoaderContext, LoaderStats } from 'hls.js';
+import { starvationWatch } from './starvation.js';
 
 export type Level = { index: number; label: string };
 
@@ -21,6 +22,8 @@ export type Engine = {
 	latency?: () => number | undefined;
 	stats?: () => Promise<{ bitrate?: number; resolution?: string; dropped?: number }>;
 	toLive?: () => void;
+	/** When media last arrived, as a `Date.now()` time; 0 before any has. */
+	lastMediaAt?: () => number;
 };
 
 /** How long the node gets to answer one playback request. */
@@ -172,6 +175,54 @@ export function warmWebRTC(url: string, keep = 15_000) {
 	releasePeer(acquirePeer(url), keep);
 }
 
+const receivedBytes = async (pc: RTCPeerConnection) => {
+	let bytes = 0;
+	(await pc.getStats()).forEach((report) => {
+		if (report.type === 'inbound-rtp') bytes += report.bytesReceived ?? 0;
+	});
+	return bytes;
+};
+
+/**
+ * Finds out whether WebRTC playback of `url` works right now, without showing anything:
+ * opens the session and resolves `true` once media arrives on it, or `false` when it is
+ * refused, fails, or stays silent for `timeout` milliseconds. A session that works is kept
+ * for `keep` milliseconds, so `startWebRTC` for the same URL takes it over. The returned
+ * function gives up early.
+ */
+export function probeWebRTC(
+	url: string,
+	done: (works: boolean) => void,
+	options: { timeout?: number; keep?: number } = {}
+): () => void {
+	if (typeof RTCPeerConnection === 'undefined') {
+		done(false);
+		return () => {};
+	}
+	const peer = acquirePeer(url);
+	const deadline = Date.now() + (options.timeout ?? 10_000);
+	let timer: ReturnType<typeof setTimeout> | undefined;
+	let settled = false;
+	const settle = (works: boolean, report = true) => {
+		if (settled) return;
+		settled = true;
+		clearTimeout(timer);
+		// One that does not work is closed, unless somebody else is playing it.
+		if (!works && peer.users === 1) closePeer(peer);
+		releasePeer(peer, works ? (options.keep ?? 15_000) : 0);
+		if (report) done(works);
+	};
+	const poll = async () => {
+		const bytes = usable(peer) ? await receivedBytes(peer.pc).catch(() => 0) : 0;
+		if (settled) return;
+		if (bytes > 0) return settle(true);
+		if (!usable(peer) || Date.now() >= deadline) return settle(false);
+		timer = setTimeout(poll, 500);
+	};
+	peer.answered.then(poll, () => settle(false));
+	return () => settle(false, false);
+}
+
 /**
  * Sub-second playback over WHEP. Reconnects by itself and gives up after `attempts` failures
  * in a row (4 by default; 1 never retries), or sooner when peers connect and no media ever
@@ -197,6 +248,7 @@ export function startWebRTC(
 	let silent = 0;
 	let lastBytes = 0;
 	let lastBytesAt = 0;
+	let mediaAt = 0;
 	let previous: { bytes: number; at: number } | undefined;
 
 	/** Lets go of the session; `drop` closes it for everyone, as after a failure. */
@@ -256,18 +308,14 @@ export function startWebRTC(
 		lastBytesAt = Date.now();
 		watchdog = setInterval(async () => {
 			if (peer !== current) return;
-			const reports = await connection.getStats().catch(() => undefined);
+			const bytes = await receivedBytes(connection).catch(() => 0);
 			if (peer !== current) return;
-			let bytes = 0;
-			reports?.forEach((report) => {
-				if (report.type === 'inbound-rtp') bytes += report.bytesReceived ?? 0;
-			});
 			if (bytes > lastBytes) {
 				// A negotiated peer alone does not mean any media arrived.
 				failures = 0;
 				silent = 0;
 				lastBytes = bytes;
-				lastBytesAt = Date.now();
+				lastBytesAt = mediaAt = Date.now();
 			} else if (Date.now() - lastBytesAt > 6000) {
 				// Never any media on this peer, again: stop early so the caller can fall back.
 				if (!lastBytes && ++silent >= SILENT_ATTEMPTS) failures = attempts;
@@ -286,6 +334,7 @@ export function startWebRTC(
 			video.srcObject = null;
 		},
 		latency: () => undefined,
+		lastMediaAt: () => mediaAt,
 		async stats() {
 			if (!peer) return {};
 			let bytes = 0;
@@ -575,15 +624,25 @@ export function startHls(
 	let destroyed = false;
 	let hls: Hls | undefined;
 	let retry: ReturnType<typeof setTimeout> | undefined;
+	let retrying = false;
 	let misses = 0;
 	let recoveries = 0;
+	let starving: ReturnType<typeof setInterval> | undefined;
+	let mediaAt = 0;
 
 	const retryLoad = (reason: 'offline' | 'network', reload: () => void) => {
 		clearTimeout(retry);
 		misses += 1;
 		if (!options.live && misses > 3) return events.onfail?.();
 		events.onwaiting?.(reason);
-		retry = setTimeout(() => !destroyed && reload(), Math.min(8000, 1500 * misses));
+		retrying = true;
+		retry = setTimeout(
+			() => {
+				retrying = false;
+				if (!destroyed) reload();
+			},
+			Math.min(8000, 1500 * misses)
+		);
 	};
 
 	const listeners = new AbortController();
@@ -614,7 +673,9 @@ export function startHls(
 		try {
 			({ default: HlsClass } = await loadHls());
 		} catch {
-			if (!destroyed) events.onfail?.();
+			// The player's own code not loading is a network problem like any other: it is
+			// fetched again, for ever for a live stream and a few times for a recording.
+			if (!destroyed) retryLoad('network', () => void load());
 			return;
 		}
 		if (destroyed) return;
@@ -638,12 +699,43 @@ export function startHls(
 				: {})
 		});
 		hls = instance;
-		instance.on(HlsClass.Events.FRAG_BUFFERED, () => (misses = 0));
+		const reload = () => {
+			instance.loadSource(url);
+			instance.startLoad();
+		};
+		let arrivedAt = Date.now();
+		// Playback that was running goes on after a restart, also where nobody calls play().
+		let resume = false;
+		if (options.live) {
+			// hls.js can stop playing for good without reporting anything fatal.
+			const watch = starvationWatch();
+			starving = setInterval(() => {
+				// A reload after a fatal error is already on its way.
+				if (retrying) return watch.reset();
+				const restart = watch.check({
+					now: Date.now(),
+					paused: video.paused,
+					readyState: video.readyState,
+					arrivedAt,
+					online: typeof navigator === 'undefined' || navigator.onLine !== false
+				});
+				if (!restart) return;
+				resume = true;
+				events.onwaiting?.('network');
+				reload();
+			}, 1000);
+		}
+		instance.on(HlsClass.Events.FRAG_BUFFERED, () => {
+			misses = 0;
+			arrivedAt = mediaAt = Date.now();
+		});
 		// Recovered for real once playback moves on, not merely once a fragment is buffered.
 		const progressed = () => (recoveries = 0);
 		video.addEventListener('timeupdate', progressed, { signal: listeners.signal });
 		instance.on(HlsClass.Events.MANIFEST_PARSED, () => {
 			events.onready?.();
+			if (resume) void video.play().catch(() => {});
+			resume = false;
 			const levels = instance.levels
 				.map((level, index) => ({
 					index,
@@ -663,10 +755,7 @@ export function startHls(
 				return instance.recoverMediaError();
 			}
 			// A missing playlist means the stream is not live on this node (yet).
-			retryLoad(data.response?.code && data.response.code < 500 ? 'offline' : 'network', () => {
-				instance.loadSource(url);
-				instance.startLoad();
-			});
+			retryLoad(data.response?.code && data.response.code < 500 ? 'offline' : 'network', reload);
 		});
 		instance.loadSource(url);
 		instance.attachMedia(video);
@@ -678,6 +767,7 @@ export function startHls(
 		destroy() {
 			destroyed = true;
 			clearTimeout(retry);
+			clearInterval(starving);
 			listeners.abort();
 			hls?.destroy();
 			video.removeAttribute('src');
@@ -687,6 +777,7 @@ export function startHls(
 			if (hls) hls.currentLevel = index;
 		},
 		latency: () => (options.live ? (hls?.latency ?? undefined) : undefined),
+		lastMediaAt: () => mediaAt,
 		toLive() {
 			const position = hls?.liveSyncPosition;
 			if (position) video.currentTime = position;

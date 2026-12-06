@@ -217,6 +217,119 @@ describe('Channel', () => {
 		expect(channel.live).toBe(false);
 	});
 
+	describe('without the socket', () => {
+		const did = streamer;
+		const segment = (at = Date.now()) => ({
+			$type: 'place.stream.segment',
+			startTime: new Date(at).toISOString(),
+			duration: 1e9
+		});
+		/** What the node answers when asked for the latest segment; `null` is no answer. */
+		function node(latest: () => number | undefined | null) {
+			const fetcher = vi.fn<typeof fetch>(async () => {
+				const at = latest();
+				if (at === null) throw new Error('network');
+				return new Response(
+					JSON.stringify(at === undefined ? {} : { segments: [{ record: segment(at) }] })
+				);
+			});
+			vi.stubGlobal('fetch', fetcher);
+			return fetcher;
+		}
+
+		it('holds the last known state while the socket is down and nothing else is known', async () => {
+			node(() => null);
+			const { channel, socket, emit } = open();
+			emit(segment());
+			expect(channel.live).toBe(true);
+			// Dropped, and every reconnect refused (the node's limit of sockets per address).
+			socket.onclose?.();
+			for (let i = 0; i < 30; i++) {
+				await vi.advanceTimersByTimeAsync(10_000);
+				FakeSocket.last.onclose?.();
+			}
+			expect(channel.connected).toBe(false);
+			expect(channel.live).toBe(true);
+			channel.close();
+		});
+
+		it('does not turn a channel live, or settle it, by losing the socket', async () => {
+			node(() => null);
+			const channel = new Channel(did);
+			channel.connect();
+			FakeSocket.last.onclose?.();
+			await vi.advanceTimersByTimeAsync(60_000);
+			expect(channel.live).toBe(false);
+			expect(channel.settled).toBe(false);
+			channel.close();
+		});
+
+		it('ends a stream that stops while the socket is down, from the node’s answer', async () => {
+			let latest: number | undefined = Date.now();
+			const fetcher = node(() => latest);
+			const { channel, socket, emit } = open();
+			emit(segment());
+			socket.onclose?.();
+			// Segments keep coming: still live a minute later.
+			for (let i = 0; i < 12; i++) {
+				latest = Date.now();
+				await vi.advanceTimersByTimeAsync(5000);
+			}
+			expect(fetcher.mock.calls.length).toBeGreaterThan(8);
+			expect(String(fetcher.mock.calls[0][0])).toBe(
+				'https://stream.place/xrpc/place.stream.live.getSegments?userDID=did%3Aplc%3Astreamer&limit=1'
+			);
+			expect(channel.live).toBe(true);
+			// The stream ends: the same last segment every time, then none.
+			await vi.advanceTimersByTimeAsync(10_000);
+			expect(channel.live).toBe(true);
+			await vi.advanceTimersByTimeAsync(15_000);
+			expect(channel.live).toBe(false);
+			channel.close();
+		});
+
+		it('notices a stream that starts while the socket is down', async () => {
+			const state: { latest?: number } = {};
+			node(() => state.latest);
+			const { channel, socket } = open();
+			await vi.advanceTimersByTimeAsync(3000);
+			expect(channel.live).toBe(false);
+			socket.onclose?.();
+			await vi.advanceTimersByTimeAsync(10_000);
+			expect(channel.live).toBe(false);
+			state.latest = Date.now();
+			await vi.advanceTimersByTimeAsync(5000);
+			expect(channel.live).toBe(true);
+			channel.close();
+		});
+
+		it('believes the socket again once it is back', async () => {
+			node(() => null);
+			const { channel, socket, emit } = open();
+			emit(segment());
+			socket.onclose?.();
+			await vi.advanceTimersByTimeAsync(60_000);
+			expect(channel.live).toBe(true);
+			// Reconnected to a stream that has ended meanwhile: no segment in the snapshot.
+			FakeSocket.last.onopen?.();
+			expect(channel.live).toBe(true);
+			await vi.advanceTimersByTimeAsync(5000);
+			expect(channel.live).toBe(false);
+			channel.close();
+		});
+
+		it('asks nothing while the socket is connected, or after close', async () => {
+			const fetcher = node(() => Date.now());
+			const { channel, socket } = open();
+			await vi.advanceTimersByTimeAsync(30_000);
+			expect(fetcher).not.toHaveBeenCalled();
+			socket.onclose?.();
+			channel.close();
+			await vi.advanceTimersByTimeAsync(30_000);
+			expect(fetcher).not.toHaveBeenCalled();
+		});
+	});
+
 	it('still marks a stream live when the device clock is ahead of the server, without marking old bursts live', () => {
 		const { channel, emit } = open();
 		// Two old segments in the initial snapshot stay offline.

@@ -1,5 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { prefetchHls, startHls, startWebRTC, warmWebRTC } from '../lib/video/engines.js';
+import {
+	prefetchHls,
+	probeWebRTC,
+	startHls,
+	startWebRTC,
+	warmWebRTC
+} from '../lib/video/engines.js';
 
 class FakePeer {
 	static all: FakePeer[] = [];
@@ -161,6 +167,59 @@ describe('startWebRTC', () => {
 		expect(signals[0].aborted).toBe(true);
 		expect(onwaiting).not.toHaveBeenCalled();
 		expect(onfail).not.toHaveBeenCalled();
+	});
+});
+
+describe('probeWebRTC', () => {
+	const receiving = (peer: FakePeer, bytes: number) =>
+		(peer.getStats = async () => new Map([['in', { type: 'inbound-rtp', bytesReceived: bytes }]]));
+
+	it('reports that WebRTC works once media arrives, and leaves the session for the player', async () => {
+		vi.stubGlobal('fetch', async () => new Response('answer'));
+		const done = vi.fn();
+		probeWebRTC('/whep/probe-a', done);
+		await gathered();
+		// Negotiated, but nothing has arrived: not an answer yet.
+		await vi.advanceTimersByTimeAsync(2000);
+		expect(done).not.toHaveBeenCalled();
+		receiving(FakePeer.all[0], 4000);
+		await vi.advanceTimersByTimeAsync(500);
+		expect(done).toHaveBeenCalledExactlyOnceWith(true);
+		expect(FakePeer.all[0].closed).toBe(false);
+		const engine = startWebRTC(video, '/whep/probe-a', {});
+		expect(FakePeer.all).toHaveLength(1);
+		engine.destroy();
+	});
+
+	it('reports failure when the node refuses or stays silent, and closes the session', async () => {
+		vi.stubGlobal('fetch', async () => new Response('no', { status: 503 }));
+		const refused = vi.fn();
+		probeWebRTC('/whep/probe-b', refused);
+		await gathered();
+		expect(refused).toHaveBeenCalledExactlyOnceWith(false);
+		expect(FakePeer.all[0].closed).toBe(true);
+
+		vi.stubGlobal('fetch', async () => new Response('answer'));
+		const silent = vi.fn();
+		probeWebRTC('/whep/probe-c', silent, { timeout: 5000 });
+		await gathered();
+		await vi.advanceTimersByTimeAsync(4000);
+		expect(silent).not.toHaveBeenCalled();
+		await vi.advanceTimersByTimeAsync(1500);
+		expect(silent).toHaveBeenCalledExactlyOnceWith(false);
+		expect(FakePeer.all[1].closed).toBe(true);
+	});
+
+	it('says nothing once given up', async () => {
+		vi.stubGlobal('fetch', async () => new Response('answer'));
+		const done = vi.fn();
+		const cancel = probeWebRTC('/whep/probe-d', done);
+		await gathered();
+		cancel();
+		receiving(FakePeer.all[0], 4000);
+		await vi.advanceTimersByTimeAsync(20_000);
+		expect(done).not.toHaveBeenCalled();
+		expect(FakePeer.all[0].closed).toBe(true);
 	});
 });
 
