@@ -19,3 +19,13 @@ test('the URL entry has no runtime imports or DOM/framework dependencies', () =>
 	const code = readFileSync(new URL('../dist/urls.js', import.meta.url), 'utf8');
 	assert.doesNotMatch(code, /\bimport\s|\bfrom\s+['"]|\bwindow\.|\bdocument\./);
 });
+
+test('the built CSP entry exports the hashes of the inline script bodies', async () => {
+	const { createHash } = await import('node:crypto');
+	const { kitInlineScripts, kitInlineScriptHashes } = await import('@atmo-dev/kit/csp');
+	assert.equal(kitInlineScripts.length, 2);
+	assert.deepEqual(
+		kitInlineScriptHashes,
+		kitInlineScripts.map((body) => 'sha256-' + createHash('sha256').update(body).digest('base64'))
+	);
+});
