@@ -16,6 +16,7 @@
 	const host = fixtureTileHost({
 		scrollGuard: guard === 'off' ? false : guard === 'gate' ? 'gate' : 'undo',
 		closeAfter: Number(query.get('closeAfter') ?? 3000),
+		guardFocus: query.get('focus') === 'guard',
 		// The record the tile is loaded from: the posted one, or one published since.
 		cid:
 			query.get('record') === 'republished'
@@ -23,6 +24,8 @@
 				: pointer.cid
 	});
 	let shown = $state(true);
+	// The host's theme as an app may give it, over what the page shows (`?accent=`).
+	const theme = query.get('accent') ? { accent: query.get('accent')! } : undefined;
 	let liked = $state(0);
 
 	const frame = () => document.querySelector<HTMLIFrameElement>('[data-tile] iframe');
@@ -41,13 +44,24 @@
 			addEventListener('message', on);
 			frame()?.contentWindow?.postMessage(message, '*');
 		});
+	// What the tile says it received, as the fixture's tile reports it.
+	const received: unknown[] = [];
 	onMount(() => {
+		addEventListener('message', (event) => {
+			if (event.data?.fixture === 'received') received.push(event.data.payload);
+		});
 		Object.assign(window, {
 			tileFixture: {
 				/** The tile adds `count` history entries of its own. */
 				push: (count: number) => ask({ push: count }, 'pushed'),
 				/** The tile scrolls the page to itself. */
 				scroll: () => ask({ scroll: true }, 'scrolled'),
+				/** The tile's script takes the keyboard, with no one pressing. */
+				grab: () => ask({ grab: true }, 'grabbed'),
+				/** The tile calls tp-data's `listen()`. */
+				listen: () => frame()?.contentWindow?.postMessage({ listen: true }, '*'),
+				/** The data payloads the tile was sent, in order. */
+				received: () => received,
 				/** The player is taken off the page, as when its post is filtered. */
 				remove: () => (shown = false)
 			}
@@ -73,6 +87,7 @@
 			top={Number(query.get('top') ?? 0)}
 			chrome={Number(query.get('chrome') ?? 0)}
 			support={{ supported: true, contained: query.get('contained') !== '0' }}
+			{theme}
 		/>
 	{/if}
 	<p class="mt-4 flex gap-4">

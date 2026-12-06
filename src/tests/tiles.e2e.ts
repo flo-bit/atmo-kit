@@ -7,7 +7,14 @@ const FIXTURE = '/components/fixtures/tile';
 
 declare global {
 	interface Window {
-		tileFixture: { push(count: number): Promise<void>; scroll(): Promise<void>; remove(): void };
+		tileFixture: {
+			push(count: number): Promise<void>;
+			scroll(): Promise<void>;
+			grab(): Promise<void>;
+			listen(): void;
+			received(): unknown[];
+			remove(): void;
+		};
 	}
 }
 
@@ -413,4 +420,94 @@ test('a tile starts at once where the browser does not contain it', async ({ pag
 	await open(page, '?contained=0');
 	await play(page);
 	await expect(page.getByRole('alertdialog')).toHaveCount(0);
+});
+
+test.describe('the keyboard, with the focus guard on', () => {
+	const tileField = (page: Page) =>
+		page.frameLocator('[data-tile] iframe').frameLocator('iframe').frameLocator('iframe');
+	const layer = (page: Page) => page.locator('[data-tile] .tile-engage');
+
+	test('one press on a tile that was let go of gives it the keyboard', async ({ page }) => {
+		await open(page, '?focus=guard');
+		await play(page);
+		// A press elsewhere lets go of the tile: the page's layer is back over it.
+		await page.getByRole('heading', { name: 'Tile player fixture' }).click();
+		await expect(layer(page)).toBeVisible();
+		const box = (await page.locator('[data-tile] iframe').boundingBox())!;
+		await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+		await expect(layer(page)).toBeHidden();
+		// The keyboard went in with the press, and stays.
+		await expect.poll(() => page.evaluate(() => document.activeElement?.tagName)).toBe('IFRAME');
+		await page.waitForTimeout(600);
+		expect(await page.evaluate(() => document.activeElement?.tagName)).toBe('IFRAME');
+		// Typed keys reach the tile from there.
+		await page.keyboard.press('Tab');
+		await page.keyboard.type('hi');
+		await expect(tileField(page).getByLabel('Tile field')).toHaveValue('hi');
+	});
+
+	test('a tile that takes the keyboard by itself gets it given back, and is stopped', async ({
+		page
+	}) => {
+		await open(page, '?focus=guard');
+		await play(page);
+		// The mouse off the tile: the fixture has no dock to ask whether it was pressed.
+		await page.getByRole('button', { name: 'Like (0)' }).hover();
+		await page.getByRole('button', { name: 'Like (0)' }).focus();
+		await page.evaluate(() => window.tileFixture.grab());
+		await expect
+			.poll(() => page.evaluate(() => document.activeElement?.textContent))
+			.toBe('Like (0)');
+		await page.evaluate(() => window.tileFixture.grab());
+		await page.waitForTimeout(200);
+		await page.evaluate(() => window.tileFixture.grab());
+		await expect(page.getByText('Stopped: it kept taking the keyboard.')).toBeVisible();
+	});
+});
+
+test.describe('the theme', () => {
+	const received = (page: Page) =>
+		page.evaluate(() => window.tileFixture.received() as { theme: Record<string, string> }[]);
+	const last = async (page: Page) => (await received(page)).at(-1)?.theme;
+
+	test('a tile that listens is told the page’s theme, and again when it changes', async ({
+		page
+	}) => {
+		await page.emulateMedia({ colorScheme: 'dark' });
+		await open(page);
+		await page.evaluate(() => document.documentElement.classList.add('light'));
+		await play(page);
+		expect(await received(page)).toEqual([]);
+		await page.evaluate(() => window.tileFixture.listen());
+		// A light page in a dark browser: light.
+		await expect.poll(() => last(page)).toMatchObject({ scheme: 'light' });
+		const first = (await last(page))!;
+		for (const key of ['accent', 'base', 'background', 'foreground'])
+			expect(first[key]).toMatch(/^#[0-9a-f]{6}$/);
+		await page.evaluate(() => {
+			document.documentElement.classList.replace('light', 'dark');
+		});
+		await expect.poll(() => last(page)).toMatchObject({ scheme: 'dark' });
+		expect((await last(page))!.background).not.toBe(first.background);
+		// Nothing changed: nothing more is sent.
+		const count = (await received(page)).length;
+		await page.evaluate(() => document.documentElement.setAttribute('data-unrelated', '1'));
+		await page.waitForTimeout(300);
+		expect((await received(page)).length).toBe(count);
+	});
+
+	test('what the app gives wins over what the page shows', async ({ page }) => {
+		await open(page, '?accent=%23ff0000');
+		await play(page);
+		await page.evaluate(() => window.tileFixture.listen());
+		await expect.poll(() => last(page)).toMatchObject({ accent: '#ff0000' });
+	});
+
+	test('a tile that never listens is told nothing', async ({ page }) => {
+		await open(page);
+		await play(page);
+		await page.evaluate(() => document.documentElement.classList.toggle('dark'));
+		await page.waitForTimeout(300);
+		expect(await received(page)).toEqual([]);
+	});
 });

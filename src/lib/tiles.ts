@@ -10,6 +10,7 @@ export {
 } from './tiles/host.js';
 export { default as TilePlayer } from './tiles/TilePlayer.svelte';
 export type { TileAuthor, TilePlayerProps } from './tiles/TilePlayer.svelte';
+export { readTileTheme, type TileTheme, type TileThemePayload } from './tiles/theme.js';
 export {
 	tileLinkEmbed,
 	type TileLinkEmbedOptions,

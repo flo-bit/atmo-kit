@@ -3,6 +3,7 @@
 	import type { TilePointer } from './pointer.js';
 	import type { TilePresentation } from './sizing.js';
 	import type { TileSupport } from './support.js';
+	import type { TileTheme } from './theme.js';
 
 	/** The account whose tile this is, as the app knows it. */
 	export type TileAuthor = {
@@ -56,6 +57,12 @@
 		host?: TileHost;
 		/** What the browser can do; detected unless given. */
 		support?: TileSupport;
+		/**
+		 * The theme a running tile is told over tp-data (`{ theme }`), and again whenever it
+		 * changes. Read from the page where the tile runs unless given; what is given replaces
+		 * what is read. `false`: nothing is sent.
+		 */
+		theme?: Partial<TileTheme> | false;
 		onplay?: () => void;
 		onstop?: () => void;
 		class?: string;
@@ -82,6 +89,7 @@
 		tileStartSize
 	} from './sizing.js';
 	import { tileProblem, tileSupport } from './support.js';
+	import { cleanTileTheme, readTileTheme, watchTileTheme } from './theme.js';
 
 	let {
 		pointer,
@@ -100,6 +108,7 @@
 		pin = false,
 		host = defaultTileHost(),
 		support = tileSupport(),
+		theme,
 		onplay,
 		onstop,
 		class: className
@@ -143,6 +152,7 @@
 	const key = {};
 	let attempt = 0;
 	let end: (() => void) | undefined;
+	let retheme: (() => void) | undefined;
 	let relimit: ((restore?: boolean) => void) | undefined;
 	let modal = false;
 	let overflow: string | undefined;
@@ -171,6 +181,16 @@
 	/** A manifest's name is its author's writing: one line of plain text, and not too long. */
 	const manifestName = (value: unknown) =>
 		typeof value === 'string' ? value.replace(/\s+/g, ' ').trim().slice(0, 60) : '';
+
+	// The theme a running tile is told: the app's, over what the page shows where it runs.
+	const themeNow = () =>
+		theme === false || !box
+			? undefined
+			: cleanTileTheme({ ...readTileTheme(box), ...(theme ?? {}) });
+	$effect(() => {
+		void JSON.stringify(theme);
+		untrack(() => retheme?.());
+	});
 
 	const inlineLimits = () =>
 		tileLimits({
@@ -243,6 +263,7 @@
 		place.append(frame);
 
 		let asked: number | undefined;
+		let focusing: ReturnType<TileToolkit['guardFocus']> | undefined;
 		const sizer = kit.tileSize(tile, frame, {
 			limits: limitsNow(),
 			column: shell,
@@ -267,7 +288,16 @@
 			if (modal) {
 				picking?.stop();
 				picking = undefined;
-			} else picking ??= kit.engage(tile, frame, { start: 'engaged', label: `Use ${name}` });
+			} else
+				picking ??= kit.engage(tile, frame, {
+					start: 'engaged',
+					label: `Use ${name}`,
+					// Picked with a press: the keyboard goes in with it, by the guard's own way in, so
+					// that one press is enough (engage itself only does so for Enter or Space).
+					onChange: (on, why) => {
+						if (on && why === 'picked') focusing?.focus();
+					}
+				});
 		};
 		pick();
 		const engaged = () => picking?.engaged ?? true;
@@ -279,7 +309,7 @@
 			: undefined;
 		const undeclare = scrolling && declareOwnScrolling(scrolling);
 		// The keyboard only goes into the tile when the user takes it there.
-		const focusing = kit.guardFocus(tile, frame, {
+		focusing = kit.guardFocus(tile, frame, {
 			engaged,
 			enterLabel: `Use the keyboard in ${name}`
 		});
@@ -311,6 +341,36 @@
 		tile.addEventListener('stopped', (event) => stop(tileProblem((event as StoppedEvent).reason)), {
 			signal
 		});
+
+		// The page's theme, for a tile that listens for data (tp-data): sent once it is ready,
+		// and again when it changes. A tile that never listens is told nothing.
+		let listening = false;
+		let told = '';
+		retheme = () => {
+			const now = themeNow();
+			const said = JSON.stringify(now ?? null);
+			if (!now || !listening || said === told) return;
+			told = said;
+			try {
+				tile.sendProtocol('data', 'payload', { theme: now });
+			} catch {
+				// Not rendered any more: it is being stopped.
+			}
+		};
+		tile.addEventListener(
+			'protocol',
+			(event) => {
+				const { protocol, kind } = event as Event & { protocol?: string; kind?: string };
+				if (protocol !== 'data' || kind !== 'ready') return;
+				listening = true;
+				// Every `listen()` is answered, also one after the tile reloaded itself.
+				told = '';
+				retheme?.();
+			},
+			{ signal }
+		);
+		const unwatch = watchTileTheme(() => retheme?.());
+		retheme();
 
 		let limited = '';
 		relimit = (restore = false) => {
@@ -356,13 +416,15 @@
 
 		end = () => {
 			events.abort();
+			unwatch();
+			retheme = undefined;
 			clearTimeout(away);
 			seen.disconnect();
 			resized.disconnect();
 			sizer.stop();
 			links.stop();
 			picking?.stop();
-			focusing.stop();
+			focusing?.stop();
 			undeclare?.();
 			scrolling?.stop();
 			// Removes the frame, unregisters the tile's worker and has its origin wiped.
@@ -427,6 +489,8 @@
 	}
 	function expand() {
 		enter();
+		// Over the page it sits on another background.
+		void tick().then(() => retheme?.());
 		void tick().then(() => relimit?.());
 	}
 	function collapse() {
@@ -435,7 +499,10 @@
 		void past.drop(entry);
 		entry = undefined;
 		stopButton?.focus({ preventScroll: true });
-		void tick().then(() => relimit?.(true));
+		void tick().then(() => {
+			relimit?.(true);
+			retheme?.();
+		});
 	}
 	// The author's link in the bar of a tile over the page: the tile is stopped and the history
 	// put back first, then the link is followed, from the card.
