@@ -21,8 +21,20 @@
 				'beforeend',
 				'<p style="padding:12px">Fixture tile</p><input aria-label="Tile field" style="margin:12px" /><p id="low" style="position:absolute;top:70%">low</p>'
 			);
+			const received = [];
 			addEventListener('message', (event) => {
-				const { push, scroll } = event.data ?? {};
+				const { push, scroll, grab, listen } = event.data ?? {};
+				// tp-data as the runtime's data.js speaks it: `listen()`, and payloads from the host.
+				if (event.data?.action === 'tiles-protocol-down-data-payload') {
+					received.push(event.data.payload);
+					return parent.postMessage({ fixture: 'received', payload: event.data.payload }, '*');
+				}
+				if (listen) parent.postMessage({ action: 'tiles-protocol-up-data-ready' }, '*');
+				// What a tile's script can do to the keyboard: take it, with no one pressing.
+				if (grab) {
+					document.querySelector('input').focus();
+					parent.postMessage('grabbed', '*');
+				}
 				// What any tile's script can do: add history entries, and scroll its host's page.
 				if (push) {
 					for (let i = 0; i < push; i++) history.pushState({ tile: i }, '');

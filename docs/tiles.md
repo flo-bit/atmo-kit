@@ -62,6 +62,7 @@ running frame.
 | `pin`                           | Refuse a tile whose record is not the one the pointer's CID names. Off: it runs, and its bar says "republished since posted"                      |
 | `host`                          | From `createTileHost`; `defaultTileHost()` unless given                                                                                           |
 | `support`                       | Override browser detection (`tileSupport()`), for tests                                                                                           |
+| `theme`                         | What a running tile is told of the page's theme (see "The theme"). Read from the page unless given; given keys win; `false` sends nothing         |
 | `onplay`, `onstop`              | Called when a tile starts and when it stops, whatever stopped it                                                                                  |
 
 `createTileHost(options)`:
@@ -78,6 +79,54 @@ running frame.
 `host.stopAll()` stops every running tile: call it when the app navigates, so that nothing
 keeps running or sounding under the next screen. See "The history" below for what a
 navigation leaves behind.
+
+## The theme
+
+A tile is told the page's theme over [tp-data](https://dasl.ing/tp-data.html), the tiles
+protocol for data, as soon as it calls `listen()` and again whenever the theme changes. A tile
+that never listens is told nothing and runs as it did. The payload is `{ theme }`:
+
+| Key          | Value                                                      |
+| ------------ | ---------------------------------------------------------- |
+| `scheme`     | `'light'` or `'dark'`: what the page shows around the tile |
+| `accent`     | The page's accent, `--accent-500`, as `#rrggbb`            |
+| `base`       | The page's neutral, `--base-500`, as `#rrggbb`             |
+| `background` | What the tile sits on, as `#rrggbb`                        |
+| `foreground` | Text on that background, as `#rrggbb`                      |
+
+Every key but `scheme` may be missing. The player reads them where the tile runs: Kit's
+`light`/`dark` classes (or the browser's preference without one), the `--accent-*` and
+`--base-*` ramps, and the colours of the box the tile is in. It sends them again when the
+`class`, `style` or `data-theme` of `<html>` or `<body>` changes, when the browser's
+preference changes, and when the tile goes over the page and back. An app with a theme of its
+own passes `theme={{ scheme, accent }}`: what it gives replaces what is read.
+
+A tile reads it with the runtime's own `data.js`:
+
+```js
+const apply = ({ scheme, accent, background, foreground }) => {
+	const root = document.documentElement.style;
+	root.colorScheme = scheme;
+	if (accent) root.setProperty('--accent', accent);
+	if (background) root.setProperty('--bg', background);
+	if (foreground) root.setProperty('--fg', foreground);
+};
+try {
+	const { addDataHandler, listen } = await import('/.well-known/web-tiles/data.js');
+	addDataHandler((payload) => payload?.theme && apply(payload.theme));
+	listen();
+} catch {
+	// Not in a runtime that speaks tp-data: the browser's preference stands.
+}
+```
+
+Setting `color-scheme` on the tile's own root is what makes `light-dark()`, form controls and
+scroll bars follow. `prefers-color-scheme` inside the tile stays the browser's: the frame is
+nested two origins deep in the runtime, and Chrome does not pass a host's `color-scheme` that
+far down (Firefox and Safari do). Keep the browser's preference as the fallback for hosts that send nothing.
+
+`theme` is Kit's convention on tp-data, not part of the tiles spec: other hosts send nothing,
+or data of their own. A tile that takes other data checks for `payload.theme`.
 
 ## A line that is a tile
 
@@ -274,8 +323,12 @@ compact card, a browser that cannot run tiles at all: the link as written, never
   the loader's own prompt with the host and the whole address, which opens it in a new tab
   with no opener.
 - **Keyboard.** The frame is out of the tab order. In its place is a stop that says "Use the
-  keyboard in …" (Enter, then Tab, goes in). A tile that takes the keyboard by itself has it
-  given back, and one that keeps trying is stopped. The bar's buttons are always reachable.
+  keyboard in …" (Enter, then Tab, goes in). One press or tap into a tile gives it the keyboard
+  too, also where the page's layer was over it: the press that picks the tile takes the
+  keyboard in with it. A tile that takes the keyboard by itself has it given back, and one that
+  keeps trying (three times in ten seconds) is stopped, `focus()` calls right after a press of
+  the user's in the tile included: listen for keys on `window` instead. The bar's buttons are
+  always reachable.
 - **Press to use, in place.** A tile in a post takes input once started. A press elsewhere
   on the page, Escape, or the tile leaving the view puts a layer of the page's own back over
   it, so that a wheel or a finger crossing it scrolls the page; a press on it picks the tile

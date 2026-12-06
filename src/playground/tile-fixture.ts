@@ -16,6 +16,8 @@ export function fixtureTileHost(
 		cid?: string;
 		scrollGuard?: 'undo' | 'gate' | false;
 		closeAfter?: number;
+		/** The library's own focus guard, where the tests are about the keyboard. */
+		guardFocus?: boolean;
 	} = {}
 ): TileHost {
 	const runs = new TileRuns<object>(2);
@@ -45,6 +47,18 @@ export function fixtureTileHost(
 				this.dispatchEvent(new Event('load'));
 			};
 			addEventListener('message', ready);
+			// What the tile says up over a tiles protocol (`listen()` of tp-data), as the loader
+			// hands it on: a `protocol` event.
+			const up = (event: MessageEvent) => {
+				if (!this.#frame) return removeEventListener('message', up);
+				const action = event.data?.action;
+				if (event.source !== frame.contentWindow || typeof action !== 'string') return;
+				const [, protocol, kind] = /^tiles-protocol-up-([^-]+)-(.+)$/.exec(action) ?? [];
+				if (!protocol) return;
+				const said = { protocol, kind, payload: event.data.payload };
+				this.dispatchEvent(Object.assign(new Event('protocol'), said));
+			};
+			addEventListener('message', up);
 			this.#frame = frame;
 			return frame;
 		}
@@ -54,8 +68,16 @@ export function fixtureTileHost(
 			this.dispatchEvent(new Event('close'));
 			return true;
 		}
-		sendProtocol() {}
+		sendProtocol(protocol: string, kind: string, payload?: unknown) {
+			if (!this.#frame) throw new Error('The tile is not rendered yet.');
+			const message = { action: `tiles-protocol-down-${protocol}-${kind}`, payload };
+			this.#frame.contentWindow?.postMessage(message, '*');
+		}
 		post() {}
+		// Where the guard hears the dock from: a fixture has none, and nothing answers.
+		getLoadSource() {
+			return 'https://dock.fixture.invalid/';
+		}
 	}
 
 	return {
@@ -84,7 +106,7 @@ export function fixtureTileHost(
 				},
 				tileLinks: () => ({ stop() {} }),
 				linkPrompt: () => () => false,
-				guardFocus: () => ({ stop() {}, focus() {} }),
+				guardFocus: options.guardFocus ? guard.guardFocus : () => ({ stop() {}, focus() {} }),
 				// The library's own, on the fixture's frame.
 				// The library's own, with each move and its verdict kept for the tests to read.
 				guardScroll: (tile, frame, given = {}) =>
