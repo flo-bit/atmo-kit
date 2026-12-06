@@ -28,6 +28,20 @@ and the mini-app player `@atmo-dev/kit/tiles`.
 See the [component overview](docs/components.md) and [guides](docs/README.md)
 for available components, examples, and integration details.
 
+## Content Security Policy
+
+`PaletteApply` and the event page and editor add a small inline script to `<head>` that sets
+the palette before paint. Its body is the same on every page, so a CSP can allow it by hash:
+
+```js
+import { kitInlineScriptHashes } from '@atmo-dev/kit/csp';
+
+// svelte.config.js / vite.config.ts
+csp: { mode: 'hash', directives: { 'script-src': ['self', ...kitInlineScriptHashes] } }
+```
+
+In a raw header, quote each hash: `'sha256-…'`.
+
 ## Development
 
 ```sh

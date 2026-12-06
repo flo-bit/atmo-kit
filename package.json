@@ -101,6 +101,10 @@
 			"types": "./dist/media.d.ts",
 			"default": "./dist/media.js"
 		},
+		"./csp": {
+			"types": "./dist/csp.d.ts",
+			"default": "./dist/csp.js"
+		},
 		"./urls": {
 			"types": "./dist/urls.d.ts",
 			"default": "./dist/urls.js"

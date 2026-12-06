@@ -269,3 +269,4 @@ export {
 export type { BaseColor, AccentColor, Palette } from './palettes.js';
 export { default as PalettePicker } from './components/PalettePicker.svelte';
 export { default as PaletteApply } from './components/PaletteApply.svelte';
+export { kitInlineScripts, kitInlineScriptHashes } from './csp.js';

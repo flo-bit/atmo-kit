@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { accentColors, baseColors, isAccentColor, isBaseColor } from '../palettes.js';
+	import { inlineScript, PALETTE_APPLY_SCRIPT } from '../csp.js';
 
 	// Gives the whole document a palette, e.g. the colors a publication or an event chose, for
 	// as long as it is mounted. Dialogs and other portaled content follow, as they are in the
@@ -22,18 +23,14 @@
 	/** Where the document's own palette is noted before the first change, to go back to. */
 	const OWN = 'data-atmo-own-palette';
 	// Runs before the page is drawn, so that a page from the server does not flash the app's
-	// own colors first. The names come only from the kit's palettes, never from the props as text.
+	// own colors first. The body is constant (see `kitInlineScriptHashes`); the names travel in
+	// escaped attributes, and the script takes only names from its own lists.
 	let script = $derived(
 		chosen.accent || chosen.base
-			? `<script>(function(){var e=document.documentElement,c=e.classList;if(!e.hasAttribute(${JSON.stringify(OWN)}))e.setAttribute(${JSON.stringify(OWN)},${JSON.stringify(all)}.filter(function(n){return c.contains(n)}).join(" "));${
-					chosen.accent
-						? `${JSON.stringify(accentColors)}.forEach(function(n){c.remove(n)});c.add(${JSON.stringify(chosen.accent)});`
-						: ''
-				}${
-					chosen.base
-						? `${JSON.stringify(baseColors)}.forEach(function(n){c.remove(n)});c.add(${JSON.stringify(chosen.base)});`
-						: ''
-				}})()<` + '/script>'
+			? inlineScript(PALETTE_APPLY_SCRIPT, {
+					...(chosen.accent && { accent: chosen.accent }),
+					...(chosen.base && { base: chosen.base })
+				})
 			: ''
 	);
 
@@ -57,6 +54,6 @@
 </script>
 
 <svelte:head>
-	<!-- eslint-disable-next-line svelte/no-at-html-tags -- names from the kit's own palettes -->
+	<!-- eslint-disable-next-line svelte/no-at-html-tags -- constant body, escaped palette names -->
 	{@html script}
 </svelte:head>

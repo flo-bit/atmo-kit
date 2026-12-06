@@ -1,5 +1,6 @@
 <script lang="ts">
-	import { accentColors, baseColors } from '../index.js';
+	import { accentColors, baseColors } from '../palettes.js';
+	import { inlineScript, THEME_APPLY_SCRIPT } from '../csp.js';
 	let { accentColor = 'pink', baseColor = 'zinc' }: { accentColor?: string; baseColor?: string } =
 		$props();
 	const bases: readonly string[] = [...baseColors, 'sand', 'sage'];
@@ -7,11 +8,9 @@
 	const allColors = [...bases, ...accents];
 	let accent = $derived(accents.includes(accentColor) ? accentColor : 'pink');
 	let base = $derived(bases.includes(baseColor) ? baseColor : 'zinc');
-	// Values are chosen from the kit's palette names, never interpolated user HTML.
-	let script = $derived(
-		`<script>(function(){var e=document.documentElement,r=${JSON.stringify(allColors)};r.forEach(function(c){e.classList.remove(c)});e.classList.add(${JSON.stringify(accent)},${JSON.stringify(base)});})()<` +
-			'/script>'
-	);
+	// Sets the palette before paint. The body is constant (see `kitInlineScriptHashes`); the names
+	// travel in escaped attributes, and the script takes only names from its own lists.
+	let script = $derived(inlineScript(THEME_APPLY_SCRIPT, { accent, base }));
 	$effect(() => {
 		const element = document.documentElement;
 		element.classList.remove(...allColors);
@@ -24,7 +23,6 @@
 </script>
 
 <svelte:head>
-	<!-- Script values come only from the allowlisted Kit palettes above. -->
-	<!-- eslint-disable-next-line svelte/no-at-html-tags -->
+	<!-- eslint-disable-next-line svelte/no-at-html-tags -- constant body, escaped palette names -->
 	{@html script}
 </svelte:head>
