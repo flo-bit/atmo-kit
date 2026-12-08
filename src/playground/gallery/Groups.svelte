@@ -1,21 +1,27 @@
 <script lang="ts">
 	import {
 		GroupAbout,
+		GroupAboutEditor,
 		GroupArticles,
 		GroupAvatar,
 		GroupEvents,
 		GroupHeader,
+		GroupInviteForm,
 		GroupJoinButton,
 		GroupMembers,
+		GroupPostActions,
 		GroupPosts,
 		GroupRow,
 		GroupTabs,
+		GroupTabSettings,
 		type GroupContentTab,
+		type GroupInvite,
 		type GroupJoinRequest,
 		type GroupMember,
 		type GroupStanding,
 		type GroupSummary,
-		type GroupTab
+		type GroupTab,
+		type GroupTabSetting
 	} from '#lib/groups.js';
 	import { comments } from '../components/examples.js';
 	import { actors, coast, event, forest } from './fixtures.js';
@@ -61,6 +67,16 @@
 		}
 	];
 	const posts = comments.map((post) => ({ ...post, replies: undefined }));
+	let invites = $state<GroupInvite[]>([
+		{ person: person(2 % actors.length), createdAt: '2026-12-01T10:00:00Z', id: 'invite1' }
+	]);
+	let settings = $state<GroupTabSetting[]>([
+		{ tab: 'posts', on: true, publicRead: true },
+		{ tab: 'events', on: true, publicRead: false },
+		{ tab: 'articles', on: false, publicRead: false }
+	]);
+	let saved = $state('');
+	let liked = $state(false);
 </script>
 
 <div class="w-full">
@@ -109,19 +125,55 @@
 		</GroupTabs>
 	{:else if name === 'GroupAbout'}
 		<GroupAbout {group} {rules} facts={['Anyone can read posts']} />
+	{:else if name === 'GroupAboutEditor'}
+		<GroupAboutEditor
+			{group}
+			onsave={(values) => {
+				saved = `Saved “${values.name}”`;
+			}}
+			oncancel={() => (saved = '')}
+		/>
+		{#if saved}<p role="status" class="mt-3 text-sm">{saved}</p>{/if}
+	{:else if name === 'GroupTabSettings'}
+		<GroupTabSettings
+			{settings}
+			onchange={(next) => (settings = settings.map((s) => (s.tab === next.tab ? next : s)))}
+		/>
 	{:else if name === 'GroupMembers'}
 		<GroupMembers
 			{members}
 			roles={[{ id: 'admin', name: 'Admin' }]}
 			requests={compact ? [] : requests}
+			invites={compact ? [] : invites}
 			onapprove={(r) => (requests = requests.filter((x) => x !== r))}
 			ondeny={(r) => (requests = requests.filter((x) => x !== r))}
+			onwithdraw={(i) => (invites = invites.filter((x) => x !== i))}
+		/>
+	{:else if name === 'GroupInviteForm'}
+		<GroupInviteForm
+			oninvite={(handle) => {
+				if (handle === 'nobody.example.com') throw new Error('No account with that handle.');
+			}}
 		/>
 	{:else if name === 'GroupPosts'}
 		<GroupPosts posts={compact ? posts.slice(0, 1) : posts} />
+	{:else if name === 'GroupPostActions'}
+		<GroupPostActions
+			likes={liked ? 4 : 3}
+			{liked}
+			replies={2}
+			onreply={() => {}}
+			onlike={() => (liked = !liked)}
+			ondelete={() => {}}
+		/>
 	{:else if name === 'GroupEvents'}
 		<GroupEvents events={[event]} />
 	{:else if name === 'GroupArticles'}
-		<GroupArticles {articles} href={() => '#article'} cover={() => (compact ? undefined : coast)} />
+		<GroupArticles
+			{articles}
+			href={() => '#article'}
+			cover={() => (compact ? undefined : coast)}
+			onremove={compact ? undefined : () => {}}
+		/>
 	{/if}
 </div>

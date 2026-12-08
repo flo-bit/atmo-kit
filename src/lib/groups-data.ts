@@ -87,6 +87,34 @@ export type GroupMember = {
 /** A waiting `requestJoin`. Kept privately by the group host, not a record. */
 export type GroupJoinRequest = { person: GroupPerson; message?: string; createdAt: string };
 
+/** A waiting `org.atgrp.invite`, as the group's admins see it. */
+export type GroupInvite = {
+	person: GroupPerson;
+	message?: string;
+	createdAt: string;
+	expiresAt?: string;
+	/** The invite record's key, to withdraw it. */
+	id: string;
+};
+
+/** What an admin can change about a group: `org.atgrp.about` and the join policy. */
+export type GroupAboutValues = {
+	name: string;
+	description: string;
+	website: string;
+	joinPolicy: GroupJoinPolicy;
+	/** A new picture, `null` to remove the current one, undefined to keep it. */
+	picture?: File | null;
+};
+
+/** One content tab in a group's settings. */
+export type GroupTabSetting = {
+	tab: GroupContentTab;
+	on: boolean;
+	/** Anyone can read it, not only members. */
+	publicRead: boolean;
+};
+
 /** The viewer's standing in a group. */
 export type GroupStanding =
 	| { state: 'none' }
@@ -114,6 +142,22 @@ export function sortGroupMembers<T extends GroupMember>(members: readonly T[]): 
 	const rank = (m: T) => (m.roles.includes(ADMIN_ROLE) ? 0 : groupBadgeRoles(m).length ? 1 : 2);
 	const name = (m: T) => m.person.name || m.person.handle || m.person.did;
 	return members.toSorted((a, b) => rank(a) - rank(b) || name(a).localeCompare(name(b)));
+}
+
+export const GROUP_JOIN_POLICIES: readonly GroupJoinPolicy[] = ['open', 'approval', 'invite'];
+
+/** Pictures a group host takes for `about.avatar`. */
+export const GROUP_PICTURE_TYPES: readonly string[] = ['image/png', 'image/jpeg', 'image/webp'];
+
+/** A website as `about.website` takes it: http or https, or empty for none. */
+export function isGroupWebsite(value: string): boolean {
+	if (!value.trim()) return true;
+	try {
+		const url = new URL(value.trim());
+		return (url.protocol === 'https:' || url.protocol === 'http:') && url.hostname.includes('.');
+	} catch {
+		return false;
+	}
 }
 
 /** A sentence for a join policy. */

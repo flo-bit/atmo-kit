@@ -120,8 +120,12 @@ export const demoGroups: DemoGroup[] = [
 			'GroupJoinButton',
 			'GroupTabs',
 			'GroupAbout',
+			'GroupAboutEditor',
+			'GroupTabSettings',
 			'GroupMembers',
+			'GroupInviteForm',
 			'GroupPosts',
+			'GroupPostActions',
 			'GroupEvents',
 			'GroupArticles'
 		],

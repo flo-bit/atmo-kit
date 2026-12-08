@@ -18,6 +18,7 @@
 		joinPolicy,
 		rules = [],
 		size = 'sm',
+		busy = false,
 		onjoin,
 		oncancel,
 		ondecline,
@@ -31,6 +32,8 @@
 		/** Shown in the request dialog of a group that approves members. */
 		rules?: readonly GroupRule[];
 		size?: 'sm' | 'md';
+		/** A change is under way: the buttons wait. */
+		busy?: boolean;
 		/** Join or ask to join, with the message for the admins when they approve. */
 		onjoin?: (message?: string) => void;
 		/** Withdraw a waiting request. */
@@ -54,7 +57,7 @@
 {#snippet menuButton(label: string, action: string, icon: IconNode, run?: () => void)}
 	<Popover bind:open={menu} aria-label={label} align="end" class="w-52 p-1">
 		{#snippet trigger({ props })}
-			<Button {...props} {size} variant="secondary"
+			<Button {...props} {size} variant="secondary" loading={busy}
 				>{label} <Icon img={ChevronDown} size={14} class="opacity-60" /></Button
 			>
 		{/snippet}
@@ -75,13 +78,17 @@
 	{@render menuButton('Requested', 'Withdraw request', X, oncancel)}
 {:else if standing.state === 'invited'}
 	<div class="flex gap-2">
-		<Button {size} variant="secondary" onclick={ondecline}>Decline</Button>
-		<Button {size} onclick={() => onjoin?.()}><Icon img={Check} size={15} /> Accept</Button>
+		<Button {size} variant="secondary" disabled={busy} onclick={ondecline}>Decline</Button>
+		<Button {size} loading={busy} onclick={() => onjoin?.()}
+			><Icon img={Check} size={15} /> Accept</Button
+		>
 	</div>
 {:else if joinPolicy === 'invite'}
 	<Button {size} variant="secondary" disabled>Invite only</Button>
 {:else if joinPolicy}
-	<Button {size} onclick={start}>{joinPolicy === 'approval' ? 'Ask to join' : 'Join'}</Button>
+	<Button {size} loading={busy} onclick={start}
+		>{joinPolicy === 'approval' ? 'Ask to join' : 'Join'}</Button
+	>
 {/if}
 
 <Modal bind:open={asking} title="Ask to join {name}">

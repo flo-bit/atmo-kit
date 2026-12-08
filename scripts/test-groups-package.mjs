@@ -7,7 +7,8 @@ import {
 	groupTabs,
 	groupJoinPolicyText,
 	sortGroupMembers,
-	groupBadgeRoles
+	groupBadgeRoles,
+	isGroupWebsite
 } from '@atmo-dev/kit/groups-data';
 
 test('group helpers are usable on the server through the published export', () => {
@@ -19,6 +20,8 @@ test('group helpers are usable on the server through the published export', () =
 	]);
 	assert.equal(sorted[0].person.did, 'did:plc:a');
 	assert.deepEqual(groupBadgeRoles(sorted[0]), ['admin']);
+	assert.ok(isGroupWebsite('') && isGroupWebsite('https://example.com/walkers'));
+	assert.ok(!isGroupWebsite('javascript:alert(1)') && !isGroupWebsite('example.com'));
 });
 
 test('group data imports never pull in components or styles', () => {
@@ -27,6 +30,14 @@ test('group data imports never pull in components or styles', () => {
 });
 
 test('the group components are packaged', () => {
-	for (const name of ['GroupHeader', 'GroupMembers', 'GroupJoinButton'])
+	for (const name of [
+		'GroupHeader',
+		'GroupMembers',
+		'GroupJoinButton',
+		'GroupAboutEditor',
+		'GroupTabSettings',
+		'GroupInviteForm',
+		'GroupPostActions'
+	])
 		assert.ok(existsSync(new URL(`../dist/groups/${name}.svelte`, import.meta.url)));
 });

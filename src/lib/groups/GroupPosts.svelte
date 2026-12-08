@@ -4,11 +4,13 @@
 	import type { PreferredSocialClient } from '../social/preferred-client.js';
 	import type { PostData } from '../social/posts.js';
 
-	// Posts in a group's posts space, newest first, as `NestedComments` shows them. Replies are
-	// left to the post's own page: each post links onward with its reply count.
+	// Posts in a group's posts space, newest first, as `NestedComments` shows them. By default
+	// replies are left to the post's own page: each post links onward with its reply count.
+	// A page that loaded the replies shows them with `depth`.
 	let {
 		posts,
 		empty = 'No posts yet',
+		depth = 1,
 		socialClient,
 		postUrl,
 		profileUrl,
@@ -16,6 +18,8 @@
 	}: {
 		posts: readonly T[];
 		empty?: string;
+		/** Levels shown: 1 is the posts alone, 2 adds their replies, and so on. */
+		depth?: number;
 		socialClient?: PreferredSocialClient | null;
 		postUrl?: (post: T) => string | null | undefined;
 		profileUrl?: (post: T) => string | null | undefined;
@@ -27,7 +31,7 @@
 {#if posts.length}
 	<NestedComments
 		comments={posts as T[]}
-		maxDepth={1}
+		maxDepth={depth}
 		{socialClient}
 		{postUrl}
 		{profileUrl}

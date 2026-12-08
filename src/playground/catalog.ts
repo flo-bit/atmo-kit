@@ -305,8 +305,12 @@ export const catalog: CatalogGroup[] = [
 			group('GroupJoinButton', 'Join, ask to join, accept an invite, withdraw or leave.'),
 			group('GroupTabs', 'The content tabs a group turned on, then About and Members.'),
 			group('GroupAbout', 'Join policy, website and rules.'),
-			group('GroupMembers', 'The roster with role badges, and waiting join requests.'),
+			group('GroupAboutEditor', 'For admins: name, picture, description, website, who can join.'),
+			group('GroupTabSettings', 'For admins: which content tabs a group has and who reads them.'),
+			group('GroupMembers', 'The roster with role badges, waiting requests and invitations.'),
+			group('GroupInviteForm', 'Invite someone by handle, with a note.'),
 			group('GroupPosts', 'Posts in a group, newest first.'),
+			group('GroupPostActions', 'Reply, like and delete buttons under a post in a group.'),
 			group('GroupEvents', 'Events in a group, as event cards.'),
 			group('GroupArticles', 'Articles in a group, with their authors.')
 		]

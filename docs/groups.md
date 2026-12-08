@@ -53,7 +53,22 @@ Each kind of content (posts, events, articles) lives in a space of its own. `Gro
 - `GroupJoinButton`: by `standing` (`none`, `requested`, `invited`, `member`) and `joinPolicy`: Join, Ask to join (a dialog with the rules and a message for the admins), Invite only, Accept or Decline, and a menu to withdraw a request or leave. It shows nothing when the join policy is unknown and the viewer has no standing. A signed-out viewer is the app's to handle in `onjoin`.
 - `GroupTabs`: `Tabs` for the content tabs a group turned on, then About and Members. `labels` overrides a label, e.g. a count of waiting requests.
 - `GroupAbout`: the join policy, the website (http and https only) and rules, plus any `facts` the app adds.
-- `GroupMembers`: admins first, then members with other roles, with a badge for each role but `member`. `roles` gives role records' display names. `requests` with `onapprove` and `ondeny` shows waiting join requests; pass them only to members who may admit.
-- `GroupPosts`, `GroupEvents`, `GroupArticles`: lists of a group's content, built on `NestedComments` (one level, replies link onward), `EventCard` and `ArticleCard`.
+- `GroupMembers`: admins first, then members with other roles, with a badge for each role but `member`. `roles` gives role records' display names. `requests` with `onapprove` and `ondeny` shows waiting join requests, and `invites` with `onwithdraw` the invitations still waiting; pass them only to members who may admit or invite. `busy` (a DID) makes that person's buttons wait.
+- `GroupInviteForm`: a handle and an optional note. The app resolves the handle and writes the invite in `oninvite`.
+- `GroupPosts`, `GroupEvents`, `GroupArticles`: lists of a group's content, built on `NestedComments` (one level, replies link onward; `depth` shows loaded replies), `EventCard` and `ArticleCard`. `GroupArticles` takes `onremove` (and `removable`) for a list whose entries are links members added.
+- `GroupPostActions`: reply, like and delete buttons for `GroupPosts`' `actions` snippet, for posts that stay in the group instead of linking to another app.
 
-`groups-data` has the types and small helpers: `groupJoinPolicyText`, `groupRoleName`, `groupBadgeRoles`, `sortGroupMembers`, `groupTabs`. It has no UI imports, so a server load can use it.
+## For admins
+
+Changing a group means writing its records as the group, with a session on the group's own account. The components collect and check the values; the app does the writes in the callbacks and throws an `Error` whose message the form shows.
+
+- `GroupAboutEditor`: name, picture (PNG, JPEG or WebP, up to `maxPictureBytes`), description, website and who can join. `onsave` gets `GroupAboutValues`; `picture` is a `File`, `null` to remove the current one, or undefined to keep it.
+- `GroupTabSettings`: a switch per content tab and, for a tab that is on, whether anyone or only members read it. `onchange` gets the wanted `GroupTabSetting`; pass the new `settings` once the space was made, changed or deleted, and `busy` while it is under way.
+
+```svelte
+<GroupAboutEditor {group} onsave={saveAbout} oncancel={() => (editing = false)} />
+<GroupTabSettings {settings} busy={changing} onchange={setTab} />
+<GroupInviteForm oninvite={invite} />
+```
+
+`groups-data` has the types and small helpers: `groupJoinPolicyText`, `groupRoleName`, `groupBadgeRoles`, `sortGroupMembers`, `groupTabs`, `isGroupWebsite`. It has no UI imports, so a server load can use it.
