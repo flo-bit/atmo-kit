@@ -250,9 +250,9 @@ export type {
 	ExternalEmbedProvider,
 	ExternalEmbedPlayer
 } from './social/external-embeds.js';
-export { blueskyPostToPostData, hasModerationLabel } from './social/posts.js';
+export { blueskyPostToPostData, hasModerationLabel, postRecordImages } from './social/posts.js';
 export { parseSocialPostUrl, parseSocialProfileUrl } from './social/urls.js';
-export type { PostData, PostEmbed, BlueskyPostView } from './social/posts.js';
+export type { PostData, PostEmbed, PostRecordImage, BlueskyPostView } from './social/posts.js';
 export { editorJsonToBlueskyPost, textToDoc, graphemeLength } from './social/richtext.js';
 export type { Facet, RichTextOptions, RichTextSegment } from './social/richtext.js';
 export type { Editor, JSONContent } from '@tiptap/core';

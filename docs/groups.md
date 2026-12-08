@@ -56,6 +56,7 @@ Each kind of content (posts, events, articles) lives in a space of its own. `Gro
 - `GroupMembers`: admins first, then members with other roles, with a badge for each role but `member`. `roles` gives role records' display names. `requests` with `onapprove` and `ondeny` shows waiting join requests, and `invites` with `onwithdraw` the invitations still waiting; pass them only to members who may admit or invite. `busy` (a DID) makes that person's buttons wait.
 - `GroupInviteForm`: a handle and an optional note. The app resolves the handle and writes the invite in `oninvite`.
 - `GroupPosts`, `GroupEvents`, `GroupArticles`: lists of a group's content, built on `NestedComments` (one level, replies link onward; `depth` shows loaded replies), `EventCard` and `ArticleCard`. `GroupArticles` takes `onremove` (and `removable`) for a list whose entries are links members added.
+- Pictures in a group's spaces are not on a public CDN: the app serves them itself, to whoever may read the space. Give `GroupPosts` posts whose `embeds` hold `{ type: 'images' }` with addresses on the app's own origin (a path like `/group/…/picture/…` is taken as it is; `postRecordImages(record.embed, src)` builds that embed from a post record), and `GroupEvents` a `mediaUrl` that turns an event's DID and blob into such an address. Without `mediaUrl`, event pictures load from the public CDN, which has none for a space.
 - `GroupPostActions`: reply, like and delete buttons for `GroupPosts`' `actions` snippet, for posts that stay in the group instead of linking to another app.
 
 ## For admins

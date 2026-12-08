@@ -20,8 +20,8 @@ export type {
 	ExternalEmbedProvider,
 	ExternalEmbedPlayer
 } from './social/external-embeds.js';
-export { blueskyPostToPostData, hasModerationLabel } from './social/posts.js';
-export type { PostData, PostEmbed, BlueskyPostView } from './social/posts.js';
+export { blueskyPostToPostData, hasModerationLabel, postRecordImages } from './social/posts.js';
+export type { PostData, PostEmbed, PostRecordImage, BlueskyPostView } from './social/posts.js';
 export {
 	blueskyProfileUrl,
 	socialProfileUrl,
