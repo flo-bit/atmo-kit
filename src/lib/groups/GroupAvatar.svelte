@@ -18,10 +18,10 @@
 		size?: number;
 		class?: string;
 	} = $props();
-	let failed = $state(false);
+	let failedSrc = $state<string>();
 </script>
 
-{#if src && !failed}
+{#if src && src !== failedSrc}
 	<img
 		{src}
 		alt={name}
@@ -30,7 +30,7 @@
 		style:width="{size}px"
 		style:height="{size}px"
 		class={cn('shrink-0 rounded-[28%] bg-base-200 object-cover dark:bg-base-800', className)}
-		onerror={() => (failed = true)}
+		onerror={() => (failedSrc = src)}
 	/>
 {:else}
 	<span
