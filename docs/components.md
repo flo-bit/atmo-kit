@@ -191,22 +191,24 @@ pure helpers are available separately from `@atmo-dev/kit/articles-data`.
 Import from **`@atmo-dev/kit/groups`**. See the [group guide](groups.md). Types and helpers
 without UI are available separately from `@atmo-dev/kit/groups-data`.
 
-| Component          | Purpose                                                    |
-| ------------------ | ---------------------------------------------------------- |
-| `GroupAvatar`      | A group picture on a rounded square, or a group icon       |
-| `GroupHeader`      | The top of a group page: picture, name, handle, text       |
-| `GroupRow`         | A group in a list, with an optional action                 |
-| `GroupJoinButton`  | Join, ask to join, accept an invite, withdraw or leave     |
-| `GroupTabs`        | The content tabs a group turned on, then About and Members |
-| `GroupAbout`       | Join policy, website and rules                             |
-| `GroupAboutEditor` | For admins: name, picture, text, website, who can join     |
-| `GroupTabSettings` | For admins: which content tabs a group has, who reads them |
-| `GroupMembers`     | The roster with role badges, waiting requests and invites  |
-| `GroupInviteForm`  | Invite someone by handle, with a note                      |
-| `GroupPosts`       | Posts in a group, newest first                             |
-| `GroupPostActions` | Reply, like and delete buttons under a post in a group     |
-| `GroupEvents`      | Events in a group, as event cards                          |
-| `GroupArticles`    | Articles in a group, with their authors                    |
+| Component            | Purpose                                                    |
+| -------------------- | ---------------------------------------------------------- |
+| `GroupAvatar`        | A group picture on a rounded square, or a group icon       |
+| `GroupHeader`        | The top of a group page: picture, name, handle, text       |
+| `GroupRow`           | A group in a list, with an optional action                 |
+| `GroupJoinButton`    | Join, ask to join, accept an invite, withdraw or leave     |
+| `GroupTabs`          | The content tabs a group turned on, then About and Members |
+| `GroupAbout`         | Join policy, website and rules                             |
+| `GroupAboutEditor`   | For admins: name, picture, text, website, who can join     |
+| `GroupTabSettings`   | For admins: which content tabs a group has, who reads them |
+| `GroupMembers`       | The roster with role badges, waiting requests and invites  |
+| `GroupInviteForm`    | Invite someone by handle, with a note                      |
+| `GroupPosts`         | Posts in a group, newest first                             |
+| `GroupPostActions`   | Reply, like and delete buttons under a post in a group     |
+| `GroupEvents`        | Events in a group, as event cards                          |
+| `GroupArticles`      | Articles in a group, with their authors                    |
+| `GroupGalleries`     | Galleries of photos in a group, each with its first photo  |
+| `GroupGalleryEditor` | A gallery: title, description, photos in order, alt text   |
 
 The date/time controls and `ImageDropper` are core components. Existing imports
 from `@atmo-dev/kit/events` remain compatibility aliases of the same components.

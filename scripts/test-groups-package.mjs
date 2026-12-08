@@ -13,6 +13,7 @@ import {
 
 test('group helpers are usable on the server through the published export', () => {
 	assert.deepEqual(groupTabs(['articles', 'posts']), ['posts', 'articles', 'about', 'members']);
+	assert.deepEqual(groupTabs(['photos', 'events']), ['events', 'photos', 'about', 'members']);
 	assert.equal(groupJoinPolicyText('approval'), 'Admins approve new members');
 	const sorted = sortGroupMembers([
 		{ person: { did: 'did:plc:b', name: 'B' }, roles: ['member'] },
@@ -37,7 +38,9 @@ test('the group components are packaged', () => {
 		'GroupAboutEditor',
 		'GroupTabSettings',
 		'GroupInviteForm',
-		'GroupPostActions'
+		'GroupPostActions',
+		'GroupGalleries',
+		'GroupGalleryEditor'
 	])
 		assert.ok(existsSync(new URL(`../dist/groups/${name}.svelte`, import.meta.url)));
 });

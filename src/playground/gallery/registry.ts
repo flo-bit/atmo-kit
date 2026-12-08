@@ -127,7 +127,9 @@ export const demoGroups: DemoGroup[] = [
 			'GroupPosts',
 			'GroupPostActions',
 			'GroupEvents',
-			'GroupArticles'
+			'GroupArticles',
+			'GroupGalleries',
+			'GroupGalleryEditor'
 		],
 		load: () => import('./Groups.svelte')
 	},
