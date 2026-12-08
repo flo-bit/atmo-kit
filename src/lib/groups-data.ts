@@ -13,14 +13,20 @@
 export type GroupJoinPolicy = 'open' | 'approval' | 'invite';
 
 /** Content tabs a group can turn on, one space each. About and Members are always there. */
-export type GroupContentTab = 'posts' | 'events' | 'articles';
+export type GroupContentTab = 'posts' | 'events' | 'photos' | 'articles';
 export type GroupTab = GroupContentTab | 'about' | 'members';
 
-export const GROUP_CONTENT_TABS: readonly GroupContentTab[] = ['posts', 'events', 'articles'];
+export const GROUP_CONTENT_TABS: readonly GroupContentTab[] = [
+	'posts',
+	'events',
+	'photos',
+	'articles'
+];
 
 export const groupTabLabels: Record<GroupTab, string> = {
 	posts: 'Posts',
 	events: 'Events',
+	photos: 'Photos',
 	articles: 'Articles',
 	about: 'About',
 	members: 'Members'
@@ -61,6 +67,30 @@ export type GroupArticle = {
 	description?: string;
 	publishedAt: string;
 	author: GroupPerson;
+};
+
+/** A gallery of photos in a group, as a list shows it. */
+export type GroupGallery = {
+	uri: string;
+	title: string;
+	description?: string;
+	createdAt?: string;
+	author: GroupPerson;
+	photoCount: number;
+	/** Its first photo. Left out for a gallery with a content warning, or an empty one. */
+	cover?: { src: string; alt?: string };
+};
+
+/** A photo in the gallery editor: one the gallery already has (`id`), or a file to add. */
+export type GroupGalleryPhotoValue = { alt: string } & (
+	{ id: string; file?: undefined } | { file: File; id?: undefined }
+);
+
+/** What the gallery editor hands over: the photos in the order wanted. */
+export type GroupGalleryValues = {
+	title: string;
+	description: string;
+	photos: GroupGalleryPhotoValue[];
 };
 
 /** `org.atgrp.role`, keyed by its ID. */

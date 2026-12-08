@@ -5,6 +5,8 @@
 		GroupArticles,
 		GroupAvatar,
 		GroupEvents,
+		GroupGalleries,
+		GroupGalleryEditor,
 		GroupHeader,
 		GroupInviteForm,
 		GroupJoinButton,
@@ -55,7 +57,29 @@
 		{ person: person(1), message: 'I walk there every weekend.', createdAt: '2026-11-30T10:00:00Z' }
 	]);
 	let standing = $state<GroupStanding>({ state: 'none' });
-	const content: GroupContentTab[] = ['posts', 'events', 'articles'];
+	const content: GroupContentTab[] = ['posts', 'events', 'photos', 'articles'];
+	const galleries = [
+		{
+			uri: 'at://demo/social.grain.gallery/one',
+			title: 'The cliff path',
+			author: person(0),
+			photoCount: 12,
+			cover: { src: coast, alt: 'White cliffs above the sea' }
+		},
+		{
+			uri: 'at://demo/social.grain.gallery/two',
+			title: 'Up in the valley',
+			author: person(1),
+			photoCount: 1,
+			cover: { src: forest, alt: 'Mountains above a forested valley' }
+		},
+		{
+			uri: 'at://demo/social.grain.gallery/three',
+			title: 'Empty',
+			author: person(0),
+			photoCount: 0
+		}
+	];
 	let tab = $state<GroupTab>('posts');
 	const articles = [
 		{
@@ -73,6 +97,7 @@
 	let settings = $state<GroupTabSetting[]>([
 		{ tab: 'posts', on: true, publicRead: true },
 		{ tab: 'events', on: true, publicRead: false },
+		{ tab: 'photos', on: true, publicRead: false },
 		{ tab: 'articles', on: false, publicRead: false }
 	]);
 	let saved = $state('');
@@ -137,6 +162,7 @@
 	{:else if name === 'GroupTabSettings'}
 		<GroupTabSettings
 			{settings}
+			membersOnly={['photos']}
 			onchange={(next) => (settings = settings.map((s) => (s.tab === next.tab ? next : s)))}
 		/>
 	{:else if name === 'GroupMembers'}
@@ -175,5 +201,28 @@
 			cover={() => (compact ? undefined : coast)}
 			onremove={compact ? undefined : () => {}}
 		/>
+	{:else if name === 'GroupGalleries'}
+		<GroupGalleries
+			galleries={compact ? galleries.slice(0, 2) : galleries}
+			href={() => '#gallery'}
+		/>
+	{:else if name === 'GroupGalleryEditor'}
+		<GroupGalleryEditor
+			gallery={{
+				title: 'The cliff path',
+				description: 'A walk in March.',
+				photos: compact
+					? [{ id: 'one', src: coast, alt: 'White cliffs above the sea' }]
+					: [
+							{ id: 'one', src: coast, alt: 'White cliffs above the sea' },
+							{ id: 'two', src: forest, alt: '' }
+						]
+			}}
+			onsave={(values) => {
+				saved = `Saved “${values.title}” with ${values.photos.length} photos`;
+			}}
+			oncancel={() => (saved = '')}
+		/>
+		{#if saved}<p role="status" class="mt-3 text-sm">{saved}</p>{/if}
 	{/if}
 </div>

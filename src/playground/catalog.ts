@@ -312,7 +312,12 @@ export const catalog: CatalogGroup[] = [
 			group('GroupPosts', 'Posts in a group, newest first.'),
 			group('GroupPostActions', 'Reply, like and delete buttons under a post in a group.'),
 			group('GroupEvents', 'Events in a group, as event cards.'),
-			group('GroupArticles', 'Articles in a group, with their authors.')
+			group('GroupArticles', 'Articles in a group, with their authors.'),
+			group('GroupGalleries', 'Galleries of photos in a group, each with its first photo.'),
+			group(
+				'GroupGalleryEditor',
+				'A gallery: title, description and photos in order, with alt text.'
+			)
 		]
 	},
 	{

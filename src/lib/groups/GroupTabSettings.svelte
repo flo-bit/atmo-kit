@@ -13,13 +13,17 @@
 		descriptions = {
 			posts: 'Short posts that stay in the group.',
 			events: 'Events members plan, with RSVPs.',
+			photos: 'Galleries of photos members share.',
 			articles: 'Links to articles members recommend.'
 		},
+		membersOnly = [],
 		onchange
 	}: {
 		settings: readonly GroupTabSetting[];
 		busy?: GroupContentTab;
 		descriptions?: Partial<Record<GroupContentTab, string>>;
+		/** Tabs only members ever read: they get no "Anyone can read" box. */
+		membersOnly?: readonly GroupContentTab[];
 		onchange: (next: GroupTabSetting) => void;
 	} = $props();
 	const uid = $props.id();
@@ -48,7 +52,7 @@
 					>
 				</span>
 			</label>
-			{#if setting.on}
+			{#if setting.on && !membersOnly.includes(setting.tab)}
 				<label class="mt-2 ml-[30px] flex cursor-pointer items-center gap-2.5 text-sm">
 					<Checkbox
 						bind:checked={

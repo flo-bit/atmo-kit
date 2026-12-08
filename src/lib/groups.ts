@@ -18,3 +18,5 @@ export { default as GroupPosts } from './groups/GroupPosts.svelte';
 export { default as GroupPostActions } from './groups/GroupPostActions.svelte';
 export { default as GroupEvents } from './groups/GroupEvents.svelte';
 export { default as GroupArticles } from './groups/GroupArticles.svelte';
+export { default as GroupGalleries } from './groups/GroupGalleries.svelte';
+export { default as GroupGalleryEditor } from './groups/GroupGalleryEditor.svelte';
