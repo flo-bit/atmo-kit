@@ -1,5 +1,25 @@
 # @atmo-dev/kit
 
+## 0.34.0
+
+### Minor Changes
+
+- ce3ff94: Groups: a new `@atmo-dev/kit/groups` entry for Atmosphere Groups (`org.atgrp`) pages and lists, with `GroupAvatar`, `GroupHeader`, `GroupRow`, `GroupJoinButton`, `GroupTabs`, `GroupAbout`, `GroupMembers`, `GroupPosts`, `GroupEvents` and `GroupArticles`. They show what the app passes and call back for joining, leaving and admitting; nothing in them reads a group host. The types and helpers without UI are in `@atmo-dev/kit/groups-data`.
+
+  For admins and for posts that stay in a group: `GroupAboutEditor` (name, picture, description, website, who can join), `GroupTabSettings` (which content tabs a group has and who reads them), `GroupInviteForm`, `GroupPostActions` (reply, like and delete buttons), waiting invitations in `GroupMembers` (`invites`, `onwithdraw`, `busy`) and `onremove` on `GroupArticles`. `GroupJoinButton` takes `busy`.
+
+  `compressImage` takes the image types a server accepts as a fourth argument, and re-encodes a small file of any other type as WebP instead of returning it unchanged.
+
+  `postRecordImages(embed, src)` turns the images a post record embeds into an embed to show, with addresses the app chooses: for posts read as records, such as those in a group's space, whose images are on no public CDN.
+
+- 0beb39d: Tiles: `TilePlayer` tells a running tile the page's theme (scheme, accent, base, background, foreground) over tp-data, live, with a `theme` prop to override it; one press on a tile that was let go of now gives it the keyboard.
+
+### Patch Changes
+
+- f0ba847: Live HLS playback that gets stuck starts again by itself. After about ten seconds without network, hls.js 1.7 can go on loading video for ever without playing it and without reporting an error, so the player showed a spinner until the page was reloaded. `startHls` now restarts a live stream that has had nothing to play for ten seconds while segments keep arriving, or while the browser is online and nothing arrives at all. It leaves alone a stream that is paused, has not started yet or is offline, and waits longer after each restart that did not help.
+- f0ba847: A channel socket that drops no longer turns a live stream "offline". `Channel.live` came only from segment messages on the socket, so 15 seconds without the socket (stream.place refuses sockets with 429 above about ten per address) took a healthy video down. `live` now keeps its last value while the socket is not connected, and the channel asks the node for the latest segment every five seconds instead, so a stream that really ends or starts in that time is still noticed. `StreamPlayer` also keeps playing while its engine receives media, whatever `live` says, and stops within about ten seconds once the media stops. Engines gain an optional `lastMediaAt()`.
+- f0ba847: `StreamPlayer` goes back to WebRTC after falling back to HLS. On the `low` delay a player that had fallen back stayed on HLS for the rest of the visit. It now tries WebRTC again in the background once HLS has played for a minute, less often after each try that fails, and when the browser comes back online, and switches only once video arrives. The settings menu keeps the chosen delay ticked and says when it is not working, instead of ticking "Smoother". A live stream whose HLS code could not be fetched (the network was down at the moment of the fallback) now keeps trying instead of ending on "This video could not be played". New export: `probeWebRTC`.
+
 ## 0.33.0
 
 ### Minor Changes
