@@ -43,6 +43,7 @@
 		onleave?: () => void;
 	} = $props();
 
+	const uid = $props.id();
 	let asking = $state(false);
 	let menu = $state(false);
 	let message = $state('');
@@ -107,8 +108,8 @@
 			</ol>
 		{/if}
 		<div class="grid gap-1.5">
-			<Label for="group-join-message">Message to the admins (optional)</Label>
-			<Textarea id="group-join-message" bind:value={message} rows={3} maxlength={2000} />
+			<Label for="{uid}-message">Message to the admins (optional)</Label>
+			<Textarea id="{uid}-message" bind:value={message} rows={3} maxlength={2000} />
 		</div>
 		<div class="flex justify-end gap-2">
 			<Button variant="secondary" onclick={() => (asking = false)}>Cancel</Button>
