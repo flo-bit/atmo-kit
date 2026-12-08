@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import Fixture from './GroupTabSettingsFixture.svelte';
 import GroupAvatar from '../lib/groups/GroupAvatar.svelte';
+import { compressImage } from '../lib/events/atproto-helpers.js';
 import GroupTabSettings from '../lib/groups/GroupTabSettings.svelte';
 import type { GroupTabSetting } from '../lib/groups-data.js';
 import '../routes/layout.css';
@@ -54,5 +55,26 @@ describe('GroupAvatar', () => {
 		await expect.element(screen.getByRole('img', { name: 'Walkers' })).not.toHaveAttribute('src');
 		await screen.rerender({ src: dot });
 		await expect.element(screen.getByRole('img', { name: 'Walkers' })).toHaveAttribute('src', dot);
+	});
+});
+
+describe('compressImage', () => {
+	const png = () =>
+		fetch(dot)
+			.then((response) => response.blob())
+			.then((blob) => new File([blob], 'dot.png', { type: 'image/png' }));
+
+	it('returns a small file as it is', async () => {
+		const file = await png();
+		expect((await compressImage(file)).blob).toBe(file);
+		expect((await compressImage(file, undefined, undefined, ['image/png'])).blob).toBe(file);
+	});
+
+	it('re-encodes a small file of a type the server does not take', async () => {
+		const { blob, aspectRatio } = await compressImage(await png(), undefined, undefined, [
+			'image/webp'
+		]);
+		expect(blob.type).toBe('image/webp');
+		expect(aspectRatio).toEqual({ width: 1, height: 1 });
 	});
 });
