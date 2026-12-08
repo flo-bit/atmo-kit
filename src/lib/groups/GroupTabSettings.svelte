@@ -23,6 +23,8 @@
 		onchange: (next: GroupTabSetting) => void;
 	} = $props();
 	const uid = $props.id();
+	// A box shows `settings`, not the click: it changes once the app passes the new settings,
+	// and stays as it was when the app turns the change down.
 </script>
 
 <ul class="border-t {line}">
@@ -32,11 +34,10 @@
 			<label class="flex cursor-pointer items-start gap-3">
 				<Checkbox
 					class="mt-0.5"
-					checked={setting.on}
+					bind:checked={() => setting.on, (on) => onchange({ ...setting, on })}
 					disabled={!!busy}
 					aria-describedby="{uid}-{setting.tab}"
-					onchange={(event) =>
-						onchange({ ...setting, on: (event.currentTarget as HTMLInputElement).checked })}
+					onchange={(event) => (event.currentTarget.checked = setting.on)}
 				/>
 				<span class="min-w-0 flex-1">
 					<span class="block text-[15px] leading-snug font-medium"
@@ -50,13 +51,11 @@
 			{#if setting.on}
 				<label class="mt-2 ml-[30px] flex cursor-pointer items-center gap-2.5 text-sm">
 					<Checkbox
-						checked={setting.publicRead}
+						bind:checked={
+							() => setting.publicRead, (publicRead) => onchange({ ...setting, publicRead })
+						}
 						disabled={!!busy}
-						onchange={(event) =>
-							onchange({
-								...setting,
-								publicRead: (event.currentTarget as HTMLInputElement).checked
-							})}
+						onchange={(event) => (event.currentTarget.checked = setting.publicRead)}
 					/>
 					Anyone can read, not only members
 				</label>
