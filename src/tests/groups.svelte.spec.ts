@@ -50,7 +50,7 @@ describe('GroupTabSettings', () => {
 
 describe('GroupAvatar', () => {
 	it('shows a new picture after one that failed to load', async () => {
-		const screen = render(GroupAvatar, { name: 'Walkers', src: '/missing.png' });
+		const screen = render(GroupAvatar, { name: 'Walkers', src: 'data:image/png;base64,AAAA' });
 		await expect.element(screen.getByRole('img', { name: 'Walkers' })).not.toHaveAttribute('src');
 		await screen.rerender({ src: dot });
 		await expect.element(screen.getByRole('img', { name: 'Walkers' })).toHaveAttribute('src', dot);
