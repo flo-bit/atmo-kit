@@ -79,7 +79,9 @@
 	{@render menuButton('Requested', 'Withdraw request', X, oncancel)}
 {:else if standing.state === 'invited'}
 	<div class="flex gap-2">
-		<Button {size} variant="secondary" disabled={busy} onclick={ondecline}>Decline</Button>
+		{#if ondecline}<Button {size} variant="secondary" disabled={busy} onclick={ondecline}
+				>Decline</Button
+			>{/if}
 		<Button {size} loading={busy} onclick={() => onjoin?.()}
 			><Icon img={Check} size={15} /> Accept</Button
 		>
