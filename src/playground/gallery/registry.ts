@@ -113,6 +113,25 @@ export const demoGroups: DemoGroup[] = [
 		load: () => import('./Articles.svelte')
 	},
 	{
+		names: [
+			'GroupAvatar',
+			'GroupHeader',
+			'GroupRow',
+			'GroupJoinButton',
+			'GroupTabs',
+			'GroupAbout',
+			'GroupAboutEditor',
+			'GroupTabSettings',
+			'GroupMembers',
+			'GroupInviteForm',
+			'GroupPosts',
+			'GroupPostActions',
+			'GroupEvents',
+			'GroupArticles'
+		],
+		load: () => import('./Groups.svelte')
+	},
+	{
 		names: ['StreamPlayer', 'StreamChat', 'StreamChatPopups', 'StreamCard', 'VideoCard'],
 		load: () => import('./Streamplace.svelte')
 	},

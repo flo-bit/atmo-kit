@@ -8,6 +8,7 @@ export type CatalogGroup = {
 		| '@atmo-dev/kit'
 		| '@atmo-dev/kit/events'
 		| '@atmo-dev/kit/articles'
+		| '@atmo-dev/kit/groups'
 		| '@atmo-dev/kit/streamplace'
 		| '@atmo-dev/kit/tiles';
 	guide?: string;
@@ -27,6 +28,10 @@ function event(name: string, description: string, path = `${name}.svelte`) {
 
 function article(name: string, description: string) {
 	return component(name, description, `articles/${name}.svelte`);
+}
+
+function group(name: string, description: string) {
+	return component(name, description, `groups/${name}.svelte`);
 }
 
 export const catalog: CatalogGroup[] = [
@@ -286,6 +291,28 @@ export const catalog: CatalogGroup[] = [
 			article('ArticleEditor', 'The writing surface: cover, title, description and text.'),
 			article('ArticleCodeBlock', 'A code block with a copy button and app-owned highlighting.'),
 			article('PublicationIcon', 'A publication icon, or its initial.')
+		]
+	},
+	{
+		id: 'groups',
+		title: 'Groups',
+		entry: '@atmo-dev/kit/groups',
+		guide: 'groups.md',
+		components: [
+			group('GroupAvatar', 'A group picture on a rounded square, or a group icon.'),
+			group('GroupHeader', 'The top of a group page: picture, name, handle, description.'),
+			group('GroupRow', 'A group in a list, with an optional action.'),
+			group('GroupJoinButton', 'Join, ask to join, accept an invite, withdraw or leave.'),
+			group('GroupTabs', 'The content tabs a group turned on, then About and Members.'),
+			group('GroupAbout', 'Join policy, website and rules.'),
+			group('GroupAboutEditor', 'For admins: name, picture, description, website, who can join.'),
+			group('GroupTabSettings', 'For admins: which content tabs a group has and who reads them.'),
+			group('GroupMembers', 'The roster with role badges, waiting requests and invitations.'),
+			group('GroupInviteForm', 'Invite someone by handle, with a note.'),
+			group('GroupPosts', 'Posts in a group, newest first.'),
+			group('GroupPostActions', 'Reply, like and delete buttons under a post in a group.'),
+			group('GroupEvents', 'Events in a group, as event cards.'),
+			group('GroupArticles', 'Articles in a group, with their authors.')
 		]
 	},
 	{

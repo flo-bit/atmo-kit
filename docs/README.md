@@ -3,26 +3,27 @@
 Start with the [component overview](components.md). The local `/components`
 gallery shows every public component and links to individual interactive examples.
 
-| Guide                                          | Contents                                                 |
-| ---------------------------------------------- | -------------------------------------------------------- |
-| [Colors and dark mode](colors.md)              | Base/accent ramps, document mode, migration              |
-| [Navigation](navigation.md)                    | Icon rails, primary actions, sidebar account menus       |
-| [Login](login.md)                              | Handles, DIDs, normalization, callback ownership         |
-| [Profiles](profiles.md)                        | Read-only profiles, links, app-owned actions             |
-| [Posts and rich text](social.md)               | Comments, Markdown, facets, embeds, custom providers     |
-| [Preferred social client](preferred-client.md) | Client selection, public record, permissions             |
-| [Photos and linked media](media.md)            | Photo grids, lightbox, Grain and Streamplace adapters    |
-| [Events](events.md)                            | Event UI, editor adapters, optional peers, host defaults |
-| [Articles](articles.md)                        | Publications, Markdown articles, editor, link embed      |
-| [Streamplace](streamplace.md)                  | Live streams, videos, the channel store and chat writes  |
-| [Mini-apps](tiles.md)                          | DASL web tiles: card, sandboxed player, full screen      |
-| [AT Tags](at-tags.md)                          | Record metadata and page ownership                       |
-| [Safe URLs](urls.md)                           | Link validation and security boundaries                  |
-| [Notifications](notifications.md)              | Notification list, per-category settings, push toggle    |
-| [Legal pages](legal.md)                        | Documents, footer links, draft authoring and review      |
-| [Data label](data-label.md)                    | What an app saves, where, and who can see it             |
-| [Reporting](reporting.md)                      | Report form, submission callback, email fallback         |
-| [Development](development.md)                  | Local examples, checks, package boundaries               |
+| Guide                                          | Contents                                                  |
+| ---------------------------------------------- | --------------------------------------------------------- |
+| [Colors and dark mode](colors.md)              | Base/accent ramps, document mode, migration               |
+| [Navigation](navigation.md)                    | Icon rails, primary actions, sidebar account menus        |
+| [Login](login.md)                              | Handles, DIDs, normalization, callback ownership          |
+| [Profiles](profiles.md)                        | Read-only profiles, links, app-owned actions              |
+| [Posts and rich text](social.md)               | Comments, Markdown, facets, embeds, custom providers      |
+| [Preferred social client](preferred-client.md) | Client selection, public record, permissions              |
+| [Photos and linked media](media.md)            | Photo grids, lightbox, Grain and Streamplace adapters     |
+| [Events](events.md)                            | Event UI, editor adapters, optional peers, host defaults  |
+| [Articles](articles.md)                        | Publications, Markdown articles, editor, link embed       |
+| [Groups](groups.md)                            | Group pages and lists, join states, members, content tabs |
+| [Streamplace](streamplace.md)                  | Live streams, videos, the channel store and chat writes   |
+| [Mini-apps](tiles.md)                          | DASL web tiles: card, sandboxed player, full screen       |
+| [AT Tags](at-tags.md)                          | Record metadata and page ownership                        |
+| [Safe URLs](urls.md)                           | Link validation and security boundaries                   |
+| [Notifications](notifications.md)              | Notification list, per-category settings, push toggle     |
+| [Legal pages](legal.md)                        | Documents, footer links, draft authoring and review       |
+| [Data label](data-label.md)                    | What an app saves, where, and who can see it              |
+| [Reporting](reporting.md)                      | Report form, submission callback, email fallback          |
+| [Development](development.md)                  | Local examples, checks, package boundaries                |
 
 ## Entry points
 
@@ -35,6 +36,8 @@ gallery shows every public component and links to individual interactive example
 | `@atmo-dev/kit/events/editor`    | Record construction, including browser-oriented thumbnail code                                      |
 | `@atmo-dev/kit/articles`         | Article components, plus everything in `articles-data`                                              |
 | `@atmo-dev/kit/articles-data`    | Publication and article records, Markdown helpers; no UI imports                                    |
+| `@atmo-dev/kit/groups`           | Group components, plus everything in `groups-data`                                                  |
+| `@atmo-dev/kit/groups-data`      | Group, member, role, join policy and tab types and helpers; no UI imports                           |
 | `@atmo-dev/kit/at-tags`          | Framework-free record metadata helpers                                                              |
 | `@atmo-dev/kit/urls`             | Dependency-free navigation URL validation                                                           |
 | `@atmo-dev/kit/richtext`         | Framework-free rich-text parsing and plain-text conversion                                          |

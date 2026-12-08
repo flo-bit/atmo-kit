@@ -43,6 +43,45 @@ export type PostData = {
 	replies?: PostData[];
 };
 type PostRecord = { text?: string; facets?: Facet[]; createdAt?: string };
+
+/** An image in a post record's embed, named by its blob. */
+export type PostRecordImage = { cid: string; mimeType: string; alt: string };
+
+/**
+ * The images a post **record** embeds (`app.bsky.embed.images`, also as the media of a
+ * `recordWithMedia`), as an embed to show. For posts an app reads as records rather than as
+ * AppView views, such as posts in a group's space, whose images are on no public CDN: `src`
+ * gives each image's address from its blob (a path the app itself serves, or a web address),
+ * or nothing to leave that image out. Undefined when the record embeds no image that is shown.
+ */
+export function postRecordImages(
+	embed: unknown,
+	src: (image: PostRecordImage) => string | null | undefined
+): Extract<PostEmbed, { type: 'images' }> | undefined {
+	const object = (value: unknown) =>
+		value && typeof value === 'object' && !Array.isArray(value)
+			? (value as Record<string, unknown>)
+			: undefined;
+	let media = object(embed);
+	if (media?.$type === 'app.bsky.embed.recordWithMedia') media = object(media.media);
+	if (media?.$type !== 'app.bsky.embed.images' || !Array.isArray(media.images)) return undefined;
+	const images = media.images.flatMap((entry: unknown) => {
+		const image = object(entry);
+		const blob = object(image?.image);
+		const cid = object(blob?.ref)?.$link;
+		if (!image || typeof cid !== 'string' || typeof blob?.mimeType !== 'string') return [];
+		const alt = typeof image.alt === 'string' ? image.alt : '';
+		const address = src({ cid, mimeType: blob.mimeType, alt });
+		if (!address) return [];
+		const ratio = object(image.aspectRatio);
+		const size = (value: unknown) =>
+			typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : undefined;
+		const width = size(ratio?.width);
+		const height = size(ratio?.height);
+		return [{ src: address, alt, ...(width && height ? { width, height } : {}) }];
+	});
+	return images.length ? { type: 'images', images } : undefined;
+}
 type ActorView = { did: string; handle: string; displayName?: string; avatar?: string };
 /** The public AppView view shape; no session or network dependency. */
 export type BlueskyPostView = {

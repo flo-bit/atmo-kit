@@ -37,10 +37,16 @@ export function getCDNImageBlobUrl({
 	return `${services.cdn}/img/feed_thumbnail/plain/${did}/${blob.ref.$link}@${format}`;
 }
 
+/**
+ * Shrinks an image to at most `maxSize` bytes and `maxDimension` pixels a side, as WebP. One
+ * that is small enough already is returned as it is, unless `accept` lists the types a server
+ * takes and the file's is not among them: then it is re-encoded as WebP too.
+ */
 export function compressImage(
 	file: File | Blob,
 	maxSize: number = 900 * 1024,
-	maxDimension: number = 2048
+	maxDimension: number = 2048,
+	accept?: readonly string[]
 ): Promise<{
 	blob: Blob;
 	aspectRatio: { width: number; height: number };
@@ -63,7 +69,7 @@ export function compressImage(
 			let width = img.width;
 			let height = img.height;
 
-			if (file.size <= maxSize) {
+			if (file.size <= maxSize && (!accept || accept.includes(file.type))) {
 				return resolve({ blob: file, aspectRatio: { width, height } });
 			}
 
