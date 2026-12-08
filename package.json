@@ -118,6 +118,15 @@
 			"types": "./dist/articles-data.d.ts",
 			"default": "./dist/articles-data.js"
 		},
+		"./groups": {
+			"types": "./dist/groups.d.ts",
+			"svelte": "./dist/groups.js",
+			"default": "./dist/groups.js"
+		},
+		"./groups-data": {
+			"types": "./dist/groups-data.d.ts",
+			"default": "./dist/groups-data.js"
+		},
 		"./richtext": {
 			"types": "./dist/richtext.d.ts",
 			"default": "./dist/richtext.js"
