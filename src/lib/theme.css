@@ -2,7 +2,12 @@
 @import '@fontsource-variable/figtree/wght-italic.css';
 
 /* Resolve relative to this stylesheet in src/lib or the packaged dist directory. */
-@source './';
+@source './*';
+/*
+ * Every directory except `page`, which ships its own sources (`@atmo-dev/kit/page.css`).
+ * Not `@source not './page'`: that would apply to every source, page.css included.
+ */
+@source './{[!p]*,p,p[!a]*,pa,pa[!g]*,pag,pag[!e]*,page?*}/**/*';
 
 /* Explicit document modes win; without one, follow the browser preference. */
 @custom-variant dark {

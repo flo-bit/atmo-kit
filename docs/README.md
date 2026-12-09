@@ -21,6 +21,7 @@ gallery shows every public component and links to individual interactive example
 | [Safe URLs](urls.md)                           | Link validation and security boundaries                   |
 | [Notifications](notifications.md)              | Notification list, per-category settings, push toggle     |
 | [Legal pages](legal.md)                        | Documents, footer links, draft authoring and review       |
+| [Page themes](page-theme.md)                   | page.atmo themes: presets, ramps, fonts, CSS variables    |
 | [Data label](data-label.md)                    | What an app saves, where, and who can see it              |
 | [Reporting](reporting.md)                      | Report form, submission callback, email fallback          |
 | [Development](development.md)                  | Local examples, checks, package boundaries                |
@@ -50,7 +51,9 @@ gallery shows every public component and links to individual interactive example
 | `@atmo-dev/kit/tiles`            | `TilePlayer` for DASL web tiles; loads `@dasl/tile-loader` on first play; see [Mini-apps](tiles.md) |
 | `@atmo-dev/kit/tiles-data`       | Tile pointers, sizing rules, run cap, browser support; no UI imports                                |
 | `@atmo-dev/kit/legal`            | Framework-free legal document and data-label types, drafts, diagnostics                             |
-| `@atmo-dev/kit/theme.css`        | Theme, fonts, Tailwind sources                                                                      |
+| `@atmo-dev/kit/page-theme`       | page.atmo themes, font stylesheets in `page-theme/fonts/`; see [Page themes](page-theme.md)         |
+| `@atmo-dev/kit/page.css`         | Tailwind sources for page code; import after `theme.css` in apps that show pages                    |
+| `@atmo-dev/kit/theme.css`        | Theme, fonts, Tailwind sources (without page code)                                                  |
 
 The preferred-client schema is published at
 `@atmo-dev/kit/lexicons/social.atmo.actor.preferredClient.json`.
