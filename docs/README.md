@@ -52,6 +52,8 @@ gallery shows every public component and links to individual interactive example
 | `@atmo-dev/kit/tiles-data`       | Tile pointers, sizing rules, run cap, browser support; no UI imports                                |
 | `@atmo-dev/kit/legal`            | Framework-free legal document and data-label types, drafts, diagnostics                             |
 | `@atmo-dev/kit/page-theme`       | page.atmo themes, font stylesheets in `page-theme/fonts/`; see [Page themes](page-theme.md)         |
+| `@atmo-dev/kit/page`             | page.atmo types: records, `PageHost`, `CardType`, `SaveResult`; no runtime code yet                 |
+| `@atmo-dev/kit/page-editor/core` | Headless page editor types: commands, selection, history, editor object; no runtime code yet        |
 | `@atmo-dev/kit/page.css`         | Tailwind sources for page code; import after `theme.css` in apps that show pages                    |
 | `@atmo-dev/kit/theme.css`        | Theme, fonts, Tailwind sources (without page code)                                                  |
 

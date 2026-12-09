@@ -19,7 +19,11 @@ const require = createRequire(import.meta.url);
 
 // The page.atmo entries, as published: plain Node, no Vite, Svelte loader or DOM.
 // Later entries (page, page-sources, page-load, page-editor/core) join PURE_ENTRIES as they land.
-const PURE_ENTRIES = { 'page-theme': '../dist/page/theme/index.js' };
+const PURE_ENTRIES = {
+	'page-theme': '../dist/page/theme/index.js',
+	page: '../dist/page/index.js',
+	'page-editor/core': '../dist/page/editor/core/index.js'
+};
 
 /**
  * Module specifiers in built code: `… from '…'` (imports and re-exports, also across lines),
