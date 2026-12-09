@@ -1,5 +1,12 @@
 # @atmo-dev/kit
 
+## 0.37.0
+
+### Minor Changes
+
+- 0efb8f5: `EventCard` takes an optional `belowTitle` snippet, a short line shown under the event's title.
+- 3c80a53: Add `@atmo-dev/kit/page` and `@atmo-dev/kit/page-editor/core` with the shared page.atmo types (`PageHost`, `CardType`, commands, selection, `SettingsField`, `SaveResult`). Types only; no runtime code yet.
+
 ## 0.36.0
 
 ### Minor Changes
