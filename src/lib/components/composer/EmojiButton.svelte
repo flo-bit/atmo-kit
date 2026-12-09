@@ -3,7 +3,7 @@
 	import Icon from '../Icon.svelte';
 	import IconButton from '../IconButton.svelte';
 	import Popover from '../Popover.svelte';
-	import EmojiPanel from './EmojiPanel.svelte';
+	import EmojiPicker from '../EmojiPicker.svelte';
 
 	let { onselect, disabled = false }: { onselect: (emoji: string) => void; disabled?: boolean } =
 		$props();
@@ -15,5 +15,5 @@
 	{#snippet trigger({ props })}
 		<IconButton {...props} label="Emoji" {disabled}><Icon img={Smile} /></IconButton>
 	{/snippet}
-	<EmojiPanel {onselect} />
+	<EmojiPicker {onselect} />
 </Popover>

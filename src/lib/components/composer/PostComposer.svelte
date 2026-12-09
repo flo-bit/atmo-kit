@@ -107,7 +107,7 @@
 	import CharRing from './CharRing.svelte';
 	import ComposerPost from './ComposerPost.svelte';
 	import Drafts from './Drafts.svelte';
-	import EmojiPicker from './EmojiPicker.svelte';
+	import EmojiButton from './EmojiButton.svelte';
 	import GifPicker from './GifPicker.svelte';
 	import ReplySettings from './ReplySettings.svelte';
 
@@ -563,7 +563,7 @@
 				<Icon img={Sticker} />
 			</IconButton>
 		{/if}
-		{#if on('emoji')}<EmojiPicker disabled={busy} onselect={insert} />{/if}
+		{#if on('emoji')}<EmojiButton disabled={busy} onselect={insert} />{/if}
 		{@render actions?.({ post: current, insert, disabled: busy })}
 
 		<span class="flex-1"></span>

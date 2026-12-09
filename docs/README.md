@@ -7,6 +7,7 @@ gallery shows every public component and links to individual interactive example
 | ---------------------------------------------- | --------------------------------------------------------- |
 | [Colors and dark mode](colors.md)              | Base/accent ramps, document mode, migration               |
 | [Navigation](navigation.md)                    | Icon rails, primary actions, sidebar account menus        |
+| [Menus and emoji](menus.md)                    | Action menus, emoji picker in a popover                   |
 | [Login](login.md)                              | Handles, DIDs, normalization, callback ownership          |
 | [Profiles](profiles.md)                        | Read-only profiles, links, app-owned actions              |
 | [Posts and rich text](social.md)               | Comments, Markdown, facets, embeds, custom providers      |
