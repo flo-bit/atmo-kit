@@ -3,11 +3,11 @@
 	import Button from '../components/Button.svelte';
 	import Icon from '../components/Icon.svelte';
 	import Label from '../components/Label.svelte';
+	import Menu from '../components/Menu.svelte';
+	import MenuItem from '../components/MenuItem.svelte';
 	import Modal from '../components/Modal.svelte';
-	import Popover from '../components/Popover.svelte';
 	import Textarea from '../components/Textarea.svelte';
 	import type { GroupJoinPolicy, GroupRule, GroupStanding } from '../groups-data.js';
-	import { focus, hoverRecess } from '../styles.js';
 
 	// Joining and leaving, by the viewer's standing and the group's join policy. The app does
 	// the work in the callbacks: `requestJoin`, `cancelJoinRequest`, `leaveGroup` on the group
@@ -47,7 +47,6 @@
 	let asking = $state(false);
 	let menu = $state(false);
 	let message = $state('');
-	const item = `flex w-full cursor-pointer items-center gap-2 rounded-ui px-3 py-2 text-left text-sm ${hoverRecess} ${focus}`;
 
 	function start() {
 		if (standing.state === 'none' && joinPolicy === 'approval') asking = true;
@@ -56,21 +55,14 @@
 </script>
 
 {#snippet menuButton(label: string, action: string, icon: IconNode, run?: () => void)}
-	<Popover bind:open={menu} aria-label={label} align="end" class="w-52 p-1">
+	<Menu bind:open={menu} {label} align="end" class="w-52">
 		{#snippet trigger({ props })}
 			<Button {...props} {size} variant="secondary" loading={busy}
 				>{label} <Icon img={ChevronDown} size={14} class="opacity-60" /></Button
 			>
 		{/snippet}
-		<button
-			type="button"
-			class={item}
-			onclick={() => {
-				menu = false;
-				run?.();
-			}}><Icon img={icon} size={16} /> {action}</button
-		>
-	</Popover>
+		<MenuItem {icon} onselect={run}>{action}</MenuItem>
+	</Menu>
 {/snippet}
 
 {#if standing.state === 'member'}

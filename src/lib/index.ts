@@ -151,6 +151,13 @@ export type {
 export { default as ToggleGroup } from './components/ToggleGroup.svelte';
 export { default as ToggleGroupItem } from './components/ToggleGroupItem.svelte';
 export { default as Popover } from './components/Popover.svelte';
+export { default as Menu } from './components/Menu.svelte';
+export type { MenuProps } from './components/Menu.svelte';
+export { default as MenuItem } from './components/MenuItem.svelte';
+export type { MenuItemProps } from './components/MenuItem.svelte';
+export { default as MenuSeparator } from './components/MenuSeparator.svelte';
+export { default as EmojiPicker } from './components/EmojiPicker.svelte';
+export type { EmojiPickerProps } from './components/EmojiPicker.svelte';
 export { default as LinkCard } from './components/LinkCard.svelte';
 export { default as InlineEditor } from './components/InlineEditor.svelte';
 export { default as RichTextEditor } from './components/RichTextEditor.svelte';

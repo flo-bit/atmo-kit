@@ -7,6 +7,12 @@
 		Input,
 		Label,
 		Popover,
+		Menu,
+		MenuItem,
+		MenuSeparator,
+		EmojiPicker,
+		Icon,
+		IconButton,
 		PostComposer,
 		PostComposerDialog,
 		CharRing,
@@ -15,12 +21,15 @@
 		ToggleGroup,
 		ToggleGroupItem
 	} from '#lib';
+	import { Ellipsis, EyeOff, Pencil, SmilePlus, Trash2 } from '@sketchyicons/svelte';
 	import { searchActors } from '../components/examples.js';
 	let { name, compact = false }: { name: string; compact?: boolean } = $props();
 	let value = $state('A small corner of the web'),
 		checked = $state(true),
 		choice = $state('all'),
-		open = $state(false);
+		open = $state(false),
+		status = $state(''),
+		reaction = $state('');
 	const description =
 		'## A small gathering\n\nBring **snacks** and a *friend*.\n\nhttps://www.youtube.com/watch?v=M7lc1UVf-VE';
 </script>
@@ -91,6 +100,38 @@
 			>
 		</div></Popover
 	>
+{:else if name === 'Menu' || name === 'MenuItem' || name === 'MenuSeparator'}
+	<div class="flex items-center gap-4">
+		<Menu label="Post actions" align="start">
+			{#snippet trigger({ props })}<IconButton {...props} label="More"
+					><Icon img={Ellipsis} /></IconButton
+				>{/snippet}
+			<MenuItem icon={Pencil} onselect={() => (status = 'Edit chosen.')}>Edit</MenuItem>
+			<MenuItem icon={EyeOff} disabled>Hide</MenuItem>
+			<MenuSeparator />
+			<MenuItem icon={Trash2} destructive onselect={() => (status = 'Delete chosen.')}
+				>Delete</MenuItem
+			>
+		</Menu>
+		{#if status}<p class="text-sm text-base-600 dark:text-base-400" role="status">{status}</p>{/if}
+	</div>
+{:else if name === 'EmojiPicker'}
+	<div class="flex items-center gap-4">
+		<Popover bind:open aria-label="Pick an emoji" align="start" class="overflow-hidden p-0">
+			{#snippet trigger({ props })}<IconButton {...props} label="React"
+					><Icon img={SmilePlus} /></IconButton
+				>{/snippet}
+			<EmojiPicker
+				onselect={(emoji) => {
+					open = false;
+					reaction = emoji;
+				}}
+			/>
+		</Popover>
+		{#if reaction}<p class="text-2xl" role="status" aria-label="Reaction {reaction}">
+				{reaction}
+			</p>{/if}
+	</div>
 {:else if name === 'InlineEditor'}
 	<InlineEditor label="Collection title" bind:value singleLine class="w-full text-xl font-medium" />
 {:else if name === 'RichTextEditor'}

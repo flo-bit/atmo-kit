@@ -75,6 +75,10 @@ export const catalog: CatalogGroup[] = [
 			component('ToggleGroup', 'Single-selection segmented controls.'),
 			component('ToggleGroupItem', 'An option within a toggle group.'),
 			component('Popover', 'Anchored, portaled content with dismissal and focus handling.'),
+			component('Menu', 'A list of actions or links behind a button.'),
+			component('MenuItem', 'An action or link in a menu, with an optional icon.'),
+			component('MenuSeparator', 'A line between groups of menu items.'),
+			component('EmojiPicker', 'Search and pick one emoji, loaded when first shown.'),
 			component('InlineEditor', 'In-place text editing, optionally single-line.'),
 			component('RichTextEditor', 'Notion-like Markdown or plain-text editing with live embeds.'),
 			component(

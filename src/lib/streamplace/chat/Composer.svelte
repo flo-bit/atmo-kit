@@ -3,7 +3,7 @@
 	import Button from '../../components/Button.svelte';
 	import Icon from '../../components/Icon.svelte';
 	import Popover from '../../components/Popover.svelte';
-	import EmojiPanel from '../../components/composer/EmojiPanel.svelte';
+	import EmojiPicker from '../../components/EmojiPicker.svelte';
 	import { graphemeLength } from '../../social/richtext.js';
 	import { SendHorizontal, Smile, X } from '@sketchyicons/svelte';
 	import type { Channel } from '../channel.svelte.js';
@@ -211,7 +211,7 @@
 						<Icon img={Smile} size={18} />
 					</button>
 				{/snippet}
-				<EmojiPanel onselect={(emoji) => void insert(emoji)} />
+				<EmojiPicker onselect={(emoji) => void insert(emoji)} />
 			</Popover>
 			<button
 				type="button"

@@ -41,7 +41,7 @@
 	import Label from '../../components/Label.svelte';
 	import Modal from '../../components/Modal.svelte';
 	import Popover from '../../components/Popover.svelte';
-	import EmojiPanel from '../../components/composer/EmojiPanel.svelte';
+	import EmojiPicker from '../../components/EmojiPicker.svelte';
 	import { linkEmbedOptions, selectLinkEmbeds } from '../../embeds/context.js';
 	import { cn } from '../../utils.js';
 	import { handleOf } from '../api.js';
@@ -86,7 +86,11 @@
 	let card = $state.raw<{ message: ChatMessage; anchor: HTMLElement } | null>(null);
 	let cardOpen = $state(false);
 	// One emoji picker for the whole chat, opened next to the message being reacted to.
-	let reacting = $state.raw<{ message: ChatMessage; anchor: HTMLElement } | null>(null);
+	let reacting = $state.raw<{
+		message: ChatMessage;
+		anchor: HTMLElement;
+		beside: boolean;
+	} | null>(null);
 	let reactingOpen = $state(false);
 	let pinDismissed = $state<string>();
 	let banning = $state.raw<ChatMessage | null>(null);
@@ -141,7 +145,11 @@
 		notice = '';
 		try {
 			if (action === 'emoji' && anchor) {
-				reacting = { message, anchor };
+				// Beside the message (left, or right when that has no room) where the picker fits;
+				// on a narrow screen neither side does, so above or below it.
+				const { left, right } = anchor.getBoundingClientRect();
+				const beside = Math.max(left, innerWidth - right) > 360;
+				reacting = { message, anchor, beside };
 				reactingOpen = true;
 			} else if (action === 'jump') {
 				if (message.replyTo) jumpTo(message.replyTo.uri);
@@ -433,7 +441,7 @@
 <Popover
 	bind:open={reactingOpen}
 	customAnchor={reacting?.anchor}
-	side="left"
+	side={reacting?.beside ? 'left' : 'top'}
 	align="start"
 	class="p-0"
 	aria-label="React with an emoji"
@@ -441,7 +449,7 @@
 	{#snippet trigger({ props })}<span {...props} hidden></span>{/snippet}
 	{#if reacting}
 		{@const message = reacting.message}
-		<EmojiPanel
+		<EmojiPicker
 			onselect={(emoji) => {
 				reactingOpen = false;
 				void react(message, emoji);

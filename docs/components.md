@@ -33,6 +33,7 @@ Local examples: `/`.
 ## Forms and editing
 
 Local examples: `/` for native fields, `/examples` for editors and popovers.
+[Menus and emoji](menus.md) covers `Menu` and `EmojiPicker`.
 
 | Component            | Purpose                                         |
 | -------------------- | ----------------------------------------------- |
@@ -48,6 +49,10 @@ Local examples: `/` for native fields, `/examples` for editors and popovers.
 | `ToggleGroup`        | Single-selection segmented controls             |
 | `ToggleGroupItem`    | Toggle-group options                            |
 | `Popover`            | Anchored, portaled content                      |
+| `Menu`               | Actions or links behind a button                |
+| `MenuItem`           | A menu action or link, optional icon            |
+| `MenuSeparator`      | A line between groups of menu items             |
+| `EmojiPicker`        | Search and pick one emoji                       |
 | `InlineEditor`       | In-place text editing                           |
 | `RichTextEditor`     | Markdown or plain-text editing with live embeds |
 | `PostComposer`       | Threads, media, GIFs, emoji and reply settings  |
