@@ -6,12 +6,14 @@
 	import { Badge, Icon } from '../index.js';
 	import { CalendarDays, MapPin } from '@sketchyicons/svelte';
 	import { getLocations, getLocationSummary } from './event-view/locations.js';
+	import type { Snippet } from 'svelte';
 
 	let {
 		event,
 		actor,
 		href,
-		mediaUrl = getCDNImageBlobUrl
+		mediaUrl = getCDNImageBlobUrl,
+		belowTitle
 	}: {
 		event: FlatEventRecord;
 		actor?: string;
@@ -19,6 +21,8 @@
 		href?: string;
 		/** Where the card loads the event's own images from; the public CDN by default. */
 		mediaUrl?: EventMediaUrl;
+		/** A short line under the title, such as a "Private event" note. */
+		belowTitle?: Snippet;
 	} = $props();
 
 	function formatDateTime(dateStr: string): string {
@@ -142,6 +146,11 @@
 		>
 			<span class="line-clamp-2">{event.name}</span>
 		</h3>
+		{#if belowTitle}
+			<div class="mt-0.5 text-xs text-base-600 dark:text-base-400">
+				{@render belowTitle()}
+			</div>
+		{/if}
 		{#if location || mode}
 			<p
 				class="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-base-600 dark:text-base-400"
