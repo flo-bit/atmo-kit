@@ -8,12 +8,12 @@
 		arrange,
 		cellOf,
 		columns,
-		kindOf,
 		setCell,
 		type Cell,
 		type PageNode
 	} from '../shared/editor.svelte.js';
 	import CardBody from '../shared/CardBody.svelte';
+	import Card from './Card.svelte';
 	import type { Editor } from './editor.svelte.js';
 
 	let {
@@ -195,12 +195,13 @@
 	{/if}
 	{#each cards as node (node.id)}
 		{@const selected = ed.selected === node.id}
+		{@const entry = ed.typeOf(node)}
 		<div
 			data-node={node.id}
 			role="button"
 			tabindex="0"
 			aria-pressed={selected}
-			aria-label={kindOf(node) === 'text' ? 'Text' : undefined}
+			aria-label={ed.nameOf(node)}
 			class={[
 				'group/card absolute rounded-(--pe-radius) outline-offset-2 outline-accent-600 select-none focus-visible:outline-2 dark:outline-accent-400',
 				selected && 'outline-2',
@@ -217,7 +218,7 @@
 			}}
 			onkeydown={(event) => keys(event, node)}
 		>
-			<CardBody {ed} {node} editing={selected} />
+			{#if entry}<Card {ed} {node} {entry} {selected} {touch} />{:else}<CardBody {ed} {node} />{/if}
 			{#if selected && !touch && !ed.settingsOpen}
 				<button
 					type="button"

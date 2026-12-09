@@ -26,19 +26,22 @@
 		type PageNode
 	} from '../shared/editor.svelte.js';
 	import Frame from '../shared/Frame.svelte';
-	import NodeFields from '../shared/NodeFields.svelte';
 	import Section from '../shared/Section.svelte';
 	import Sheet from '../shared/Sheet.svelte';
 	import Chooser from './Chooser.svelte';
 	import Grid from './Grid.svelte';
 	import Rows from './Rows.svelte';
+	import Settings from './Settings.svelte';
 	import Sidebar from './Sidebar.svelte';
-	import { Editor, labelOf, type PublishState } from './editor.svelte.js';
+	import Inline from './Inline.svelte';
+	import { hosts } from './registry.js';
+	import { Editor, type PublishState } from './editor.svelte.js';
 
 	const fail = page.url.searchParams.get('publish');
 	const ed = new Editor(
 		siteOf(page.url),
-		fail === 'conflict' || fail === 'error' ? (fail as PublishState) : null
+		fail === 'conflict' || fail === 'error' ? (fail as PublishState) : null,
+		page.url.searchParams.get('host') === 'social' ? hosts.social : hosts.page
 	);
 
 	const small = new MediaQuery('(width < 48rem)', false);
@@ -83,10 +86,13 @@
 		tab = to === 'sections' && !ed.several ? 'elements' : to;
 		adding = true;
 	}
-	function onslot(section: PageNode, cell: { x: number; y: number }) {
+	function onslot(
+		section: PageNode,
+		cell: { x: number; y: number; width?: number; height?: number }
+	) {
 		ed.select(null);
 		ed.currentId = section.id;
-		ed.slot = { section: section.id, x: cell.x, y: cell.y };
+		ed.slot = { section: section.id, width: 1, height: 1, ...cell };
 		tab = 'elements';
 		adding = true;
 	}
@@ -122,8 +128,7 @@
 		const text = event.clipboardData?.getData('text/plain').trim() ?? '';
 		if (editing(event.target) || !looksLikeLink(text)) return;
 		event.preventDefault();
-		ed.addLink(text);
-		ed.select(ed.selected, false);
+		ed.addFromUrl(text);
 	}
 	const hold = (down: boolean) => () => ed.hold(down);
 	const bar =
@@ -249,16 +254,23 @@
 					aria-label="Pages"
 				>
 					{#each ed.menuPages as item (item.uri)}
-						<Button
-							variant="ghost"
-							size="sm"
-							aria-current={item === ed.page ? 'page' : undefined}
-							class={item === ed.page ? 'text-base-950 dark:text-base-50' : ''}
-							onclick={(event) => {
-								event.stopPropagation();
-								ed.open(item);
-							}}>{ed.pageTitle(item)}</Button
-						>
+						{#if item === ed.page}
+							<Inline
+								bind:value={() => ed.pageTitle(item), (value) => ed.rename(item, value)}
+								label="Page title"
+								placeholder="Title"
+								class="min-h-8.5 max-w-48 px-3 py-1.5 text-xs leading-[1.375rem] font-medium"
+							/>
+						{:else}
+							<Button
+								variant="ghost"
+								size="sm"
+								onclick={(event) => {
+									event.stopPropagation();
+									ed.open(item);
+								}}>{ed.pageTitle(item)}</Button
+							>
+						{/if}
 					{/each}
 				</nav>
 			{/if}
@@ -311,10 +323,20 @@
 									<Icon img={iconOf(section)} size={13} />{ed.sectionName(section)}
 								</button>
 							{/if}
+							{#if kind !== 'text'}
+								<Inline
+									bind:value={
+										() => section.label ?? '', (value) => (section.label = value || undefined)
+									}
+									label="Heading"
+									placeholder="Heading"
+									quiet
+									reveal={current}
+									onedit={() => ed.select(null)}
+									class="pe-heading mb-3 text-lg font-semibold"
+								/>
+							{/if}
 							{#if kind === 'grid' || kind === 'links'}
-								{#if section.label}
-									<h2 class="pe-heading mb-3 text-lg font-semibold">{section.label}</h2>
-								{/if}
 								{#if kind === 'grid'}
 									<Grid {ed} {section} {touch} {onslot} {onkey} />
 								{:else}
@@ -327,7 +349,7 @@
 									/>
 								{/if}
 							{:else}
-								<Section {ed} node={section} />
+								<Section {ed} node={{ ...section, label: undefined }} />
 							{/if}
 						</section>
 					{/each}
@@ -351,12 +373,12 @@
 						document.querySelector<HTMLElement>(`[data-node="${ed.selected}"]`)?.focus();
 				}
 			}
-			title={labelOf(selected)}
+			title={ed.nameOf(selected)}
 			{anchor}
 			side={selectedCard ? 'right' : 'bottom'}
 			align="start"
 		>
-			{#key selected.id}<NodeFields {ed} node={selected} styled={touch} />{/key}
+			{#key selected.id}<Settings {ed} node={selected} />{/key}
 		</Sheet>
 	{/if}
 
@@ -364,7 +386,7 @@
 		{@const node = selectedCard}
 		{@const cell = cellOf(node, ed.bp)}
 		{@const inGrid = kindOf(ed.find(node.id)?.parent ?? node) === 'grid'}
-		<div class={[bar, center]} role="toolbar" aria-label={labelOf(node)}>
+		<div class={[bar, center]} role="toolbar" aria-label={ed.nameOf(node)}>
 			{#if inGrid}
 				{#each sizes as size (size.label)}
 					<IconButton
@@ -403,7 +425,7 @@
 					? `Add to ${ed.sectionName(ed.section)}`
 					: 'Add'}
 				side="top"
-				class="w-88"
+				class="w-[26rem]"
 			>
 				{#snippet button({ props })}
 					<IconButton

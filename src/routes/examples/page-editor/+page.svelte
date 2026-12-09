@@ -30,6 +30,8 @@
 		{ id: 'sections', label: 'Sections' },
 		{ id: 'multipage', label: 'Several pages' }
 	];
+	// The same editor with another app's list of element types.
+	const otherHost = '/examples/page-editor/v3';
 </script>
 
 <svelte:head><title>Page editor · Atmo Kit</title></svelte:head>
@@ -47,6 +49,11 @@
 							>{site.label}</Button
 						>
 					{/each}
+					{#if variant.path === otherHost}
+						<Button variant="link" class="px-3" href="{resolve(variant.path)}?host=social"
+							>Another app's elements</Button
+						>
+					{/if}
 				</div>
 			</section>
 		{/each}

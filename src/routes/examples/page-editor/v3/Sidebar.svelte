@@ -14,7 +14,7 @@
 	import { ChevronDown, GripVertical, House, Plus, Trash2 } from '@sketchyicons/svelte';
 	import { dragReorder, iconOf, type Page } from '../shared/editor.svelte.js';
 	import LookPanel from '../shared/LookPanel.svelte';
-	import NodeFields from '../shared/NodeFields.svelte';
+	import Settings from './Settings.svelte';
 	import type { Editor, ProfilePosition } from './editor.svelte.js';
 
 	let {
@@ -114,7 +114,7 @@
 						</div>
 						{#if open}
 							<div class="px-3 pt-1 pb-3">
-								<NodeFields {ed} node={section} fixed={!ed.several} />
+								<Settings {ed} node={section} fixed={!ed.several} />
 							</div>
 						{/if}
 					</div>

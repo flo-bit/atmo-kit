@@ -260,7 +260,7 @@ export function setCell(node: PageNode, bp: Breakpoint, cell: Cell) {
 	node.placement ??= { $type: 'page.atmo.placement#gridCell' };
 	node.placement[bp] = { ...cell };
 }
-function freeSlot(cells: Cell[], cols: number, width: number, height: number) {
+export function freeSlot(cells: Cell[], cols: number, width: number, height: number) {
 	for (let y = 0; ; y++)
 		for (let x = 0; x <= cols - width; x++)
 			if (!cells.some((cell) => hit(cell, { x, y, width, height }))) return { x, y };
@@ -372,6 +372,8 @@ export const siteOf = (url: { searchParams: { get(name: string): string | null }
 let counter = 0;
 const uid = () => `n${Date.now().toString(36)}${counter++}`;
 const demoImages = [coast, forest];
+/** A stand-in for a picture someone picked. */
+export const demoImage = () => demoImages[counter++ % demoImages.length];
 
 export class PageEditor {
 	cardTypes: CardType[];

@@ -1,11 +1,11 @@
 <script lang="ts">
 	// A cards section shown as a list: one element per row. Rows are reordered by their handle or
 	// with the arrow keys. A text is a plain row, the rest keep their card.
-	import { Icon, RichText, RichTextEditor } from '#lib';
-	import { parseRichText } from '#lib/richtext.js';
+	import { Icon } from '#lib';
 	import { Ellipsis, GripVertical, Plus } from '@sketchyicons/svelte';
-	import { dragReorder, kindOf, type PageNode } from '../shared/editor.svelte.js';
+	import { dragReorder, type PageNode } from '../shared/editor.svelte.js';
 	import CardBody from '../shared/CardBody.svelte';
+	import Card from './Card.svelte';
 	import type { Editor } from './editor.svelte.js';
 
 	let {
@@ -23,8 +23,6 @@
 	} = $props();
 
 	let rows = $derived(section.children ?? []);
-	const prose =
-		'leading-relaxed [&_h1]:pe-heading [&_h2]:pe-heading [&_h1]:text-2xl [&_h2]:text-xl [&_h1]:font-semibold [&_h2]:font-semibold';
 	const handle =
 		'absolute z-10 grid size-8 place-items-center rounded-full border border-base-300 bg-base-50 text-base-950 dark:border-base-700 dark:bg-base-900 dark:text-base-50';
 
@@ -44,6 +42,7 @@
 <div class="grid gap-2.5">
 	{#each rows as node, index (node.id)}
 		{@const selected = ed.selected === node.id}
+		{@const entry = ed.typeOf(node)}
 		<div data-row class="group/row relative">
 			<span
 				aria-hidden="true"
@@ -59,7 +58,7 @@
 				role="button"
 				tabindex="0"
 				aria-pressed={selected}
-				aria-label={kindOf(node) === 'text' ? 'Text' : undefined}
+				aria-label={ed.nameOf(node)}
 				class={[
 					'relative rounded-(--pe-radius) outline-offset-2 outline-accent-600 focus-visible:outline-2 dark:outline-accent-400',
 					selected && 'outline-2'
@@ -70,28 +69,11 @@
 				}}
 				onkeydown={(event) => keys(event, node, index)}
 			>
-				{#if kindOf(node) === 'text' && node.content}
-					<div class="px-1 py-2">
-						{#if selected}
-							<RichTextEditor
-								bind:value={node.content.text}
-								markdown
-								label="Text"
-								placeholder="Write something"
-								class={prose}
-							/>
-						{:else if node.content.text}
-							<RichText
-								content={parseRichText(node.content.text, { markdown: true })}
-								class={prose}
-							/>
-						{:else}
-							<p class="opacity-50">Write something</p>
-						{/if}
-					</div>
-				{:else}
-					<CardBody {ed} {node} row editing={selected} />
-				{/if}
+				{#if entry}<Card {ed} {node} {entry} row {selected} {touch} />{:else}<CardBody
+						{ed}
+						{node}
+						row
+					/>{/if}
 				{#if selected && !touch && !ed.settingsOpen}
 					<button
 						type="button"

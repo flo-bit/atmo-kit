@@ -4,19 +4,22 @@ import {
 	PageEditor,
 	arrange,
 	cellOf,
-	defaultCardTypes,
+	columns,
+	demoImage,
+	freeSlot,
+	host,
 	kindOf,
-	sectionTypes,
 	setCell,
 	titleOf,
+	type Cell,
 	type ListSource,
-	type NodeKind,
 	type Page,
 	type PageNode,
 	type SectionKind,
 	type SiteName,
 	type Theme
 } from '../shared/editor.svelte.js';
+import { allElements, contentOf, sectionTypes, type ElementType } from './registry.js';
 
 type Doc = {
 	pages: Page[];
@@ -31,9 +34,6 @@ export type PublishState = 'idle' | 'saving' | 'conflict' | 'error';
 export type ProfilePosition = 'top' | 'side' | 'none';
 
 const MORE_KEY = 'page-editor:several-sections';
-const cardTypes = defaultCardTypes.map((type) =>
-	type.id === 'text' ? { ...type, label: 'Text' } : type
-);
 export const slug = (title: string) =>
 	`/${
 		title
@@ -42,12 +42,6 @@ export const slug = (title: string) =>
 			.replace(/^-|-$/g, '') || 'page'
 	}`;
 export const holdsCards = (node?: PageNode) => !!node && ['grid', 'links'].includes(kindOf(node));
-/** What a node is called in menus and sheet titles. */
-export const labelOf = (node: PageNode) =>
-	({ grid: 'Cards', links: 'Links', list: 'List', profile: 'Profile' })[kindOf(node) as string] ??
-	[...cardTypes, ...sectionTypes].find((type) => type.id === kindOf(node))?.label ??
-	'Card';
-
 export class Editor extends PageEditor {
 	/** The page whose address is `/`. */
 	home = $state('');
@@ -62,7 +56,7 @@ export class Editor extends PageEditor {
 	/** How much smaller the page is drawn (the desktop arrangement on a phone). */
 	zoom = $state(1);
 	/** A free place in a grid that was picked for the next element. */
-	slot = $state<{ section: string; x: number; y: number } | null>(null);
+	slot = $state<({ section: string } & Cell) | null>(null);
 
 	publish = $state<PublishState>('idle');
 	/** Edits set aside by Reload, to reapply on the version that was loaded. */
@@ -77,8 +71,18 @@ export class Editor extends PageEditor {
 	/** Set while a pointer is down, so a drag is one step. */
 	holding = false;
 
-	constructor(site: SiteName, failNext: PublishState | null = null) {
-		super(site, cardTypes);
+	/** The element types the host allows. The chooser, paste detection and settings follow it. */
+	elements: ElementType[];
+	/** What a list section can show. */
+	listSources = sectionTypes.filter((type) => type.group === 'Lists');
+
+	constructor(
+		site: SiteName,
+		failNext: PublishState | null = null,
+		elements: ElementType[] = allElements
+	) {
+		super(site);
+		this.elements = elements;
 		this.home = this.pages[0].uri;
 		this.menu = this.openPages.map((page) => page.uri);
 		this.#failNext = failNext;
@@ -219,15 +223,103 @@ export class Editor extends PageEditor {
 	addList(source: ListSource) {
 		this.setSource(this.addSection('list'), source);
 	}
-	override addCard(type: NodeKind, init = {}, into?: PageNode) {
+	/** The type of an element, for the ones this host knows. */
+	typeOf(node: PageNode): ElementType | undefined {
+		const find = (type?: string) => this.elements.find((entry) => entry.type === type);
+		if (node.content?.as) return find(String(node.content.as));
+		const look = node.presentation?.$type.split('#')[1];
+		const kind = node.children ? '' : kindOf(node);
+		if (kind === 'link')
+			return look === 'icon' ? undefined : find(look === 'button' ? 'button' : 'link');
+		if (kind === 'text') return find(look === 'heading' ? 'section' : 'text');
+		if (kind === 'video')
+			return find(node.content?.provider === 'youtube' ? 'youtubeVideo' : 'video');
+		return find(
+			(
+				{ image: 'image', map: 'mapLocation', clock: 'clock', countdown: 'countdown' } as Record<
+					string,
+					string
+				>
+			)[kind]
+		);
+	}
+	/** What a node is called in sheet titles. */
+	nameOf(node: PageNode) {
+		const kind = kindOf(node);
+		if (!this.find(node.id)?.parent)
+			return (
+				{ grid: 'Cards', links: 'Links', list: 'List', text: 'Text', profile: 'Profile' }[
+					kind as string
+				] ?? 'Section'
+			);
+		return this.typeOf(node)?.meta.name ?? 'Card';
+	}
+	/** The elements that fit where the next one goes. Some only fit a grid. */
+	get fitting() {
+		const target =
+			this.sections.find((section) => section.id === this.slot?.section) ?? this.section;
+		const list = !!target && kindOf(target) === 'links';
+		return this.elements.filter((entry) => !(list && entry.fits === 'grid'));
+	}
+	/** The element a pasted address is: a YouTube link is a video, a repository its contributors. */
+	detect(text: string): { entry: ElementType; init: Record<string, unknown> } | undefined {
+		const uri = text.trim();
+		for (const entry of this.fitting) {
+			const match = entry.create.fromUrl?.exec(uri);
+			if (!match) continue;
+			const key =
+				entry.create.into ?? (entry.fields.some((field) => field.key === 'uri') ? 'uri' : '');
+			return { entry, init: key ? { [key]: entry.create.into ? match[1] : uri } : {} };
+		}
+		const link = this.elements.find((entry) => entry.type === 'link');
+		const name = host(uri).split('.').at(-2) ?? '';
+		return (
+			link && { entry: link, init: { uri, title: name && name[0].toUpperCase() + name.slice(1) } }
+		);
+	}
+	addFromUrl(text: string) {
+		const found = this.detect(text);
+		return found && this.addElement(found.entry, found.init);
+	}
+	/** Add an element to the current section, at the place that was picked if one was. */
+	addElement(entry: ElementType, init: Record<string, unknown> = {}) {
 		const slot = this.slot;
 		this.slot = null;
-		const target = into ?? this.sections.find((s) => s.id === slot?.section) ?? this.cardSection();
-		const node = super.addCard(type, init, target);
-		if (node && slot && slot.section === target.id && kindOf(target) === 'grid') {
-			setCell(node, this.bp, { ...cellOf(node, this.bp), x: slot.x, y: slot.y });
-			arrange(target, this.bp, node.id);
+		const target =
+			this.sections.find((section) => section.id === slot?.section && holdsCards(section)) ??
+			this.cardSection();
+		const id = `e${Date.now().toString(36)}${target.children?.length ?? 0}`;
+		(target.children ??= []).push({
+			id,
+			kind: 'leaf',
+			content: { ...contentOf(entry), ...init },
+			...(entry.view === 'button' && { presentation: { $type: 'page.atmo.presentation#button' } }),
+			...(entry.view === 'heading' && {
+				presentation: { $type: 'page.atmo.presentation#heading' },
+				style: { surface: 'transparent' }
+			})
+		});
+		const node = target.children.at(-1)!;
+		if (entry.view === 'image') this.uploads[id] = demoImage();
+		if (kindOf(target) === 'grid') {
+			for (const bp of ['default', 'wide'] as const) {
+				const cols = columns(target, bp);
+				const here = slot && bp === this.bp ? slot : undefined;
+				// A place that was drawn with a size gives it to the element.
+				const sized = here && here.width > 1 ? here : undefined;
+				const width = Math.min(sized?.width ?? entry.size[0], cols);
+				const height = sized?.height ?? entry.size[1];
+				const cells = target.children.slice(0, -1).map((child) => cellOf(child, bp));
+				const at = here ?? freeSlot(cells, cols, width, height);
+				setCell(node, bp, { x: Math.min(at.x, cols - width), y: at.y, width, height });
+				if (here) arrange(target, bp, id);
+			}
 		}
+		// An element that shows nothing yet opens its settings.
+		this.select(
+			id,
+			entry.fields.some((field) => field.required && !node.content?.[field.key])
+		);
 		return node;
 	}
 	override remove(id: string) {
