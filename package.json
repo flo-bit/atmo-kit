@@ -147,6 +147,14 @@
 		},
 		"./page-theme/fonts/*.css": "./dist/page/theme/fonts/*.css",
 		"./page.css": "./dist/page/page.css",
+		"./page": {
+			"types": "./dist/page/index.d.ts",
+			"default": "./dist/page/index.js"
+		},
+		"./page-editor/core": {
+			"types": "./dist/page/editor/core/index.d.ts",
+			"default": "./dist/page/editor/core/index.js"
+		},
 		"./theme.css": "./dist/theme.css"
 	},
 	"peerDependencies": {
