@@ -100,6 +100,8 @@ configure its bundler for. The packages are dev dependencies; after updating the
 - `src/lib/index.ts` and the entry files declared in `package.json`: public API.
 - `src/playground/` and `src/routes/`: local catalog, fixtures, and examples; not published.
 - `src/tests/`: unit, component, and end-to-end tests.
+- `src/lib/page/`: the page.atmo entries (`page-*`, `page.css`), out of the main entry and of
+  `theme.css`'s Tailwind sources.
 - `scripts/test-*-package.mjs`: built-package tests.
 - `docs/`: component inventory and integration guides.
 

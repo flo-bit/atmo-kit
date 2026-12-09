@@ -3,6 +3,8 @@
 
 /* Resolve relative to this stylesheet in src/lib or the packaged dist directory. */
 @source './';
+/* Page code ships its own sources: `@atmo-dev/kit/page.css`. */
+@source not './page';
 
 /* Explicit document modes win; without one, follow the browser preference. */
 @custom-variant dark {

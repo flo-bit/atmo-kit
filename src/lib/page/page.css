@@ -1,0 +1,5 @@
+/*
+ * Tailwind sources for the page.atmo renderer and editor (`@atmo-dev/kit/page*`). `theme.css` skips
+ * this directory, so only apps that show pages import this file, after `theme.css`.
+ */
+@source './';
