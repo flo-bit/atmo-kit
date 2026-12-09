@@ -1,5 +1,12 @@
 # @atmo-dev/kit
 
+## 0.35.0
+
+### Minor Changes
+
+- 4e11a80: Depends on `@atcute/lexicons` 3 (was 2), so apps on lexicons 3 get one copy. Kit's behaviour is unchanged. Runtime dependencies updated: tiptap 3.35, bits-ui 2.24, valibot 1.6, emoji-picker-element 1.30, hls.js, tailwind-merge and `@atcute/bluesky-richtext-parser`.
+- 1c7833d: Groups: a `photos` content tab (`GroupContentTab`, `GROUP_CONTENT_TABS`, between events and articles), `GroupGalleries` (a group's galleries as a grid) and `GroupGalleryEditor` (title, description, photos in order with alt text). `GroupTabSettings` takes `membersOnly`, the tabs that get no "Anyone can read" choice.
+
 ## 0.34.0
 
 ### Minor Changes
