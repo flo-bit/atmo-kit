@@ -266,7 +266,7 @@
 		"bits-ui": "^2.24.0",
 		"canvas-confetti": "^1.9.4",
 		"clsx": "^2.1.1",
-		"emoji-picker-element": "^1.30.0",
+		"emoji-picker-element": "1.30.0",
 		"esm-env": "^1.2.2",
 		"h3-js": "^4.5.0",
 		"highlight.js": "~11.11.2",

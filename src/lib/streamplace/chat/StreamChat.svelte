@@ -443,7 +443,7 @@
 	customAnchor={reacting?.anchor}
 	side={reacting?.beside ? 'left' : 'top'}
 	align="start"
-	class="p-0"
+	class="overflow-hidden p-0"
 	aria-label="React with an emoji"
 >
 	{#snippet trigger({ props })}<span {...props} hidden></span>{/snippet}

@@ -10,6 +10,9 @@
 		disabled?: boolean;
 		/** Makes the item a link. `onselect` still runs. */
 		href?: string;
+		/** For a link, e.g. `_blank`; `rel` defaults to `noopener noreferrer` then. */
+		target?: string;
+		rel?: string;
 		/** Runs when the item is chosen; the menu closes after it. */
 		onselect?: () => void;
 		/** For typeahead when the label is not plain text. */
@@ -32,6 +35,8 @@
 		destructive = false,
 		disabled = false,
 		href,
+		target,
+		rel,
 		onselect,
 		textValue,
 		'aria-label': ariaLabel,
@@ -42,8 +47,9 @@
 	const classes = $derived(
 		cn(
 			// The look of AccountMenu's items before this component: a ghost button, full width.
-			'flex min-h-11 w-full cursor-pointer touch-manipulation items-center gap-3 rounded-(--atmo-radius-button) border border-transparent px-3 py-2 text-left text-sm leading-snug font-medium no-underline outline-none select-none [&_svg]:shrink-0',
+			'flex min-h-11 w-full cursor-pointer touch-manipulation items-center gap-3 rounded-(--atmo-radius-button) border border-transparent px-3 py-2 text-left text-sm leading-snug font-medium no-underline select-none [&_svg]:shrink-0',
 			focus,
+			'focus-visible:-outline-offset-2',
 			'transition-colors duration-(--atmo-duration) motion-reduce:transition-none',
 			'data-highlighted:bg-[color-mix(in_srgb,var(--base-100)_75%,var(--base-200))] dark:data-highlighted:bg-base-950',
 			'data-disabled:cursor-default data-disabled:opacity-45',
@@ -56,7 +62,14 @@
 <DropdownMenu.Item {disabled} onSelect={() => onselect?.()} {textValue}>
 	{#snippet child({ props })}
 		{#if href !== undefined && !disabled}
-			<a {...props} {href} aria-label={ariaLabel} class={classes}>
+			<a
+				{...props}
+				{href}
+				{target}
+				rel={rel ?? (target === '_blank' ? 'noopener noreferrer' : undefined)}
+				aria-label={ariaLabel}
+				class={classes}
+			>
 				{#if icon}<Icon
 						img={icon}
 						size={20}

@@ -200,7 +200,13 @@
 					{LIMIT - length}
 				</span>
 			{/if}
-			<Popover bind:open={emojiOpen} side="top" align="end" class="p-0" aria-label="Emoji">
+			<Popover
+				bind:open={emojiOpen}
+				side="top"
+				align="end"
+				class="overflow-hidden p-0"
+				aria-label="Emoji"
+			>
 				{#snippet trigger({ props })}
 					<button
 						{...props}

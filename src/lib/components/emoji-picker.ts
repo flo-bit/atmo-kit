@@ -22,7 +22,7 @@ input.search:focus-visible { border-color: var(--outline-color); outline: 2px so
 .emoji, button.emoji { border-radius: var(--atmo-radius-control, 0.625rem); transition: background-color var(--atmo-duration, 120ms); }
 .skintone-button-wrapper { background: transparent; }
 .skintone-list {
-	inset-inline-end: 0.375rem; top: -0.25rem; padding: 0.25rem;
+	inset-inline-end: 0.375rem; top: 0; padding: 0.25rem;
 	background: var(--background); border: 1px solid var(--border-color);
 	border-radius: var(--atmo-radius-control, 0.625rem); box-shadow: var(--kit-shadow);
 }
@@ -77,4 +77,39 @@ export function neighbour(from: HTMLElement, key: string): HTMLElement | undefin
 		if (d < distance) [best, distance] = [item, d];
 	}
 	return best;
+}
+
+// Keeps one emoji per list (the grid, the favourites) in the Tab order: the last one focused
+// there, or the first. Lists re-render on category changes and searches; this follows them.
+export function rove(root: ShadowRoot): () => void {
+	const lists = [...root.querySelectorAll<HTMLElement>('.tabpanel, .favorites')];
+	const current = new Map<HTMLElement, HTMLElement>();
+	const update = (list: HTMLElement) => {
+		const items = list.querySelectorAll<HTMLElement>('button.emoji');
+		const chosen = current.get(list);
+		const stop = chosen && list.contains(chosen) ? chosen : items[0];
+		for (const item of items) item.tabIndex = item === stop ? 0 : -1;
+	};
+	// The grid's scroll container is a Tab stop of its own in the picker; the emoji are enough.
+	root.querySelector<HTMLElement>('.tabpanel')?.setAttribute('tabindex', '-1');
+	const focusin = (event: Event) => {
+		const item = event.target;
+		if (!(item instanceof HTMLElement) || !item.matches('button.emoji')) return;
+		const list = lists.find((list) => list.contains(item));
+		if (!list) return;
+		current.set(list, item);
+		update(list);
+	};
+	const observer = new MutationObserver((records) => {
+		for (const list of lists) if (records.some(({ target }) => list.contains(target))) update(list);
+	});
+	for (const list of lists) {
+		update(list);
+		observer.observe(list, { childList: true, subtree: true });
+	}
+	root.addEventListener('focusin', focusin);
+	return () => {
+		observer.disconnect();
+		root.removeEventListener('focusin', focusin);
+	};
 }
