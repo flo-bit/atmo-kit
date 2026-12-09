@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { PostComposer, PostComposerDialog } from '#lib/index.js';
 
-	// A page for src/tests/composer-scroll.e2e.ts: inline composers, one capped, in a page long
+	// A page for src/tests/composer-scroll.e2e.ts: composers in the page, one capped, in a page long
 	// enough to scroll, and the dialog composer.
 	let open = $state(false);
 </script>
@@ -18,6 +18,9 @@
 			text={'Line\n'.repeat(30)}
 			onsubmit={async () => {}}
 		/>
+	</div>
+	<div class="mt-8" data-testid="default">
+		<PostComposer onsubmit={async () => {}} />
 	</div>
 	<div class="h-[150vh]"></div>
 </div>

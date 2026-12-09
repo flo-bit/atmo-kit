@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { browserLanguage } from '../../social/composer.js';
+	import { cn } from '../../utils.js';
 	import Modal from '../Modal.svelte';
 	import PostComposer, { type PostComposerProps } from './PostComposer.svelte';
 
@@ -60,6 +61,7 @@
 		bind:this={composer}
 		autofocus
 		{...rest}
+		class={cn('[&_[data-composer-scroll]]:overscroll-contain', rest.class)}
 		bind:languages
 		bind:replyRules
 		bind:allowQuotes

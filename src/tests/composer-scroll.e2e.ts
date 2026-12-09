@@ -1,7 +1,9 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Locator } from '@playwright/test';
 import { openPage } from './e2e-helpers.js';
 
 const FIXTURE = '/components/fixtures/composer-scroll';
+const scrollArea = (scope: Locator) => scope.locator('[data-composer-scroll]');
+const overscroll = (area: Locator) => area.evaluate((e) => getComputedStyle(e).overscrollBehaviorY);
 
 test('the wheel over an inline composer scrolls the page', async ({ page }) => {
 	await openPage(page, FIXTURE);
@@ -12,12 +14,17 @@ test('the wheel over an inline composer scrolls the page', async ({ page }) => {
 	const before = await page.evaluate(() => scrollY);
 	await page.mouse.wheel(0, 300);
 	await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(before + 200);
-	await page.screenshot({ path: 'test-results/composer-scroll-inline.png' });
+});
+
+test('composers in the page do not contain scroll', async ({ page }) => {
+	await openPage(page, FIXTURE);
+	expect(await overscroll(scrollArea(page.getByTestId('inline')))).toBe('auto');
+	expect(await overscroll(scrollArea(page.getByTestId('default')))).toBe('auto');
 });
 
 test('a capped inline composer scrolls itself, then the page', async ({ page }) => {
 	await openPage(page, FIXTURE);
-	const area = page.getByTestId('capped').locator('.overflow-y-auto').first();
+	const area = scrollArea(page.getByTestId('capped'));
 	await area.scrollIntoViewIfNeeded();
 	expect(await area.evaluate((e) => e.scrollHeight > e.clientHeight)).toBe(true);
 	const box = (await area.boundingBox())!;
@@ -32,16 +39,17 @@ test('a capped inline composer scrolls itself, then the page', async ({ page }) 
 	await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(before + 200);
 });
 
-test('the wheel over the dialog composer does not scroll the page', async ({ page }) => {
+test('the dialog composer contains scroll', async ({ page }) => {
 	await openPage(page, FIXTURE);
 	await page.getByRole('button', { name: 'New post' }).click();
-	const editor = page.getByRole('dialog').getByRole('textbox', { name: 'Post text' });
+	const dialog = page.getByRole('dialog');
+	const editor = dialog.getByRole('textbox', { name: 'Post text' });
 	await expect(editor).toBeVisible();
+	expect(await overscroll(scrollArea(dialog))).toBe('contain');
 	const box = (await editor.boundingBox())!;
 	await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
 	const before = await page.evaluate(() => scrollY);
 	await page.mouse.wheel(0, 300);
 	await page.waitForTimeout(300);
 	expect(await page.evaluate(() => scrollY)).toBe(before);
-	await page.screenshot({ path: 'test-results/composer-scroll-dialog.png' });
 });
