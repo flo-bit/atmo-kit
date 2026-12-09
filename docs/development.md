@@ -101,7 +101,9 @@ configure its bundler for. The packages are dev dependencies; after updating the
 - `src/playground/` and `src/routes/`: local catalog, fixtures, and examples; not published.
 - `src/tests/`: unit, component, and end-to-end tests.
 - `src/lib/page/`: the page.atmo entries (`page-*`, `page.css`), out of the main entry and of
-  `theme.css`'s Tailwind sources.
+  `theme.css`'s Tailwind sources. `theme.css` lists every other directory with a glob, since
+  `@source not` would also apply to `page.css`; a new top-level directory starting with `page` needs
+  care.
 - `scripts/test-*-package.mjs`: built-package tests.
 - `docs/`: component inventory and integration guides.
 

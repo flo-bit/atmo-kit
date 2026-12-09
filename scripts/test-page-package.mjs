@@ -1,10 +1,32 @@
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync } from 'node:fs';
+import {
+	cpSync,
+	existsSync,
+	mkdirSync,
+	mkdtempSync,
+	readFileSync,
+	rmSync,
+	symlinkSync,
+	writeFileSync
+} from 'node:fs';
+import { createRequire } from 'node:module';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import test from 'node:test';
+import { fileURLToPath } from 'node:url';
+
+const require = createRequire(import.meta.url);
 
 // The page.atmo entries, as published: plain Node, no Vite, Svelte loader or DOM.
 // Later entries (page, page-sources, page-load, page-editor/core) join PURE_ENTRIES as they land.
 const PURE_ENTRIES = { 'page-theme': '../dist/page/theme/index.js' };
+
+/**
+ * Module specifiers in built code: `… from '…'` (imports and re-exports, also across lines),
+ * `import '…'` and `import('…')`.
+ */
+const specifiers = (source) =>
+	[...source.matchAll(/(?:\bfrom\s*|\bimport\s*\(?\s*)['"]([^'"]+)['"]/g)].map((match) => match[1]);
 
 /** Every module an entry reaches through static and dynamic relative imports. */
 function graph(entry) {
@@ -14,16 +36,13 @@ function graph(entry) {
 		if (visited.has(url.href) || !existsSync(url)) return;
 		const source = readFileSync(url, 'utf8');
 		visited.set(url.href, source);
-		for (const [, specifier] of source.matchAll(/(?:from\s*|import\s*\(?\s*)['"]([^'"]+)['"]/g)) {
+		for (const specifier of specifiers(source)) {
 			if (specifier.startsWith('.')) visit(new URL(specifier, url));
 		}
 	}
 	visit(new URL(entry, import.meta.url));
 	return visited;
 }
-
-const specifiers = (source) =>
-	[...source.matchAll(/(?:from\s*|import\s*\(?\s*)['"]([^'"]+)['"]/g)].map((match) => match[1]);
 
 test('the pure page entries load in plain Node', async () => {
 	const { resolveTheme, themeToCss, themeAttributes, nodeColorVars, fonts } =
@@ -56,15 +75,57 @@ test('every theme font has a stylesheet behind its export', () => {
 	for (const id of ['geist', 'geist-mono', 'nunito', 'source-serif-4', 'all']) {
 		const url = new URL(`../dist/page/theme/fonts/${id}.css`, import.meta.url);
 		assert.ok(existsSync(url), `${id}.css`);
-		assert.doesNotMatch(readFileSync(url, 'utf8'), /https?:/);
+		const css = readFileSync(url, 'utf8');
+		assert.doesNotMatch(css, /https?:/);
+		// Every @import resolves: a sibling sheet, or a fontsource file the kit depends on.
+		for (const [, target] of css.matchAll(/@import '([^']+)';/g)) {
+			const resolved = target.startsWith('.')
+				? fileURLToPath(new URL(target, url))
+				: require.resolve(target);
+			assert.ok(existsSync(resolved), `${id}.css imports ${target}`);
+		}
 	}
 });
 
-test('page code stays out of the main entry and the kit theme’s Tailwind sources', () => {
+test('page code stays out of the main entry', () => {
 	const main = graph('../dist/index.js');
 	for (const href of main.keys()) assert.doesNotMatch(href, /\/dist\/page\//, href);
-	const theme = readFileSync(new URL('../dist/theme.css', import.meta.url), 'utf8');
-	assert.match(theme, /@source not '\.\/page';/);
-	const page = readFileSync(new URL('../dist/page/page.css', import.meta.url), 'utf8');
-	assert.match(page, /@source '\.\/';/);
+});
+
+/** The utilities Tailwind generates for an app stylesheet in `root`. */
+async function compileApp(root, css) {
+	const { compile } = await import('@tailwindcss/node');
+	const { Scanner } = await import('@tailwindcss/oxide');
+	const compiler = await compile(css, { base: root, onDependency() {} });
+	return compiler.build(new Scanner({ sources: compiler.sources }).scan());
+}
+
+test('page classes reach an app only through page.css', async () => {
+	// A copy outside node_modules: like a linked kit or the kit's own site, where a global
+	// `@source not './page'` would also drop page.css's own source.
+	const root = mkdtempSync(join(tmpdir(), 'kit-page-css-'));
+	try {
+		symlinkSync(
+			fileURLToPath(new URL('../node_modules', import.meta.url)),
+			join(root, 'node_modules')
+		);
+		const dist = join(root, 'dist');
+		cpSync(fileURLToPath(new URL('../dist', import.meta.url)), dist, { recursive: true });
+		// Sentinels: a class in page code, and one in a non-page directory whose name starts with `pag`.
+		writeFileSync(join(dist, 'page/theme/sentinel.js'), "export const c = 'grid-cols-[17]';");
+		mkdirSync(join(dist, 'pages-sentinel'));
+		writeFileSync(join(dist, 'pages-sentinel/x.js'), "export const c = 'grid-cols-[19]';");
+		const app = (page) =>
+			`@import 'tailwindcss';\n@import './dist/theme.css';\n${page ? "@import './dist/page/page.css';\n" : ''}`;
+
+		const without = await compileApp(root, app(false));
+		assert.doesNotMatch(without, /grid-cols-\\\[17\\\]/, 'page class without page.css');
+		assert.match(without, /grid-cols-\\\[19\\\]/, 'non-page directory scanned');
+		assert.match(without, /\.inline-flex\b/, 'kit components scanned');
+
+		const withPage = await compileApp(root, app(true));
+		assert.match(withPage, /grid-cols-\\\[17\\\]/, 'page class with page.css');
+	} finally {
+		rmSync(root, { recursive: true, force: true });
+	}
 });
