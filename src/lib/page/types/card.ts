@@ -140,10 +140,13 @@ export interface SettingsProps<Settings> {
 }
 
 /**
- * One card type. `Settings` is the editor's view of a node; `Data` what `load` returns (JSON);
- * `Live` what `live.load` returns.
+ * The pure half of a card type: matching, loading, settings and creation, without the Svelte
+ * parts. E3 (step 8a) builds these; a `CardType` adds `view` and `settings` to one.
+ *
+ * Decision (E1 follow-up): named now so the pure halves can be written, tested and imported from
+ * `page-editor/core` before any view exists. Registries hold full `CardType`s.
  */
-export interface CardType<Settings = Record<string, unknown>, Data = unknown, Live = unknown> {
+export interface PureCardType<Settings = Record<string, unknown>, Data = unknown, Live = unknown> {
 	/** Unique in a registry: 'link', 'spotify', 'github-profile' … */
 	type: string;
 	/** Whether a node belongs to this type: content `$type`, presentation, embed provider, source shape. */
@@ -164,17 +167,12 @@ export interface CardType<Settings = Record<string, unknown>, Data = unknown, Li
 		every?: number;
 	};
 
-	/** The view, loaded lazily. Heavy dependencies are imported inside it, never at module top. */
-	view: () => Promise<{ default: Component<CardViewProps<Data, Live>> }>;
-
 	/** Settings of a node. Total: never throws, unknown fields are ignored. */
 	read(node: PageNode): Settings;
 	/** The node fields these settings decide, or why they cannot be stored (shown to the person). */
 	write(settings: Settings, ctx: WriteContext): NodePatch | { error: string };
 	/** The default settings UI. Where it appears is the editor UI's choice. */
 	fields?: SettingsField<Settings>[];
-	/** Escape hatch for the few types that need their own (Draw, Map, Photo gallery). Wins over `fields`. */
-	settings?: () => Promise<{ default: Component<SettingsProps<Settings>> }>;
 
 	/** How new nodes of this type start. Absent: the type is never offered in the add menu. */
 	create?: {
@@ -219,6 +217,21 @@ export interface CardType<Settings = Record<string, unknown>, Data = unknown, Li
 	};
 }
 
+/**
+ * One card type: its pure half plus the lazy Svelte parts. `Settings` is the editor's view of a
+ * node; `Data` what `load` returns (JSON); `Live` what `live.load` returns.
+ */
+export interface CardType<
+	Settings = Record<string, unknown>,
+	Data = unknown,
+	Live = unknown
+> extends PureCardType<Settings, Data, Live> {
+	/** The view, loaded lazily. Heavy dependencies are imported inside it, never at module top. */
+	view: () => Promise<{ default: Component<CardViewProps<Data, Live>> }>;
+	/** Escape hatch for the few types that need their own (Draw, Map, Photo gallery). Wins over `fields`. */
+	settings?: () => Promise<{ default: Component<SettingsProps<Settings>> }>;
+}
+
 /** Origins a card type needs, per CSP directive. Exact origins (`https://www.youtube.com`), no paths. */
 export interface CardCsp {
 	frame?: string[];
@@ -235,6 +248,10 @@ export interface CardCsp {
  */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export type AnyCardType = CardType<any, any, any>;
+
+/** A pure card half of unknown settings, data and live types (see `AnyCardType`). */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export type AnyPureCardType = PureCardType<any, any, any>;
 
 /** What a node renders as and how far it can be edited. */
 export type CardMatch =

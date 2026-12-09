@@ -11,6 +11,9 @@ import type {
 	NodePatch,
 	PageDocument,
 	PageHost,
+	ImageHooks,
+	LoadPageOptions,
+	NodeLoader,
 	PageNode,
 	SaveResult,
 	SettingsField
@@ -20,6 +23,7 @@ import type {
 	CommandOutcome,
 	Commands,
 	PageEditor,
+	PureCardType,
 	Selection
 } from '../lib/page/editor/core/index.js';
 
@@ -183,5 +187,55 @@ describe('page.atmo shared types', () => {
 		void run;
 		const call: CommandCall = { name: 'removeNode', args: { page: 'p', node: 'n' } };
 		expect(call.name).toBe('removeNode');
+
+		// The inverses of removePage and setCell.
+		const undoRemove: CommandCall[] = [
+			{ name: 'restorePage', args: { rkey: 'r', page: {} as never, cid: 'bafy', index: 0 } },
+			{
+				name: 'setCells',
+				args: { page: 'p', arrangement: 'wide', cells: [{ node: 'n', cell: null }] }
+			}
+		];
+		expect(undoRemove).toHaveLength(2);
+	});
+
+	it('types the follow-ups: pure halves, image hooks, old loaders', () => {
+		// A pure half needs no view; a full card type is a pure half.
+		const pure: PureCardType<LinkSettings> = {
+			type: linkCard.type,
+			level: linkCard.level,
+			match: linkCard.match,
+			read: linkCard.read,
+			write: linkCard.write,
+			meta: linkCard.meta
+		};
+		expectTypeOf(linkCard).toExtend<PureCardType<LinkSettings>>();
+		expectTypeOf(pure).not.toHaveProperty('view');
+
+		const hooks: ImageHooks = {
+			blobUrl: () => '',
+			copyOwnBlob: async () => ({ refused: 'unsafe' }),
+			prepare: async (image) => ({ bytes: image })
+		};
+		// @ts-expect-error refusal reasons are a closed set
+		const badRefusal: ImageHooks['copyOwnBlob'] = async () => ({ refused: 'nope' });
+		void badRefusal;
+
+		const loader: NodeLoader = {
+			id: 'upcomingRsvps',
+			match: (node) => node.content?.$type === 'page.atmo.content#view',
+			load: async (_node, ctx) => ({
+				data: [],
+				deps: [
+					{
+						dep: { kind: 'records', did: ctx.did, collection: 'community.lexicon.calendar.rsvp' },
+						status: 'ok'
+					}
+				]
+			})
+		};
+		const options: LoadPageOptions = { loaders: [loader] };
+		expect(options.loaders?.[0].id).toBe('upcomingRsvps');
+		expect(typeof hooks.prepare).toBe('function');
 	});
 });

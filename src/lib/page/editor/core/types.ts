@@ -52,10 +52,23 @@ export interface Commands {
 	/** Move a node to another parent, position or page. In a grid, use `setCell` for its cell. */
 	moveNode: { page: string; node: string; toPage?: string; parent?: string; index: number };
 	/**
-	 * Place a node in one arrangement of its grid. The core fixes collisions; the inverse restores
-	 * every node it moved.
+	 * Place a node in one arrangement of its grid. The core fixes collisions; the inverse is one
+	 * `setCells` with the old cells of every node it moved.
 	 */
 	setCell: { page: string; node: string; arrangement: Arrangement; cell: GridCell };
+	/**
+	 * Set cells exactly as given, without fixing collisions. For inverses of `setCell` and of
+	 * layout changes (`mirrorLayout`), so undo restores the grid exactly. `cell: null` removes
+	 * the node's cell in that arrangement (a `wide` cell it did not have).
+	 *
+	 * Decision (E1 follow-up): a raw command rather than `replaceNode` per node, so an undo touches
+	 * only placements and keeps edits made to the nodes' content in between.
+	 */
+	setCells: {
+		page: string;
+		arrangement: Arrangement;
+		cells: { node: string; cell: GridCell | null }[];
+	};
 	/** New settings for a node's card type: the core runs `write` and applies the difference. */
 	editCard: { page: string; node: string; settings: unknown };
 	/** The node's look: surface, colour, rotation, width, and its caption (`label`). */
@@ -73,7 +86,25 @@ export interface Commands {
 	moveSection: { page: string; section: string; index: number };
 	/** A new page. `rkey` is a fresh TID. */
 	addPage: { rkey: string; page: PageRecordValue; index?: number };
+	/**
+	 * Remove a page: it leaves `doc.pages`, its tasks are dropped, and it goes into `doc.deleted`
+	 * when it is stored. The inverse is `restorePage`.
+	 */
 	removePage: { rkey: string };
+	/**
+	 * Put a removed page back as it was: its stored `cid`, its position and its tasks, and take it
+	 * out of `doc.deleted`, so the save neither deletes it nor writes it as new.
+	 *
+	 * Decision (E1 follow-up): its own command, not an `addPage` with a `cid`, because `addPage`
+	 * stays the command for new pages and never claims a stored CID.
+	 */
+	restorePage: {
+		rkey: string;
+		page: PageRecordValue;
+		cid: string | null;
+		index: number;
+		tasks?: PageTask[];
+	};
 	setPage: {
 		rkey: string;
 		patch: Patch<

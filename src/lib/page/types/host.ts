@@ -75,11 +75,35 @@ export interface ImageHooks {
 	/** Bytes of an external image for upload; null when refused or unreachable. Absent: pasted image URLs stay links. */
 	fetchExternal?(url: string): Promise<Blob | null>;
 	/**
-	 * Re-type (`image`) or copy (`video`) a blob of the signed-in account's own PDS. Null when
-	 * refused. Absent: skipped, the node keeps its link.
+	 * Re-type (`image`) or copy (`video`) a blob of the signed-in account's own PDS. A refusal
+	 * returns its reason, which `SaveResult.simplified` reports; the node keeps its link. Throw
+	 * only for failures the save must stop on (signed out, offline). Absent: skipped as `missing`.
+	 *
+	 * Decision (E1 follow-up): `{ refused }` as Blento's `WriteIO.copyOwnBlob` returns today, so
+	 * `write.test.ts` ports unchanged. `null` stays accepted and means `rejected`.
 	 */
-	copyOwnBlob?(opts: { cid: string; as: 'image' | 'video' }): Promise<BlobRef | null>;
+	copyOwnBlob?(opts: {
+		cid: string;
+		as: 'image' | 'video';
+	}): Promise<BlobRef | { refused: CopyRefusal } | null>;
+	/**
+	 * Shrink and measure a raster image before upload (Blento: a canvas resize). Return the input
+	 * when it can't or shouldn't (SVG, GIF, unreadable). Never throws. Absent: uploaded as is,
+	 * without an aspect ratio unless the task has one.
+	 *
+	 * Decision (E1 follow-up): browser work, so it is a host hook rather than kit code (the core
+	 * runs in Node too).
+	 */
+	prepare?(image: Blob): Promise<{ bytes: Blob; aspectRatio?: { width: number; height: number } }>;
 }
+
+/**
+ * Why a blob of the owner's repository could not be copied (`ImageHooks.copyOwnBlob`).
+ * - `missing`: no such blob. `unsupported`: not a type that can be re-typed. `unsafe`: an SVG
+ *   that fails `isSafeSvg`. `tooLarge`: over the cap. `rejected`: the PDS refused the upload.
+ *   `failed`: the server could not do the copy (a video only; repeating would fail again).
+ */
+export type CopyRefusal = 'missing' | 'unsupported' | 'unsafe' | 'tooLarge' | 'rejected' | 'failed';
 
 /**
  * Optional index reads (Blento: Contrail), tried before the PDS.

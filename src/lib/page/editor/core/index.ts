@@ -6,7 +6,9 @@ export type * from './types.js';
 export type { PageDocument, PageTask, StoredPage, StoredRecord } from '../../types/records.js';
 export type { SaveError, SaveResult, SimplifiedTask } from '../../types/save.js';
 export type {
+	AnyPureCardType,
 	NodePatch,
+	PureCardType,
 	SettingsField,
 	SettingsFieldKind,
 	SettingsProps,
