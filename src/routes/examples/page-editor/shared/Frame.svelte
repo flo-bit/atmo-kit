@@ -9,6 +9,7 @@
 		ed,
 		title,
 		preview = false,
+		takesOver = false,
 		class: className,
 		children
 	}: {
@@ -16,13 +17,15 @@
 		title: string;
 		/** The variant sets the grid size itself (it has its own preview). */
 		preview?: boolean;
+		/** The variant decides itself what counts as a touch screen. */
+		takesOver?: boolean;
 		class?: string;
 		children: Snippet;
 	} = $props();
 
 	const phone = new MediaQuery('(width < 40rem)', false);
 	$effect(() => {
-		ed.phone = phone.current;
+		if (!takesOver) ed.phone = phone.current;
 		if (!preview) ed.bp = phone.current ? 'default' : 'wide';
 	});
 
@@ -55,10 +58,14 @@
 	{#if ed.undo}
 		<div
 			role="status"
-			class="fixed bottom-24 left-1/2 z-40 flex -translate-x-1/2 items-center gap-1 rounded-ui border border-base-300 bg-base-50 py-1 pr-1 pl-4 text-[.8125rem] whitespace-nowrap dark:border-base-800 dark:bg-base-900"
+			class="fixed bottom-24 left-1/2 z-40 flex min-h-10 -translate-x-1/2 items-center gap-1 rounded-ui border border-base-300 bg-base-50 py-1 pr-1 pl-4 text-[.8125rem] whitespace-nowrap dark:border-base-800 dark:bg-base-900"
 		>
 			{ed.undo.label}
-			<Button variant="link" size="sm" class="px-3" onclick={ed.undo.run}>Undo</Button>
+			{#if ed.undo.run}
+				<Button variant="link" size="sm" class="px-3" onclick={ed.undo.run}
+					>{ed.undo.action ?? 'Undo'}</Button
+				>
+			{:else}<span class="w-3"></span>{/if}
 		</div>
 	{/if}
 </div>

@@ -395,7 +395,7 @@ export class PageEditor {
 	bp = $state<Breakpoint>('wide');
 	/** Pictures picked in this session, by node. */
 	uploads = $state<Record<string, string>>({});
-	undo = $state<{ label: string; run: () => void } | null>(null);
+	undo = $state<{ label: string; action?: string; run?: () => void } | null>(null);
 	published = $state(false);
 	documents: { title: string; description?: string; date: string }[];
 	post: string;

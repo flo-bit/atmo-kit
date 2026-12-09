@@ -26,7 +26,8 @@
 		ed,
 		node,
 		text = false,
-		styled = false
+		styled = false,
+		fixed = false
 	}: {
 		ed: PageEditor;
 		node: PageNode;
@@ -34,6 +35,8 @@
 		text?: boolean;
 		/** Show size and colour right away instead of behind "Style". */
 		styled?: boolean;
+		/** The node stays where it is: no moving, no deleting. */
+		fixed?: boolean;
 	} = $props();
 
 	const id = $props.id();
@@ -260,7 +263,7 @@
 				>Style</Button
 			>
 		{/if}
-		{#if where && !parent && kind !== 'profile'}
+		{#if where && !parent && kind !== 'profile' && !fixed}
 			<IconButton
 				size="sm"
 				label="Move up"
@@ -276,7 +279,7 @@
 				><Icon img={ArrowDown} size={16} /></IconButton
 			>
 		{/if}
-		{#if kind !== 'profile'}
+		{#if kind !== 'profile' && !fixed}
 			<IconButton size="sm" label="Delete" class="red ml-auto" onclick={() => ed.remove(node.id)}
 				><Icon img={Trash2} size={16} /></IconButton
 			>

@@ -4,6 +4,11 @@
 
 	const variants = [
 		{
+			path: '/examples/page-editor/v3',
+			name: 'v3 · The finished prototype',
+			text: 'Variant A with the decisions made: one + with Elements, Sections and Page, a marked current section, one section by default, and a sidebar for structure.'
+		},
+		{
 			path: '/examples/page-editor/a',
 			name: 'A · Inline',
 			text: 'The page is the editor: click a card and its settings open next to it, as a sheet on a phone. One small bar adds things and changes the look.'
