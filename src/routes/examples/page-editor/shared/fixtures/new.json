@@ -1,0 +1,64 @@
+{
+	"did": "did:plc:newfixture2345abcdefghij",
+	"handle": "mika.example.com",
+	"blobs": {},
+	"records": [
+		{
+			"uri": "at://did:plc:newfixture2345abcdefghij/page.atmo.site/self",
+			"value": {
+				"$type": "page.atmo.site",
+				"home": "at://did:plc:newfixture2345abcdefghij/page.atmo.page/3mfx2dddddd2a",
+				"theme": {
+					"preset": "classic-1",
+					"scheme": "auto",
+					"accent": { "r": 246, "g": 51, "b": 154, "name": "pink" },
+					"base": { "r": 113, "g": 113, "b": 123, "name": "zinc" },
+					"bodyFont": { "generic": "sans" },
+					"headingFont": { "generic": "sans" },
+					"cardRadius": "xl",
+					"buttonRadius": "xl",
+					"surface": "flat",
+					"density": "normal"
+				}
+			}
+		},
+		{
+			"uri": "at://did:plc:newfixture2345abcdefghij/page.atmo.page/3mfx2dddddd2a",
+			"value": {
+				"$type": "page.atmo.page",
+				"site": "at://did:plc:newfixture2345abcdefghij/page.atmo.site/self",
+				"path": "/",
+				"preset": "bento",
+				"sections": [
+					{
+						"id": "profile",
+						"kind": "leaf",
+						"preset": "profile",
+						"content": { "$type": "page.atmo.content#profile" },
+						"presentation": { "$type": "page.atmo.presentation#profile", "position": "top" }
+					},
+					{
+						"id": "grid",
+						"kind": "container",
+						"preset": "grid",
+						"layout": {
+							"$type": "page.atmo.layout#grid",
+							"default": { "columns": 4 },
+							"wide": { "columns": 8 },
+							"rows": "square"
+						},
+						"children": []
+					}
+				]
+			}
+		},
+		{
+			"uri": "at://did:plc:newfixture2345abcdefghij/app.bsky.actor.profile/self",
+			"value": {
+				"$type": "app.bsky.actor.profile",
+				"displayName": "Mika Sato",
+				"description": "Ceramics and slow mornings in Kyoto."
+			}
+		}
+	]
+}
