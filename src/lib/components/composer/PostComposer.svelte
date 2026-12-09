@@ -439,7 +439,8 @@
 		</div>
 	{/if}
 
-	<div class="min-h-0 flex-1 overflow-y-auto overscroll-contain {inline ? 'pt-1' : 'px-4 pt-2'}">
+	<!-- The wheel goes on to the page past its edges; PostComposerDialog contains it. -->
+	<div data-composer-scroll class="min-h-0 flex-1 overflow-y-auto {inline ? 'pt-1' : 'px-4 pt-2'}">
 		{#if replyTo}
 			<div class="mb-3 flex gap-3 border-b pb-3 {line}">
 				{#if author}<span class="w-10 shrink-0"></span>{/if}
