@@ -1,32 +1,36 @@
 <script lang="ts">
-	// The one place things are added from. Type to search everything, paste an address to get the
-	// element it is, or browse: the common elements first, then the other groups. What it offers
-	// is the host's list of element types.
-	import { Button, Icon, Input, Tabs, ToggleGroup, ToggleGroupItem } from '#lib';
-	import { CornerDownLeft, FilePlus, type IconNode } from '@sketchyicons/svelte';
+	// What the three add buttons open. Elements: search with other names, paste a link to get the
+	// element it is, or browse every group in one list. Sections: the section types, or the switch
+	// that allows several. Page: a title.
+	import { Button, Checkbox, Icon, Input, Label } from '#lib';
+	import { CornerDownLeft, type IconNode } from '@sketchyicons/svelte';
 	import { looksLikeLink } from '../shared/editor.svelte.js';
 	import type { Editor } from './editor.svelte.js';
 	import { sectionTypes, type ElementType } from './registry.js';
+	import type { AddKind } from './AddButton.svelte';
 
 	let {
 		ed,
-		tab = $bindable('elements'),
+		kind,
 		ondone
-	}: { ed: Editor; tab?: string; ondone: () => void } = $props();
+	}: {
+		ed: Editor;
+		kind: AddKind;
+		/** Something was added; the chooser closes. */
+		ondone: () => void;
+	} = $props();
 
 	let query = $state('');
 	let active = $state(0);
 	let title = $state('');
+	let list = $state<HTMLElement>();
 	let fitting = $derived(ed.fitting);
-	let groups = $derived([...new Set(ed.elements.map((entry) => entry.meta.group))]);
-	let group = $state('');
-	let shownGroup = $derived(groups.includes(group) ? group : groups[0]);
-	let inGroup = $derived(ed.elements.filter((entry) => entry.meta.group === shownGroup));
-	let items = $derived([
-		{ value: 'elements', label: 'Elements' },
-		...(ed.several ? [{ value: 'sections', label: 'Sections' }] : []),
-		{ value: 'page', label: 'Page' }
-	]);
+	let groups = $derived(
+		[...new Set(ed.elements.map((entry) => entry.meta.group))].map((name) => ({
+			name,
+			entries: ed.elements.filter((entry) => entry.meta.group === name)
+		}))
+	);
 	const addSection = (id: string) =>
 		id === 'posts' || id === 'blog' || id === 'events'
 			? ed.addList(id)
@@ -62,7 +66,7 @@
 		};
 		// A name that starts with what was typed comes first.
 		const rank = (name: string) => (name.toLowerCase().startsWith(words[0]) ? 0 : 1);
-		const elements = ed.elements
+		return ed.elements
 			.filter((entry) => hit(entry.meta.name, `${entry.meta.keywords} ${entry.meta.group}`))
 			.sort(
 				(a, b) =>
@@ -77,179 +81,199 @@
 				disabled: !fitting.includes(entry),
 				run: () => void ed.addElement(entry)
 			}));
-		const sections = !ed.several
-			? []
-			: sectionTypes
-					.filter((type) => hit(type.name, `${type.keywords} section`))
-					.map((type) => ({
-						key: `section-${type.id}`,
-						name: type.name,
-						icon: type.icon,
-						hint: 'Section',
-						run: () => addSection(type.id)
-					}));
-		const page = hit('page', 'new site')
-			? [{ key: 'page', name: 'New page', icon: FilePlus, hint: '', run: () => void ed.addPage() }]
-			: [];
-		return [...elements, ...sections, ...page];
 	});
 	let usable = $derived(results.filter((result) => !result.disabled));
 	$effect(() => {
 		if (active >= usable.length) active = 0;
 	});
 
-	// Close first: adding selects the new thing, which may open its settings.
 	const done = (add: () => void) => {
-		ondone();
 		add();
-		// A new text is ready to type into.
-		setTimeout(() => {
-			const id = ed.selected ?? ed.currentId;
-			const added = document.querySelector<HTMLElement>(`[data-node="${id}"]`);
-			added?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
-			if (!ed.settingsOpen) added?.querySelector<HTMLElement>('[data-inline]')?.click();
-		}, 80);
+		ondone();
 	};
+	const jump = (name: string) =>
+		list
+			?.querySelector(`[data-group="${name}"]`)
+			?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+
+	/** Arrow keys move through the tiles as a grid; up from the first row goes back to search. */
+	function tileKeys(event: KeyboardEvent) {
+		const step = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -4, ArrowDown: 4 }[event.key];
+		if (!step || !list) return;
+		const tiles = [...list.querySelectorAll<HTMLElement>('[data-tile]:not(:disabled)')];
+		const at = tiles.indexOf(event.target as HTMLElement);
+		if (at < 0) return;
+		event.preventDefault();
+		const grid = (event.target as HTMLElement).closest<HTMLElement>('[data-tiles]');
+		const columns = grid ? getComputedStyle(grid).gridTemplateColumns.split(' ').length : 4;
+		const by = Math.abs(step) === 4 ? Math.sign(step) * columns : step;
+		const next = at + by;
+		if (next < 0) return list.parentElement?.querySelector<HTMLElement>('input')?.focus();
+		tiles[Math.min(next, tiles.length - 1)]?.focus();
+	}
+
 	const hover =
 		'hover:bg-[color-mix(in_srgb,var(--base-100)_75%,var(--base-200))] dark:hover:bg-base-950';
-	const tile = `flex min-w-0 cursor-pointer flex-col items-center gap-1.5 rounded-ui px-1 py-2.5 text-center text-xs text-base-700 outline-accent-700 hover:text-base-950 focus-visible:outline-2 disabled:cursor-default disabled:opacity-40 dark:text-base-300 dark:outline-accent-300 dark:hover:text-base-50 ${hover}`;
+	const tile = `flex min-w-0 cursor-pointer flex-col items-center gap-1.5 rounded-ui px-1 pt-3 pb-2.5 text-center text-xs leading-tight text-base-700 outline-accent-700 hover:text-base-950 focus-visible:outline-2 disabled:cursor-default disabled:opacity-40 dark:text-base-300 dark:outline-accent-300 dark:hover:text-base-50 ${hover}`;
 	const line = `flex min-h-10 w-full min-w-0 cursor-pointer items-center gap-2.5 rounded-ui px-2.5 text-left text-[.8125rem] outline-accent-700 focus-visible:outline-2 disabled:cursor-default disabled:opacity-40 dark:outline-accent-300 ${hover}`;
+	const heading = 'px-1 pt-3 pb-1 text-xs font-medium text-base-600 dark:text-base-400';
 </script>
 
-{#snippet rows(list: ElementType[])}
-	{#if list.length <= 8}
-		<div class="grid grid-cols-4 gap-1">
-			{#each list as entry (entry.type)}
-				<button
-					type="button"
-					class={tile}
-					disabled={!fitting.includes(entry)}
-					title={fitting.includes(entry) ? undefined : 'Needs a card grid'}
-					onclick={() => done(() => ed.addElement(entry))}
-				>
-					<Icon img={entry.meta.icon} /><span class="max-w-full truncate">{entry.meta.name}</span>
-				</button>
-			{/each}
-		</div>
-	{:else}
-		<div class="-mx-1 grid max-h-64 grid-cols-2 gap-x-1 overflow-y-auto overscroll-contain px-1">
-			{#each list as entry (entry.type)}
-				<button
-					type="button"
-					class={line}
-					disabled={!fitting.includes(entry)}
-					title={fitting.includes(entry) ? undefined : 'Needs a card grid'}
-					onclick={() => done(() => ed.addElement(entry))}
-				>
-					<Icon img={entry.meta.icon} size={17} class="shrink-0 opacity-70" /><span class="truncate"
-						>{entry.meta.name}</span
-					>
-				</button>
-			{/each}
-		</div>
-	{/if}
+{#snippet tiles(
+	wide: boolean,
+	entries: { key: string; name: string; icon: IconNode; disabled?: boolean; run: () => void }[]
+)}
+	<div data-tiles class={['grid gap-1', wide ? 'grid-cols-4' : 'grid-cols-3 sm:grid-cols-4']}>
+		{#each entries as entry (entry.key)}
+			<button
+				type="button"
+				data-tile
+				class={tile}
+				disabled={entry.disabled}
+				title={entry.disabled ? 'Needs a card grid' : undefined}
+				onclick={() => done(entry.run)}
+			>
+				<Icon img={entry.icon} size={22} /><span class="line-clamp-2 max-w-full">{entry.name}</span>
+			</button>
+		{/each}
+	</div>
 {/snippet}
 
-<div class="grid gap-3">
-	<Input
-		type="search"
-		aria-label="Search, or paste a link"
-		placeholder="Search, or paste a link"
-		autocomplete="off"
-		autocapitalize="off"
-		data-autofocus
-		bind:value={query}
-		onkeydown={(event) => {
-			if (event.key === 'Enter' && usable[active]) {
-				event.preventDefault();
-				done(usable[active].run);
-			} else if (usable.length && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) {
-				event.preventDefault();
-				active = (active + (event.key === 'ArrowDown' ? 1 : -1) + usable.length) % usable.length;
-			}
-		}}
-	/>
-	{#if text}
-		<ul
-			role="listbox"
-			aria-label="Results"
-			class="-mx-1 grid max-h-80 gap-0.5 overflow-y-auto overscroll-contain px-1"
-		>
-			{#each results as result (result.key)}
-				{@const on = usable[active] === result}
-				<li role="option" aria-selected={on}>
-					<button
-						type="button"
-						class={[
-							line,
-							on && 'bg-[color-mix(in_srgb,var(--base-100)_75%,var(--base-200))] dark:bg-base-950'
-						]}
-						disabled={result.disabled}
-						onclick={() => done(result.run)}
-					>
-						<Icon img={result.icon} size={17} class="shrink-0 opacity-70" />
-						<span class="truncate">{result.name}</span>
-						<span class="ml-auto shrink-0 text-xs text-base-500">{result.hint}</span>
-						{#if on}<Icon img={CornerDownLeft} size={14} class="shrink-0 opacity-50" />{/if}
-					</button>
-				</li>
-			{:else}
-				<li class="px-2.5 py-3 text-[.8125rem] text-base-600 dark:text-base-400">
-					Nothing called “{text}”.
-				</li>
-			{/each}
-		</ul>
-	{:else}
-		<Tabs {items} bind:value={tab} label="Add" class="[&>[role=tabpanel]]:pt-3">
-			{#snippet children(value)}
-				{#if value === 'elements'}
-					<div class="grid gap-3">
-						{#if groups.length > 1}
-							<ToggleGroup
-								size="xs"
-								aria-label="Group"
-								value={shownGroup}
-								onValueChange={(next) => next && (group = next)}
-							>
-								{#each groups as name (name)}
-									<ToggleGroupItem size="xs" value={name}>{name}</ToggleGroupItem>
-								{/each}
-							</ToggleGroup>
-						{/if}
-						{@render rows(inGroup)}
-					</div>
-				{:else if value === 'sections'}
-					<div class="grid gap-3">
-						{#each [...new Set(sectionTypes.map((type) => type.group))] as name (name)}
-							<div>
-								<p class="mb-1 px-1 text-xs text-base-600 dark:text-base-400">{name}</p>
-								<div class="grid grid-cols-4 gap-1">
-									{#each sectionTypes.filter((type) => type.group === name) as type (type.id)}
-										<button
-											type="button"
-											class={tile}
-											onclick={() => done(() => addSection(type.id))}
-										>
-											<Icon img={type.icon} />{type.name}
-										</button>
-									{/each}
-								</div>
-							</div>
-						{/each}
-					</div>
+{#if kind === 'elements'}
+	<div class="flex min-h-0 flex-1 flex-col gap-2">
+		<Input
+			type="search"
+			aria-label="Search, or paste a link"
+			placeholder="Search, or paste a link"
+			autocomplete="off"
+			autocapitalize="off"
+			data-autofocus
+			bind:value={query}
+			onkeydown={(event) => {
+				if (event.key === 'Enter' && usable[active]) {
+					event.preventDefault();
+					done(usable[active].run);
+				} else if (
+					text &&
+					usable.length &&
+					(event.key === 'ArrowDown' || event.key === 'ArrowUp')
+				) {
+					event.preventDefault();
+					active = (active + (event.key === 'ArrowDown' ? 1 : -1) + usable.length) % usable.length;
+				} else if (!text && event.key === 'ArrowDown') {
+					event.preventDefault();
+					list?.querySelector<HTMLElement>('[data-tile]:not(:disabled)')?.focus();
+				}
+			}}
+		/>
+		{#if text}
+			<ul
+				role="listbox"
+				aria-label="Results"
+				class="-mx-1 grid min-h-0 flex-1 content-start gap-0.5 overflow-y-auto overscroll-contain px-1 sm:max-h-80"
+			>
+				{#each results as result (result.key)}
+					{@const on = usable[active] === result}
+					<li role="option" aria-selected={on}>
+						<button
+							type="button"
+							class={[
+								line,
+								on && 'bg-[color-mix(in_srgb,var(--base-100)_75%,var(--base-200))] dark:bg-base-950'
+							]}
+							disabled={result.disabled}
+							onclick={() => done(result.run)}
+						>
+							<Icon img={result.icon} size={17} class="shrink-0 opacity-70" />
+							<span class="truncate">{result.name}</span>
+							<span class="ml-auto shrink-0 text-xs text-base-500">{result.hint}</span>
+							{#if on}<Icon img={CornerDownLeft} size={14} class="shrink-0 opacity-50" />{/if}
+						</button>
+					</li>
 				{:else}
-					<form
-						class="flex gap-2"
-						onsubmit={(event) => {
-							event.preventDefault();
-							done(() => ed.addPage(title));
-						}}
-					>
-						<Input aria-label="Page title" placeholder="Page title" bind:value={title} />
-						<Button type="submit" class="shrink-0">Add page</Button>
-					</form>
-				{/if}
-			{/snippet}
-		</Tabs>
-	{/if}
-</div>
+					<li class="px-2.5 py-3 text-[.8125rem] text-base-600 dark:text-base-400">
+						Nothing called “{text}”.
+					</li>
+				{/each}
+			</ul>
+		{:else}
+			{#if groups.length > 1}
+				<div class="-mx-1 flex [scrollbar-width:none] gap-0.5 overflow-x-auto px-1" data-no-swipe>
+					{#each groups as group (group.name)}
+						<Button
+							variant="ghost"
+							size="sm"
+							class="h-7 shrink-0 px-2 text-xs text-base-600 dark:text-base-400"
+							onclick={() => jump(group.name)}>{group.name}</Button
+						>
+					{/each}
+				</div>
+			{/if}
+			<!-- svelte-ignore a11y_no_static_element_interactions -->
+			<div
+				bind:this={list}
+				class="-mx-1 min-h-0 flex-1 overflow-y-auto overscroll-contain px-1 pb-1 sm:max-h-[min(26rem,60dvh)]"
+				onkeydown={tileKeys}
+			>
+				{#each groups as group (group.name)}
+					<section data-group={group.name} aria-label={group.name} class="scroll-mt-0">
+						<h3 class={heading}>{group.name}</h3>
+						{@render tiles(
+							false,
+							group.entries.map((entry: ElementType) => ({
+								key: entry.type,
+								name: entry.meta.name,
+								icon: entry.meta.icon,
+								disabled: !fitting.includes(entry),
+								run: () => void ed.addElement(entry)
+							}))
+						)}
+					</section>
+				{/each}
+			</div>
+		{/if}
+	</div>
+{:else if kind === 'sections'}
+	<div class="grid gap-3">
+		{#if ed.several}
+			{#each [...new Set(sectionTypes.map((type) => type.group))] as name (name)}
+				<section aria-label={name}>
+					<h3 class={[heading, '!pt-0']}>{name}</h3>
+					{@render tiles(
+						true,
+						sectionTypes
+							.filter((type) => type.group === name)
+							.map((type) => ({
+								key: type.id,
+								name: type.name,
+								icon: type.icon,
+								run: () => addSection(type.id)
+							}))
+					)}
+				</section>
+			{/each}
+		{:else}
+			<p class="text-[.8125rem] text-base-600 dark:text-base-400">
+				This page is one block of elements. With several sections, each part gets its own layout:
+				cards, a list of links, text, or your latest posts.
+			</p>
+			<Label>
+				<Checkbox
+					data-autofocus
+					onchange={(event) => ed.setSeveral(event.currentTarget.checked)}
+				/>Several sections
+			</Label>
+		{/if}
+	</div>
+{:else}
+	<form
+		class="flex gap-2"
+		onsubmit={(event) => {
+			event.preventDefault();
+			done(() => ed.addPage(title));
+		}}
+	>
+		<Input aria-label="Page title" placeholder="Page title" data-autofocus bind:value={title} />
+		<Button type="submit" class="shrink-0">Add page</Button>
+	</form>
+{/if}

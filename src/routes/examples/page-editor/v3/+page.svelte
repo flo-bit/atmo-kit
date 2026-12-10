@@ -4,12 +4,19 @@
 	import { tick } from 'svelte';
 	import { MediaQuery } from 'svelte/reactivity';
 	import { page } from '$app/state';
-	import { Button, Icon, IconButton, Modal, Surface, ToggleGroup, ToggleGroupItem } from '#lib';
+	import {
+		Button,
+		Icon,
+		IconButton,
+		Modal,
+		ToggleGroup,
+		ToggleGroupItem,
+		WorkspaceSidebar
+	} from '#lib';
 	import {
 		Ellipsis,
 		Monitor,
 		PanelLeft,
-		Plus,
 		Redo2,
 		Smartphone,
 		Trash2,
@@ -28,6 +35,7 @@
 	import Frame from '../shared/Frame.svelte';
 	import Section from '../shared/Section.svelte';
 	import Sheet from '../shared/Sheet.svelte';
+	import AddButton, { type AddKind } from './AddButton.svelte';
 	import Chooser from './Chooser.svelte';
 	import Grid from './Grid.svelte';
 	import Rows from './Rows.svelte';
@@ -63,8 +71,13 @@
 
 	let sidebar = $state(false);
 	let view = $state('sections');
-	let adding = $state(false);
-	let tab = $state('elements');
+	/** The three add buttons are out. */
+	let choosing = $state(false);
+	/** The chooser that is open, if one is. */
+	let adding = $state<AddKind | null>(null);
+	let plus = $state<HTMLButtonElement | null>(null);
+	/** Set when the chooser added something, so the focus goes to it rather than back to the +. */
+	let added = false;
 	let anchor = $state<HTMLElement | null>(null);
 	$effect(() => {
 		const id = ed.selected;
@@ -80,11 +93,33 @@
 	let selectedCard = $derived(selected && ed.find(selected.id)?.parent ? selected : undefined);
 	let side = $derived(ed.profilePosition === 'side' && device === 'desktop' && !scaled);
 
-	function add(to: string = 'elements') {
+	function add(to: AddKind) {
 		if (to === 'elements') ed.select(null);
 		if (small.current) sidebar = false;
-		tab = to === 'sections' && !ed.several ? 'elements' : to;
-		adding = true;
+		choosing = false;
+		adding = to;
+	}
+	/** After adding: focus what was added, and start typing into a new text. */
+	function focusAdded() {
+		const id = ed.selected ?? ed.currentId;
+		const node = id && document.querySelector<HTMLElement>(`[data-node="${id}"]`);
+		if (!node) return;
+		node.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+		// Open settings keep the focus; closing them gives it to the card.
+		if (ed.settingsOpen) return;
+		node.focus({ preventScroll: true });
+		if (ed.selected) node.querySelector<HTMLElement>('[data-inline]')?.click();
+	}
+	/** Where focus goes when a chooser or settings close: the card, never the + it came from. */
+	function closeFocus(event: Event) {
+		const id = ed.selected;
+		event.preventDefault();
+		if (!added && !id) return plus?.focus();
+		if (added) {
+			added = false;
+			return void setTimeout(focusAdded, 60);
+		}
+		document.querySelector<HTMLElement>(`[data-node="${id}"]`)?.focus({ preventScroll: true });
 	}
 	function onslot(
 		section: PageNode,
@@ -93,8 +128,7 @@
 		ed.select(null);
 		ed.currentId = section.id;
 		ed.slot = { section: section.id, width: 1, height: 1, ...cell };
-		tab = 'elements';
-		adding = true;
+		adding = 'elements';
 	}
 	/** Keys every card shares. */
 	function onkey(event: KeyboardEvent, node: PageNode) {
@@ -131,9 +165,12 @@
 		ed.addFromUrl(text);
 	}
 	const hold = (down: boolean) => () => ed.hold(down);
-	const bar =
-		'fixed bottom-5 z-30 flex -translate-x-1/2 items-center gap-1 rounded-panel border border-base-300 bg-base-50 p-1.5 dark:border-base-800 dark:bg-base-900';
-	let center = $derived(sidebar && !small.current ? 'left-[calc(50%+10rem)]' : 'left-1/2');
+	let docked = $derived(sidebar && !small.current);
+	const titles: Record<AddKind, string> = {
+		elements: 'Add',
+		sections: 'Add a section',
+		page: 'Add a page'
+	};
 </script>
 
 <svelte:window
@@ -153,7 +190,13 @@
 	/>
 {/snippet}
 
-<Frame {ed} title="v3" preview takesOver>
+<Frame
+	{ed}
+	title="v3"
+	preview
+	takesOver
+	class="[--atmo-nav-top:3.25rem] [--atmo-sidebar-width:238px]"
+>
 	<header
 		class="sticky top-0 z-30 flex items-center gap-1 border-b border-base-300 bg-base-50 px-2 py-1.5 dark:border-base-800 dark:bg-base-925"
 	>
@@ -205,23 +248,16 @@
 		</div>
 	{/if}
 
-	{#if sidebar && !small.current}
-		<Surface
-			as="aside"
-			aria-label="Structure"
-			class="fixed top-[3.25rem] bottom-0 left-0 z-20 w-80 overflow-y-auto rounded-none border-0 border-r p-3"
+	{#if sidebar || small.current}
+		<!-- On a wide screen it shows while it is mounted; on a phone it is a drawer that swipes. -->
+		<WorkspaceSidebar
+			label="Structure"
+			bind:open={() => sidebar, (value) => small.current && (sidebar = value)}
+			class="transition-[translate,opacity] duration-200 motion-reduce:transition-none max-md:top-3 starting:-translate-x-3 starting:opacity-0"
 		>
 			{@render structure()}
-		</Surface>
+		</WorkspaceSidebar>
 	{/if}
-	<Modal
-		bind:open={() => sidebar && small.current, (value) => (sidebar = value)}
-		title="Structure"
-		onOpenAutoFocus={(event) => event.preventDefault()}
-		class="top-0 left-0 h-dvh max-h-none w-full max-w-none translate-x-0 translate-y-0 rounded-none border-0 p-4 sm:p-4 [&>header]:mb-3 [&>header_h2]:text-base"
-	>
-		{@render structure()}
-	</Modal>
 
 	<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
 	<main
@@ -229,7 +265,8 @@
 		inert={ed.publish === 'saving'}
 		class={[
 			'min-h-[calc(100dvh-3.25rem)] overflow-x-clip',
-			sidebar && !small.current && 'ml-80',
+			'transition-[padding] duration-200 motion-reduce:transition-none',
+			docked && 'pl-[calc(var(--atmo-sidebar-width)+12px)]',
 			device === 'phone' && !small.current && 'bg-base-200 py-6 dark:bg-base-950'
 		]}
 		style:height={scaled ? `${Math.max(pageHeight * ed.zoom, 500)}px` : undefined}
@@ -323,19 +360,6 @@
 									<Icon img={iconOf(section)} size={13} />{ed.sectionName(section)}
 								</button>
 							{/if}
-							{#if kind !== 'text'}
-								<Inline
-									bind:value={
-										() => section.label ?? '', (value) => (section.label = value || undefined)
-									}
-									label="Heading"
-									placeholder="Heading"
-									quiet
-									reveal={current}
-									onedit={() => ed.select(null)}
-									class="pe-heading mb-3 text-lg font-semibold"
-								/>
-							{/if}
 							{#if kind === 'grid' || kind === 'links'}
 								{#if kind === 'grid'}
 									<Grid {ed} {section} {touch} {onslot} {onkey} />
@@ -365,14 +389,8 @@
 
 	{#if selected}
 		<Sheet
-			bind:open={
-				() => ed.settingsOpen && !!anchor,
-				(value) => {
-					ed.settingsOpen = value;
-					if (!value && !touch)
-						document.querySelector<HTMLElement>(`[data-node="${ed.selected}"]`)?.focus();
-				}
-			}
+			bind:open={() => ed.settingsOpen && !!anchor, (value) => (ed.settingsOpen = value)}
+			onCloseAutoFocus={closeFocus}
 			title={ed.nameOf(selected)}
 			{anchor}
 			side={selectedCard ? 'right' : 'bottom'}
@@ -386,7 +404,14 @@
 		{@const node = selectedCard}
 		{@const cell = cellOf(node, ed.bp)}
 		{@const inGrid = kindOf(ed.find(node.id)?.parent ?? node) === 'grid'}
-		<div class={[bar, center]} role="toolbar" aria-label={ed.nameOf(node)}>
+		<div
+			class={[
+				'fixed bottom-5 left-1/2 z-30 flex -translate-x-1/2 items-center gap-1 rounded-panel border border-base-300 bg-base-50 p-1.5 dark:border-base-800 dark:bg-base-900',
+				docked && 'ml-[calc(var(--atmo-sidebar-width)/2+6px)]'
+			]}
+			role="toolbar"
+			aria-label={ed.nameOf(node)}
+		>
 			{#if inGrid}
 				{#each sizes as size (size.label)}
 					<IconButton
@@ -411,35 +436,31 @@
 			>
 		</div>
 	{:else}
-		<div class={['fixed bottom-5 z-30 -translate-x-1/2', center]}>
-			<Sheet
-				bind:open={
-					() => adding,
-					(value) => {
-						if (value) tab = 'elements';
-						adding = value;
-						if (!value) ed.slot = null;
-					}
-				}
-				title={ed.several && ed.section && tab === 'elements'
-					? `Add to ${ed.sectionName(ed.section)}`
-					: 'Add'}
-				side="top"
-				class="w-[26rem]"
-			>
-				{#snippet button({ props })}
-					<IconButton
-						{...props}
-						label="Add"
-						variant="primary"
-						size="lg"
-						class="size-14 rounded-full"><Icon img={Plus} size={26} /></IconButton
-					>
-				{/snippet}
-				<Chooser {ed} bind:tab ondone={() => (adding = false)} />
-			</Sheet>
-		</div>
+		<AddButton bind:open={choosing} bind:ref={plus} onchoose={add} />
 	{/if}
+	<Sheet
+		bind:open={() => !!adding && !!plus, (value) => !value && ((adding = null), (ed.slot = null))}
+		title={adding === 'elements' && ed.several && ed.section
+			? `Add to ${ed.sectionName(ed.section)}`
+			: titles[adding ?? 'elements']}
+		anchor={plus}
+		side="top"
+		align="end"
+		full={adding === 'elements'}
+		onCloseAutoFocus={closeFocus}
+		class={adding === 'elements' ? 'w-[28rem]' : 'w-80'}
+	>
+		{#if adding}
+			<Chooser
+				{ed}
+				kind={adding}
+				ondone={() => {
+					added = true;
+					adding = null;
+				}}
+			/>
+		{/if}
+	</Sheet>
 
 	<Modal
 		bind:open={() => ed.publish === 'conflict', (value) => !value && ed.dismissPublish()}

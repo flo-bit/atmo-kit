@@ -201,36 +201,38 @@
 		</p>
 	{/if}
 
-	<div class="-mx-1 -mb-1 flex min-h-8 items-center gap-1">
-		{#if extra.length}
-			<Button variant="ghost" size="sm" aria-expanded={more} onclick={() => (more = !more)}
-				>{more ? 'Less' : 'More'}<Icon
-					img={ChevronDown}
-					size={14}
-					class={more ? 'rotate-180' : ''}
-				/></Button
-			>
-		{/if}
-		{#if where && isSection && !fixed}
-			<IconButton
-				size="sm"
-				label="Move up"
-				disabled={ed.content.indexOf(node) === 0}
-				onclick={() => ed.move(where.list, where.index, where.index - 1)}
-				><Icon img={ArrowUp} size={16} /></IconButton
-			>
-			<IconButton
-				size="sm"
-				label="Move down"
-				disabled={where.index === where.list.length - 1}
-				onclick={() => ed.move(where.list, where.index, where.index + 1)}
-				><Icon img={ArrowDown} size={16} /></IconButton
-			>
-		{/if}
-		{#if !fixed}
-			<IconButton size="sm" label="Delete" class="red ml-auto" onclick={() => ed.remove(node.id)}
-				><Icon img={Trash2} size={16} /></IconButton
-			>
-		{/if}
-	</div>
+	{#if extra.length || !fixed}
+		<div class="-mx-1 -mb-1 flex min-h-8 items-center gap-1">
+			{#if extra.length}
+				<Button variant="ghost" size="sm" aria-expanded={more} onclick={() => (more = !more)}
+					>{more ? 'Less' : 'More'}<Icon
+						img={ChevronDown}
+						size={14}
+						class={more ? 'rotate-180' : ''}
+					/></Button
+				>
+			{/if}
+			{#if where && isSection && !fixed}
+				<IconButton
+					size="sm"
+					label="Move up"
+					disabled={ed.content.indexOf(node) === 0}
+					onclick={() => ed.move(where.list, where.index, where.index - 1)}
+					><Icon img={ArrowUp} size={16} /></IconButton
+				>
+				<IconButton
+					size="sm"
+					label="Move down"
+					disabled={where.index === where.list.length - 1}
+					onclick={() => ed.move(where.list, where.index, where.index + 1)}
+					><Icon img={ArrowDown} size={16} /></IconButton
+				>
+			{/if}
+			{#if !fixed}
+				<IconButton size="sm" label="Delete" class="red ml-auto" onclick={() => ed.remove(node.id)}
+					><Icon img={Trash2} size={16} /></IconButton
+				>
+			{/if}
+		</div>
+	{/if}
 </div>

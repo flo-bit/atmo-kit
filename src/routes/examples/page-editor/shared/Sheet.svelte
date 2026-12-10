@@ -13,6 +13,8 @@
 		align = 'center',
 		button,
 		class: className,
+		full = false,
+		onCloseAutoFocus,
 		children
 	}: {
 		open?: boolean;
@@ -23,6 +25,10 @@
 		align?: 'start' | 'center' | 'end';
 		button?: Snippet<[{ props: Record<string, unknown> }]>;
 		class?: string;
+		/** On phones, the whole screen instead of a sheet from the bottom. */
+		full?: boolean;
+		/** Where the focus goes when it closes; prevent the default to place it yourself. */
+		onCloseAutoFocus?: (event: Event) => void;
 		children: Snippet;
 	} = $props();
 
@@ -38,7 +44,11 @@
 		{title}
 		bind:overlayRef={overlay}
 		onOpenAutoFocus={(event) => event.preventDefault()}
-		class="top-auto bottom-0 left-0 max-h-[72dvh] w-full max-w-none translate-x-0 translate-y-0 rounded-b-none border-x-0 border-b-0 p-5 pb-8 [&>header]:mb-3 [&>header_h2]:text-base"
+		{onCloseAutoFocus}
+		class={cn(
+			'top-auto bottom-0 left-0 max-h-[72dvh] w-full max-w-none translate-x-0 translate-y-0 rounded-b-none border-x-0 border-b-0 p-5 pb-8 [&>header]:mb-3 [&>header_h2]:text-base',
+			full && 'top-0 flex h-dvh max-h-none flex-col rounded-none border-0 pb-0'
+		)}
 	>
 		{@render children()}
 	</Modal>
@@ -49,6 +59,7 @@
 		{side}
 		{align}
 		collisionPadding={12}
+		{onCloseAutoFocus}
 		aria-label={title}
 		class={cn('max-h-[min(34rem,calc(100dvh-2rem))] w-80 overflow-y-auto', className)}
 	>

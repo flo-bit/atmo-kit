@@ -1,5 +1,6 @@
 <script lang="ts">
-	// Structure only: the sections of this page, the pages of the site, and the page's settings.
+	// Structure only: the sections of this page, the pages of the site with their settings, and
+	// what applies to the whole site.
 	import {
 		Button,
 		Checkbox,
@@ -35,17 +36,16 @@
 	const items = [
 		{ value: 'sections', label: 'Sections' },
 		{ value: 'pages', label: 'Pages' },
-		{ value: 'settings', label: 'Page' }
+		{ value: 'site', label: 'Site' }
 	];
 	let openSection = $state<string | null>(null);
 	let openPage = $state<string | null>(null);
-	let page = $derived(ed.page);
 	const row = 'min-w-0 rounded-ui';
 	const rowOpen = 'bg-base-50 dark:bg-base-900';
 	const grip =
-		'grid h-10 w-7 shrink-0 cursor-grab touch-none place-items-center text-base-400 dark:text-base-600';
+		'grid h-9 w-6 shrink-0 cursor-grab touch-none place-items-center text-base-400 dark:text-base-600';
 	const rowButton =
-		'flex min-h-10 min-w-0 flex-1 cursor-pointer items-center gap-2.5 rounded-ui pr-2.5 text-left text-[.8125rem] outline-accent-700 focus-visible:outline-2 dark:outline-accent-300';
+		'flex min-h-9 min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-ui pr-2 text-left text-[.8125rem] outline-accent-700 focus-visible:outline-2 dark:outline-accent-300';
 	const field = 'grid gap-1.5';
 	const reorder = (event: KeyboardEvent, move: (by: number) => void) => {
 		const by = { ArrowUp: -1, ArrowDown: 1 }[event.key];
@@ -74,7 +74,12 @@
 	</div>
 {/snippet}
 
-<Tabs {items} bind:value={view} label="Structure" class="[&>[role=tabpanel]]:pt-4">
+<Tabs
+	{items}
+	bind:value={view}
+	label="Structure"
+	class="[&_[role=tab]]:px-3 [&>[role=tablist]]:w-full [&>[role=tablist]]:justify-between [&>[role=tabpanel]]:pt-3"
+>
 	{#snippet children(value)}
 		{#if value === 'sections'}
 			<div class="grid grid-cols-1 gap-0.5">
@@ -113,20 +118,27 @@
 							</button>
 						</div>
 						{#if open}
-							<div class="px-3 pt-1 pb-3">
+							<div class="px-2 pt-1 pb-3">
 								<Settings {ed} node={section} fixed={!ed.several} />
 							</div>
 						{/if}
 					</div>
 				{/each}
-				<Button
-					variant="ghost"
-					class="mt-1 justify-start"
-					onclick={() => {
-						ed.setSeveral(true);
-						onadd();
-					}}><Icon img={Plus} size={16} />{ed.several ? 'Add section' : 'More sections'}</Button
+				{#if ed.several}
+					<Button variant="ghost" size="sm" class="mt-1 justify-start" onclick={onadd}
+						><Icon img={Plus} size={16} />Add section</Button
+					>
+				{/if}
+				<Label
+					class="mt-3 px-1.5 font-normal"
+					title={ed.content.length > 1 ? 'This page has several' : undefined}
 				>
+					<Checkbox
+						checked={ed.several}
+						disabled={ed.content.length > 1}
+						onchange={(event) => ed.setSeveral(event.currentTarget.checked)}
+					/>Several sections
+				</Label>
 			</div>
 		{:else if value === 'pages'}
 			<div class="grid grid-cols-1 gap-0.5">
@@ -170,7 +182,7 @@
 							>
 						</div>
 						{#if open}
-							<div class="grid gap-4 px-3 pt-1 pb-3">
+							<div class="grid gap-4 px-2 pt-1 pb-3">
 								<div class={field}>
 									<Label for="{id}-title-{item.uri}">Title</Label>
 									<Input
@@ -180,6 +192,20 @@
 									/>
 								</div>
 								{@render pathField(item)}
+								<div class={field}>
+									<span class="text-[.8125rem] font-medium">Profile</span>
+									<ToggleGroup
+										class="w-fit"
+										aria-label="Profile"
+										value={ed.profileOf(item)}
+										onValueChange={(position) =>
+											position && ed.setProfile(item, position as ProfilePosition)}
+									>
+										<ToggleGroupItem value="top">Top</ToggleGroupItem>
+										<ToggleGroupItem value="side">Side</ToggleGroupItem>
+										<ToggleGroupItem value="none">Off</ToggleGroupItem>
+									</ToggleGroup>
+								</div>
 								<Label>
 									<Checkbox
 										checked={ed.menu.includes(item.uri)}
@@ -206,48 +232,14 @@
 				{/each}
 				<Button
 					variant="ghost"
+					size="sm"
 					class="mt-1 justify-start"
 					onclick={() => (openPage = ed.addPage().uri)}
 					><Icon img={Plus} size={16} />Add page</Button
 				>
 			</div>
 		{:else}
-			<div class="grid gap-5 px-1">
-				<div class={field}>
-					<Label for="{id}-title">Title</Label>
-					<Input
-						id="{id}-title"
-						value={page.title ?? ''}
-						placeholder={ed.pageTitle(page)}
-						oninput={(event) => ed.rename(page, event.currentTarget.value)}
-					/>
-				</div>
-				{@render pathField(page)}
-				<div class={field}>
-					<span class="text-[.8125rem] font-medium">Profile</span>
-					<ToggleGroup
-						class="w-fit"
-						aria-label="Profile"
-						value={ed.profilePosition}
-						onValueChange={(position) =>
-							position && (ed.profilePosition = position as ProfilePosition)}
-					>
-						<ToggleGroupItem value="top">Top</ToggleGroupItem>
-						<ToggleGroupItem value="side">Side</ToggleGroupItem>
-						<ToggleGroupItem value="none">Off</ToggleGroupItem>
-					</ToggleGroup>
-				</div>
-				<Label>
-					<Checkbox
-						checked={ed.several}
-						disabled={ed.content.length > 1}
-						onchange={(event) => ed.setSeveral(event.currentTarget.checked)}
-					/>Several sections
-				</Label>
-				<div class="border-t border-base-300 pt-5 dark:border-base-800">
-					<LookPanel {ed} />
-				</div>
-			</div>
+			<div class="px-1"><LookPanel {ed} /></div>
 		{/if}
 	{/snippet}
 </Tabs>

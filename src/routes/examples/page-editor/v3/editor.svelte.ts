@@ -83,6 +83,7 @@ export class Editor extends PageEditor {
 	) {
 		super(site);
 		this.elements = elements;
+		for (const page of this.pages) for (const section of page.sections) this.#unlabel(section);
 		this.home = this.pages[0].uri;
 		this.menu = this.openPages.map((page) => page.uri);
 		this.#failNext = failNext;
@@ -94,6 +95,33 @@ export class Editor extends PageEditor {
 		} catch {
 			// No storage: the choice lasts for this visit.
 		}
+	}
+
+	/**
+	 * Sections have no headings here. A heading stored on a section that holds elements becomes a
+	 * Heading element at its top; on other sections it is not shown.
+	 */
+	#unlabel(section: PageNode) {
+		const text = section.label;
+		delete section.label;
+		if (!text || !holdsCards(section)) return;
+		const heading: PageNode = {
+			id: `h-${section.id}`,
+			kind: 'leaf',
+			content: { $type: 'page.atmo.content#text', as: 'section', text, format: 'plain' },
+			presentation: { $type: 'page.atmo.presentation#heading' },
+			style: { surface: 'transparent' }
+		};
+		const children = (section.children ??= []);
+		if (kindOf(section) === 'grid')
+			for (const bp of ['default', 'wide'] as const) {
+				for (const child of children) {
+					const cell = cellOf(child, bp);
+					setCell(child, bp, { ...cell, y: cell.y + 1 });
+				}
+				setCell(heading, bp, { x: 0, y: 0, width: columns(section, bp), height: 1 });
+			}
+		children.unshift(heading);
 	}
 
 	// The document and its history.
@@ -341,31 +369,44 @@ export class Editor extends PageEditor {
 		);
 		arrange(section, this.bp, node.id);
 	}
-	sectionName = (section: PageNode) => titleOf(section);
+	/** A section is called by the heading element at its top, if it starts with one. */
+	sectionName = (section: PageNode) => {
+		const first =
+			section.children?.find((child) => cellOf(child, 'wide').y === 0) ?? section.children?.[0];
+		const heading =
+			first && this.typeOf(first)?.view === 'heading' ? String(first.content?.text ?? '') : '';
+		return heading.trim() || titleOf(section);
+	};
 
-	// The profile.
-	get profileNode() {
-		return this.sections.find((section) => kindOf(section) === 'profile');
+	// The profile, which each page shows or not.
+	#profileIn(page: Page) {
+		return page.sections.find((section) => kindOf(section) === 'profile');
 	}
-	get profilePosition(): ProfilePosition {
-		const node = this.profileNode;
+	get profileNode() {
+		return this.#profileIn(this.page);
+	}
+	profileOf(page: Page = this.page): ProfilePosition {
+		const node = this.#profileIn(page);
 		return node ? (node.presentation?.position === 'side' ? 'side' : 'top') : 'none';
 	}
-	set profilePosition(position: ProfilePosition) {
-		const node = this.profileNode;
+	setProfile(page: Page, position: ProfilePosition) {
+		const node = this.#profileIn(page);
 		if (position === 'none') {
-			if (node) this.sections.splice(this.sections.indexOf(node), 1);
+			if (node) page.sections.splice(page.sections.indexOf(node), 1);
 		} else if (node) {
 			node.presentation = { $type: 'page.atmo.presentation#profile', position };
 		} else {
-			this.sections.unshift({
-				id: 'profile',
+			page.sections.unshift({
+				id: `profile-${page.uri.split('/').at(-1)}`,
 				kind: 'leaf',
 				preset: 'profile',
 				content: { $type: 'page.atmo.content#profile' },
 				presentation: { $type: 'page.atmo.presentation#profile', position }
 			});
 		}
+	}
+	get profilePosition(): ProfilePosition {
+		return this.profileOf(this.page);
 	}
 
 	// Pages.
