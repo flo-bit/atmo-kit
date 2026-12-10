@@ -939,13 +939,6 @@
 			}
 		},
 		{
-			"name": "flake.nix (first 60 lines)",
-			"method": "GET",
-			"url": "https://knot1.tangled.sh/xrpc/org.tangled.git.getBlob?repo=did:plc:j5hmlfdrwkvtxm7cjmu7j2is&ref=master&path=flake.nix",
-			"status": 200,
-			"text": "{\n  description = \"atproto github\";\n\n  inputs = {\n    nixpkgs.url = \"github:nixos/nixpkgs/nixos-26.05\";\n    microvm = {\n      url = \"github:microvm-nix/microvm.nix\";\n      inputs.nixpkgs.follows = \"nixpkgs\";\n    };\n    fenix = {\n      url = \"github:nix-community/fenix\";\n      inputs.nixpkgs.follows = \"nixpkgs\";\n    };\n    gomod2nix = {\n      url = \"github:nix-community/gomod2nix\";\n      inputs.nixpkgs.follows = \"nixpkgs\";\n    };\n    flake-compat = {\n      url = \"https://git.lix.systems/lix-project/flake-compat/archive/main.tar.gz\";\n      flake = false;\n    };\n    indigo = {\n      url = \"github:oppiliappan/indigo\";\n      flake = false;\n    };\n    timeless-fonts-src = {\n      url = \"https://media.timeless.co/type/Timeless-Type-Family-1.094.zip\";\n      flake = false;\n    };\n    ibm-plex-mono-src = {\n      url = \"https://github.com/IBM/plex/releases/download/%40ibm%2Fplex-mono%401.1.0/ibm-plex-mono.zip\";\n      flake = false;\n    };\n    sqlite-lib-src = {\n      url = \"https://sqlite.org/2024/sqlite-amalgamation-3450100.zip\";\n      flake = false;\n    };\n    fetch-tangled = {\n      url = \"git+https://tangled.org/isabelroses.com/fetch-tangled\";\n      inputs.nixpkgs.follows = \"nixpkgs\";\n    };\n    # the stable pds refuses oauth when it shares a site with the web, as dev hostnames do\n    nixpkgs-pds.url = \"github:nixos/nixpkgs/nixos-unstable\";\n    nixpkgs-go.url = \"github:nixos/nixpkgs/nixos-unstable\";\n    # hydrant has to match go.mod, hydrant-dev follows main\n    hydrant-dev = {\n      url = \"git+https://tangled.org/ptr.pet/hydrant\";\n      flake = false;\n    };\n    hydrant = {\n      url = \"git+https://tangled.org/ptr.pet/hydrant\";\n      flake = false;\n    };\n  };\n\n  outputs = {\n    self,\n    nixpkgs,\n    fenix,\n    gomod2nix,\n"
-		},
-		{
 			"name": "activity of oppi.li",
 			"method": "GET",
 			"url": "https://api.tangled.org/xrpc/org.tangled.actor.getProfileActivity?actor=did:plc:qfpnj4og54vl56wngdriaxug&months=3",
@@ -1620,6 +1613,156 @@
 					"description": ""
 				}
 			}
+		},
+		{
+			"name": "flake.nix through the API (first 60 lines)",
+			"method": "GET",
+			"url": "https://api.tangled.org/xrpc/org.tangled.temp.git.getBlob?repo=did:plc:j5hmlfdrwkvtxm7cjmu7j2is&ref=master&path=flake.nix",
+			"status": 200,
+			"text": "{\n  description = \"atproto github\";\n\n  inputs = {\n    nixpkgs.url = \"github:nixos/nixpkgs/nixos-26.05\";\n    microvm = {\n      url = \"github:microvm-nix/microvm.nix\";\n      inputs.nixpkgs.follows = \"nixpkgs\";\n    };\n    fenix = {\n      url = \"github:nix-community/fenix\";\n      inputs.nixpkgs.follows = \"nixpkgs\";\n    };\n    gomod2nix = {\n      url = \"github:nix-community/gomod2nix\";\n      inputs.nixpkgs.follows = \"nixpkgs\";\n    };\n    flake-compat = {\n      url = \"https://git.lix.systems/lix-project/flake-compat/archive/main.tar.gz\";\n      flake = false;\n    };\n    indigo = {\n      url = \"github:oppiliappan/indigo\";\n      flake = false;\n    };\n    timeless-fonts-src = {\n      url = \"https://media.timeless.co/type/Timeless-Type-Family-1.094.zip\";\n      flake = false;\n    };\n    ibm-plex-mono-src = {\n      url = \"https://github.com/IBM/plex/releases/download/%40ibm%2Fplex-mono%401.1.0/ibm-plex-mono.zip\";\n      flake = false;\n    };\n    sqlite-lib-src = {\n      url = \"https://sqlite.org/2024/sqlite-amalgamation-3450100.zip\";\n      flake = false;\n    };\n    fetch-tangled = {\n      url = \"git+https://tangled.org/isabelroses.com/fetch-tangled\";\n      inputs.nixpkgs.follows = \"nixpkgs\";\n    };\n    # the stable pds refuses oauth when it shares a site with the web, as dev hostnames do\n    nixpkgs-pds.url = \"github:nixos/nixpkgs/nixos-unstable\";\n    nixpkgs-go.url = \"github:nixos/nixpkgs/nixos-unstable\";\n    # hydrant has to match go.mod, hydrant-dev follows main\n    hydrant-dev = {\n      url = \"git+https://tangled.org/ptr.pet/hydrant\";\n      flake = false;\n    };\n    hydrant = {\n      url = \"git+https://tangled.org/ptr.pet/hydrant\";\n      flake = false;\n    };\n  };\n\n  outputs = {\n    self,\n    nixpkgs,\n    fenix,\n    gomod2nix,\n"
+		},
+		{
+			"name": "commit c974f84 through the API, by its full hash (signature left out)",
+			"method": "GET",
+			"url": "https://api.tangled.org/xrpc/org.tangled.temp.git.listCommits?repos=did:plc:j5hmlfdrwkvtxm7cjmu7j2is&ranges=c974f8494a73125a23bb5da8fae9c54bd9649988&limit=1",
+			"status": 200,
+			"body": {
+				"commits": [
+					{
+						"author": {
+							"email": "did:plc:3fwecdnvtcscjnrx2p4n7alz",
+							"name": "Lewis",
+							"when": "2026-12-10T15:11:35.000000+02:00"
+						},
+						"committer": {
+							"email": "did:plc:3fwecdnvtcscjnrx2p4n7alz",
+							"name": "Lewis",
+							"when": "2026-12-10T16:38:12.000000+02:00"
+						},
+						"extraHeaders": [
+							{
+								"key": "change-id",
+								"value": "vttxupprvzmxpurxpsyqzxlyyspmrkko"
+							}
+						],
+						"message": "knot2: single integration test binary per crate, & running w/ nextest\n\nLewis: May this revision serve well! <did:plc:3fwecdnvtcscjnrx2p4n7alz>\n",
+						"oid": "c974f8494a73125a23bb5da8fae9c54bd9649988",
+						"parents": ["97fb0e715677c3b89450d30c1f5ae8ca7d535c5d"],
+						"signature": {
+							"$type": "org.tangled.temp.git.listCommits#sshSignature",
+							"fingerprint": "SHA256:QxLkbJgZCvJNvpY3qCRjxLZszvIRlEHdOLtql+BmfSE"
+						},
+						"tree": "692fbdf881b43d68b8cfb9249ea45ec8d3963895"
+					}
+				]
+			}
+		}
+	],
+	"profiles": [
+		{
+			"did": "did:plc:o5drc7abazltp2t3mw2lb23f",
+			"handle": "0000.tngl.sh",
+			"labels": []
+		},
+		{
+			"did": "did:plc:wshs7t2adsemcrrd4snkeqli",
+			"handle": "tangled.org",
+			"displayName": "Tangled",
+			"labels": []
+		},
+		{
+			"did": "did:plc:qfpnj4og54vl56wngdriaxug",
+			"handle": "oppi.li",
+			"displayName": "akshay oppiliappan",
+			"labels": []
+		},
+		{
+			"did": "did:plc:bd3myefu7fliw2q3cgpxtps4",
+			"handle": "toms.tngl.sh",
+			"labels": []
+		},
+		{
+			"did": "did:plc:xasnlahkri4ewmbuzly2rlc5",
+			"handle": "boltless.me",
+			"displayName": "boltless",
+			"labels": []
+		},
+		{
+			"did": "did:plc:nldvllkdja7zm75i4kzuetle",
+			"handle": "kaii.xyz",
+			"displayName": "kaii",
+			"labels": []
+		},
+		{
+			"did": "did:plc:eakrvcsyku3u5xmrpir5druf",
+			"handle": "nkmason.dev",
+			"labels": []
+		},
+		{
+			"did": "did:plc:3fwecdnvtcscjnrx2p4n7alz",
+			"handle": "oyster.cafe",
+			"displayName": "Lewis",
+			"labels": []
+		},
+		{
+			"did": "did:plc:dfl62fgb7wtjj3fcbb72naae",
+			"handle": "ptr.pet",
+			"displayName": "dawn (｡•̀ᴗ-)✧",
+			"labels": [
+				{
+					"src": "did:plc:dfl62fgb7wtjj3fcbb72naae",
+					"uri": "at://did:plc:dfl62fgb7wtjj3fcbb72naae/app.bsky.actor.profile/self",
+					"cid": "bafyreibnp7sku2jr2ughedmznkzthgekd5j5t5cqwf3v7mjt2xu3hl2qzq",
+					"val": "bot",
+					"cts": "2025-12-11T14:49:21.524Z"
+				},
+				{
+					"src": "did:plc:dfl62fgb7wtjj3fcbb72naae",
+					"uri": "at://did:plc:dfl62fgb7wtjj3fcbb72naae/app.bsky.actor.profile/self",
+					"cid": "bafyreibnp7sku2jr2ughedmznkzthgekd5j5t5cqwf3v7mjt2xu3hl2qzq",
+					"val": "pet",
+					"cts": "2025-12-11T14:49:21.524Z"
+				}
+			]
+		},
+		{
+			"did": "did:plc:kg5hlfyrdjmtiyymo57n7dpg",
+			"handle": "solpbc.org",
+			"displayName": "sol pbc",
+			"labels": [
+				{
+					"src": "did:plc:kg5hlfyrdjmtiyymo57n7dpg",
+					"uri": "at://did:plc:kg5hlfyrdjmtiyymo57n7dpg/app.bsky.actor.profile/self",
+					"cid": "bafyreigkedn3quh2sloirjbgsjr6zc2de6ssm2rvwvyxhn334bjy45gjuy",
+					"val": "bot",
+					"cts": "2026-03-25T04:09:43.472Z"
+				}
+			]
+		},
+		{
+			"did": "did:plc:yfvwmnlztr4dwkb7hwz55r2g",
+			"handle": "nonbinary.computer",
+			"displayName": "Orual",
+			"labels": [
+				{
+					"src": "did:plc:yfvwmnlztr4dwkb7hwz55r2g",
+					"uri": "at://did:plc:yfvwmnlztr4dwkb7hwz55r2g/app.bsky.actor.profile/self",
+					"cid": "bafyreiftggd265q2t5vtxvfirg2ec4pnoz2jdjorz5oagosyqevsttgm3u",
+					"val": "bot",
+					"cts": "1970-01-01T00:00:00.000Z"
+				}
+			]
+		},
+		{
+			"did": "did:plc:ji5enzzfwlan4gfsojs3zhd6",
+			"handle": "boltman.tngl.sh",
+			"labels": []
+		},
+		{
+			"did": "did:plc:hwevmowznbiukdf6uk5dwrrq",
+			"handle": "anirudh.fi",
+			"displayName": "Anirudh Oppiliappan",
+			"labels": []
 		}
 	]
 }

@@ -37,9 +37,22 @@ test('Tangled data helpers work on the server through the published export', asy
 	};
 	assert.equal(await getRepo('did:plc:wshs7t2adsemcrrd4snkeqli', 'nope', { fetch }), null);
 	assert.deepEqual(seen, ['https://api.tangled.org/xrpc/org.tangled.query.enrichResponse']);
+	// Reads end after their time limit.
+	const hanging = (url, init) =>
+		new Promise((_, reject) =>
+			init.signal.addEventListener('abort', () => reject(init.signal.reason))
+		);
+	await assert.rejects(
+		getRepo('did:plc:wshs7t2adsemcrrd4snkeqli', 'core', { fetch: hanging, timeout: 20 }),
+		{
+			name: 'TimeoutError'
+		}
+	);
 });
 
-test('the Tangled data entry never pulls in Svelte, components or styles', () => {
+test('the Tangled data entry imports only its own modules and a fixed list of packages', () => {
+	// Anything else (Svelte, components, styles, icons) does not belong on the server.
+	const packages = new Set(['@atcute/lexicons/syntax']);
 	const visited = new Set();
 	function visit(url) {
 		if (visited.has(url.href)) return;
@@ -47,12 +60,10 @@ test('the Tangled data entry never pulls in Svelte, components or styles', () =>
 		const source = readFileSync(url, 'utf8');
 		for (const match of source.matchAll(/(?:from\s*|import\s*\(?\s*)['"]([^'"]+)['"]/g)) {
 			const specifier = match[1];
-			assert.doesNotMatch(
-				specifier,
-				/\.svelte(?:\.js)?$|\.css$|^(?:svelte|lowlight|highlight\.js)(?:\/|$)/,
-				`${url.pathname} imports ${specifier}`
-			);
-			if (specifier.startsWith('.') && specifier.endsWith('.js')) visit(new URL(specifier, url));
+			if (specifier.startsWith('.')) {
+				assert.match(specifier, /\.js$/, `${url.pathname} imports ${specifier}`);
+				visit(new URL(specifier, url));
+			} else assert.ok(packages.has(specifier), `${url.pathname} imports ${specifier}`);
 		}
 	}
 	visit(new URL('../dist/tangled-data.js', import.meta.url));

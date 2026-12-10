@@ -13,6 +13,8 @@ type Recorded = {
 	text?: string;
 };
 
+type Profile = { did: string; handle: string; displayName?: string; labels: unknown[] };
+
 const sorted = (value: unknown): unknown =>
 	Array.isArray(value)
 		? value.map(sorted)
@@ -37,22 +39,38 @@ const responses = new Map(
 		entry
 	])
 );
+const profiles = new Map((recorded.profiles as Profile[]).map((profile) => [profile.did, profile]));
+
+const PROFILES = 'https://public.api.bsky.app/xrpc/app.bsky.actor.getProfiles';
 
 /** Requests made through `recordedFetch`, as `METHOD url`. */
 export type RecordedFetch = typeof fetch & { calls: string[] };
 
+export type RecordedFetchOptions = {
+	/**
+	 * Changes to the AppView's profiles, by DID: `null` leaves the account out, as the AppView
+	 * does for a taken-down one; an object is merged in, e.g. `{ labels: [...] }`.
+	 */
+	profiles?: Record<string, Partial<Profile> | null>;
+};
+
+type Answer = { status: number; body?: unknown; text?: string };
+
 /**
  * A `fetch` that answers from the recordings. An unrecorded request rejects, so a test that
- * needs one fails instead of reaching the network. `extra` answers more, by `METHOD url`.
+ * needs one fails instead of reaching the network. `extra` answers more, by `METHOD url`; a URL
+ * without a query answers every query. The AppView's `getProfiles` answers from the recorded
+ * profiles, leaving out the accounts it has none for.
  */
 export function recordedFetch(
-	extra: Record<string, { status: number; body?: unknown; text?: string }> = {}
+	extra: Record<string, Answer> = {},
+	options: RecordedFetchOptions = {}
 ): RecordedFetch {
 	const calls: string[] = [];
 	const more = new Map(
 		Object.entries(extra).map(([request, entry]) => {
 			const [method, url] = request.split(' ');
-			return [keyOf(method, url), entry];
+			return [url.includes('?') ? keyOf(method, url) : `${method} ${url}`, entry];
 		})
 	);
 	const answer = async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -61,8 +79,14 @@ export function recordedFetch(
 		calls.push(`${method} ${href}`);
 		if (init?.signal?.aborted) throw init.signal.reason;
 		const body = typeof init?.body === 'string' ? JSON.parse(init.body) : undefined;
-		const key = keyOf(method, href, body);
-		const found = more.get(keyOf(method, href)) ?? responses.get(key);
+		const url = new URL(href);
+		const found: Answer | undefined =
+			more.get(keyOf(method, href)) ??
+			more.get(`${method} ${url.origin}${url.pathname}`) ??
+			responses.get(keyOf(method, href, body)) ??
+			(method === 'GET' && `${url.origin}${url.pathname}` === PROFILES
+				? profilesAnswer(url.searchParams.getAll('actors'), options)
+				: undefined);
 		if (!found) throw new TypeError(`No recorded response for ${method} ${href}`);
 		return new Response(found.text ?? JSON.stringify(found.body), {
 			status: found.status,
@@ -72,6 +96,16 @@ export function recordedFetch(
 		});
 	};
 	return Object.assign(answer, { calls }) as RecordedFetch;
+}
+
+function profilesAnswer(actors: string[], options: RecordedFetchOptions): Answer {
+	const found = actors.flatMap((did) => {
+		const change = options.profiles?.[did];
+		const profile = profiles.get(did);
+		if (change === null || (!profile && !change)) return [];
+		return [{ did, handle: 'handle.invalid', labels: [], ...profile, ...change }];
+	});
+	return { status: 200, body: { profiles: found } };
 }
 
 /** The recorded body of a response, by its name in `recorded.json`. */

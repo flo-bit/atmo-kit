@@ -5,10 +5,27 @@
  */
 export type { RecordWriter } from '../streamplace/types.js';
 
+/**
+ * Which servers named by records and links a read may contact: knots (git servers), PDSes and
+ * `did:web` hosts. Whoever runs one sees who reads from it, and when.
+ *
+ * - `'tangled'`: only those Tangled and Bluesky run (`isTangledHost`): knots on
+ *   `*.tangled.sh`, PDSes on `*.host.bsky.network` and `tngl.sh`.
+ * - `'any'`: any public HTTPS host. For the app's own server.
+ * - A function: whether to contact this origin.
+ *
+ * A read that needs a host left out throws `TangledHostError`.
+ */
+export type TangledHosts = 'tangled' | 'any' | ((origin: string) => boolean);
+
 export type TangledReadOptions = {
 	/** The request's `fetch`, e.g. SvelteKit's in a `load`, or a stub in tests. */
 	fetch?: typeof fetch;
 	signal?: AbortSignal;
+	/** How long the whole read may take, in milliseconds. Defaults to 3000. */
+	timeout?: number;
+	/** Knots, PDSes and `did:web` hosts the read may contact. Defaults to `'tangled'`. */
+	hosts?: TangledHosts;
 };
 
 /** An account as Tangled names it. */
@@ -29,10 +46,13 @@ export type TangledRepoRef = {
 	url: string;
 };
 
-/** Where a fork came from: another repository on Tangled, or a git URL elsewhere. */
+/**
+ * Where a fork came from: another repository on Tangled, or one elsewhere. `url` is an HTTP(S)
+ * address; a git URL of another form is left out.
+ */
 export type TangledForkSource =
 	| { kind: 'tangled'; did: string; name?: string; owner?: TangledActor; url?: string }
-	| { kind: 'external'; url: string };
+	| { kind: 'external'; url?: string };
 
 export type TangledRepo = TangledRepoRef & {
 	did: string;
@@ -55,8 +75,11 @@ export type TangledRepo = TangledRepoRef & {
 	source?: TangledForkSource;
 };
 
-/** `completed` is an issue closed as done; `merged` a merged pull request. */
-export type TangledIssueState = 'open' | 'closed' | 'completed' | 'merged';
+/**
+ * `completed` is an issue closed as done, `closed` one closed otherwise; `merged` a merged pull
+ * request. `unknown`: a state Kit does not know.
+ */
+export type TangledIssueState = 'open' | 'closed' | 'completed' | 'merged' | 'unknown';
 
 /** An issue or a pull request: on Tangled both are tickets, numbered in one sequence. */
 export type TangledIssue = {
@@ -101,6 +124,11 @@ export type TangledFile = {
 	end: number;
 	/** Lines in the whole file. */
 	lines: number;
+	/**
+	 * Some of what was asked for is left out: lines past the caps (`MAX_CODE_LINES`,
+	 * `MAX_CODE_BYTES`), or the ends of very long lines, which end in `…`.
+	 */
+	truncated: boolean;
 	url: string;
 };
 
@@ -111,7 +139,12 @@ export type TangledSnippet = {
 	/** The file name. */
 	name: string;
 	description?: string;
+	/** At most `MAX_CODE_LINES` lines and `MAX_CODE_BYTES`. */
 	text: string;
+	/** Lines in the whole snippet. */
+	lines: number;
+	/** The text was cut, as for `TangledFile`. */
+	truncated: boolean;
 	createdAt?: string;
 	/** The record it was read from: the current form, or the older inline one. */
 	collection: 'org.tangled.snippet.string' | 'sh.tangled.string';
@@ -149,7 +182,8 @@ export type TangledActivityMonth = {
 	pulls: TangledActivityItem[];
 };
 
-export type TangledActivity = {
+/** What `getActivity` reads. */
+export type TangledActivityResult = {
 	/** Newest first. */
 	months: TangledActivityMonth[];
 	/** Tangled stopped counting early; older items may be missing. */
