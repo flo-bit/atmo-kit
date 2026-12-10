@@ -13,6 +13,7 @@ it('lists every public Svelte component exactly once with its real source and en
 		['@atmo-dev/kit/articles', 'src/lib/articles.ts'],
 		['@atmo-dev/kit/groups', 'src/lib/groups.ts'],
 		['@atmo-dev/kit/streamplace', 'src/lib/streamplace.ts'],
+		['@atmo-dev/kit/tangled', 'src/lib/tangled.ts'],
 		['@atmo-dev/kit/tiles', 'src/lib/tiles.ts'],
 		['@atmo-dev/kit/watch', 'src/lib/watch.ts']
 	] as const;

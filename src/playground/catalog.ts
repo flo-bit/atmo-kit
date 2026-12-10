@@ -10,6 +10,7 @@ export type CatalogGroup = {
 		| '@atmo-dev/kit/articles'
 		| '@atmo-dev/kit/groups'
 		| '@atmo-dev/kit/streamplace'
+		| '@atmo-dev/kit/tangled'
 		| '@atmo-dev/kit/tiles'
 		| '@atmo-dev/kit/watch';
 	guide?: string;
@@ -33,6 +34,10 @@ function article(name: string, description: string) {
 
 function group(name: string, description: string) {
 	return component(name, description, `groups/${name}.svelte`);
+}
+
+function tangled(name: string, description: string) {
+	return component(name, description, `tangled/${name}.svelte`);
 }
 
 function watch(name: string, description: string) {
@@ -360,6 +365,26 @@ export const catalog: CatalogGroup[] = [
 				'A recording with thumbnail, length and views.',
 				'streamplace/VideoCard.svelte'
 			)
+		]
+	},
+	{
+		id: 'tangled',
+		title: 'Tangled',
+		entry: '@atmo-dev/kit/tangled',
+		guide: 'tangled.md',
+		components: [
+			tangled(
+				'TangledRepoCard',
+				'A repository: owner, description, language, counts, Star button.'
+			),
+			tangled('TangledIssueCard', 'An issue or pull request: title, state, repository, author.'),
+			tangled(
+				'TangledCommitCard',
+				'A commit: first line of the message, repository, hash, author.'
+			),
+			tangled('TangledCode', 'Highlighted lines of a file or a snippet, with a copy button.'),
+			tangled('TangledRepoList', "An account's repositories as cards."),
+			tangled('TangledActivity', 'Activity by month: commits, busiest repositories, issues, pulls.')
 		]
 	},
 	{

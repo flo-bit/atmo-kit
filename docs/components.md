@@ -235,6 +235,20 @@ the data helpers and the channel store.
 | `VideoCard`        | A recording with thumbnail, length and views                         |
 | `StreamChatPopups` | New chat messages shown briefly while the chat is hidden             |
 
+## Tangled
+
+Import from **`@atmo-dev/kit/tangled`**. See the [Tangled guide](tangled.md) for the link
+embeds, reads and stars.
+
+| Component           | Purpose                                                         |
+| ------------------- | --------------------------------------------------------------- |
+| `TangledRepoCard`   | A repository: owner, description, language, counts, Star button |
+| `TangledIssueCard`  | An issue or pull request: title, state, repository, author      |
+| `TangledCommitCard` | A commit: first line of the message, repository, hash, author   |
+| `TangledCode`       | Highlighted lines of a file or a snippet, with a copy button    |
+| `TangledRepoList`   | An account's repositories as cards                              |
+| `TangledActivity`   | Activity by month: commits, busiest repositories, issues, pulls |
+
 ## Mini-apps
 
 Import from **`@atmo-dev/kit/tiles`**. See the [mini-apps guide](tiles.md) for the security

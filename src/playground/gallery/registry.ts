@@ -142,6 +142,17 @@ export const demoGroups: DemoGroup[] = [
 		load: () => import('./Streamplace.svelte')
 	},
 	{
+		names: [
+			'TangledRepoCard',
+			'TangledIssueCard',
+			'TangledCommitCard',
+			'TangledCode',
+			'TangledRepoList',
+			'TangledActivity'
+		],
+		load: () => import('./Tangled.svelte')
+	},
+	{
 		names: ['TilePlayer'],
 		load: () => import('./Tiles.svelte')
 	},
