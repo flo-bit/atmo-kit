@@ -3,12 +3,11 @@
 	import type { TangledLinkEmbedRef } from '../link-embeds.js';
 	import TangledCommitCard from '../TangledCommitCard.svelte';
 	import type { TangledCommit } from '../types.js';
-	import { loaded } from './loaded.svelte.js';
+	import Loaded from './Loaded.svelte';
 
 	let props: LinkEmbedProps<TangledLinkEmbedRef<'commit'>, TangledCommit> = $props();
-	const commit = loaded(() => props);
 </script>
 
-{#if commit.value}
-	<TangledCommitCard commit={commit.value} class="max-w-lg" />
-{:else}{@render props.fallback()}{/if}
+<Loaded embed={props}>
+	{#snippet children(commit)}<TangledCommitCard {commit} class="max-w-lg" />{/snippet}
+</Loaded>

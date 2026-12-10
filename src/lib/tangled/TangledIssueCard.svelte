@@ -10,34 +10,17 @@
 </script>
 
 <script lang="ts">
-	import {
-		CheckCircle,
-		CircleDot,
-		GitMerge,
-		GitPullRequest,
-		GitPullRequestClosed,
-		MessageCircle
-	} from '@sketchyicons/svelte';
+	import { MessageCircle } from '@sketchyicons/svelte';
 	import Icon from '../components/Icon.svelte';
 	import { focus, line, muted, recess } from '../styles.js';
 	import { cn } from '../utils.js';
 	import { isPath, repoLabel, stateLabels } from './format.js';
+	import { stateIcon } from './icons.js';
 
 	let { issue, href, class: className }: TangledIssueCardProps = $props();
 
 	let link = $derived(href ?? issue.url);
 	let local = $derived(isPath(link));
-	let icon = $derived(
-		issue.kind === 'pull'
-			? issue.state === 'merged'
-				? GitMerge
-				: issue.state === 'open'
-					? GitPullRequest
-					: GitPullRequestClosed
-			: issue.state === 'open'
-				? CircleDot
-				: CheckCircle
-	);
 	let open = $derived(issue.state === 'open');
 </script>
 
@@ -54,7 +37,7 @@
 	)}
 >
 	<Icon
-		img={icon}
+		img={stateIcon(issue.kind, issue.state)}
 		size={18}
 		class={cn('mt-0.5 shrink-0', open ? 'text-accent-700 dark:text-accent-300' : muted)}
 	/>
@@ -63,12 +46,14 @@
 			>{issue.title}</span
 		>
 		<span class={cn('mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs', muted)}>
-			<span
-				class={cn(
-					'font-medium',
-					open ? 'text-accent-700 dark:text-accent-300' : 'text-base-950 dark:text-base-50'
-				)}>{stateLabels[issue.state]}</span
-			>
+			{#if stateLabels[issue.state]}
+				<span
+					class={cn(
+						'font-medium',
+						open ? 'text-accent-700 dark:text-accent-300' : 'text-base-950 dark:text-base-50'
+					)}>{stateLabels[issue.state]}</span
+				>
+			{/if}
 			<span class="truncate">{repoLabel(issue.repo)} #{issue.number}</span>
 			<span class="truncate">by {issue.author.handle ?? issue.author.did}</span>
 			{#if issue.comments}

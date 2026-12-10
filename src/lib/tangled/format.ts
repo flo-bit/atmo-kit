@@ -9,12 +9,23 @@ export const formatCount = (count: number) => compact.format(count);
 export const repoLabel = (repo: TangledRepoRef) =>
 	`${repo.owner.handle ?? repo.owner.did}/${repo.name}`;
 
+/** What each state is called. An unknown state has no name: nothing is shown for it. */
 export const stateLabels: Record<TangledIssueState, string> = {
 	open: 'Open',
 	closed: 'Closed',
 	completed: 'Completed',
-	merged: 'Merged'
+	merged: 'Merged',
+	unknown: ''
 };
+
+const whole = new Intl.NumberFormat('en');
+
+/** "lines 1–400 of 5,000", when the lines shown are not all of them; else empty. */
+export function linesLabel(shown: { start: number; end: number; lines: number }): string {
+	return shown.start > 1 || shown.end < shown.lines
+		? `lines ${whole.format(shown.start)}–${whole.format(shown.end)} of ${whole.format(shown.lines)}`
+		: '';
+}
 
 const months = new Intl.DateTimeFormat('en', { month: 'long', year: 'numeric', timeZone: 'UTC' });
 

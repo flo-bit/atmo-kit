@@ -19,7 +19,13 @@
 	import IconButton from '../components/IconButton.svelte';
 	import { action, focus, line, muted, recess } from '../styles.js';
 	import { cn } from '../utils.js';
-	import { codeLanguageOf, codeLines, type CodePiece } from './code.js';
+	import {
+		MAX_GUESS_LENGTH,
+		MAX_HIGHLIGHT_LENGTH,
+		codeLanguageOf,
+		codeLines,
+		type CodePiece
+	} from './code.js';
 	import '../articles/code-theme.css';
 
 	let { code, path, language, start, maxLines, class: className }: TangledCodeProps = $props();
@@ -29,14 +35,13 @@
 	$effect(() => {
 		const source = code;
 		const choice = codeLanguageOf(path, language);
-		if (!choice) return;
+		if (!choice || source.length > MAX_HIGHLIGHT_LENGTH) return;
 		let current = true;
 		void (async () => {
 			const tools = await import('../editor/highlight.js');
 			let name: string | undefined;
 			if (choice === 'auto') {
-				// Guessing is slow and unreliable on long text.
-				if (source.length > 4000) return;
+				if (source.length > MAX_GUESS_LENGTH) return;
 				const auto = (await import('../richtext/code-languages.js')).CODE_LANGUAGES.filter(
 					(known) => known.auto
 				);
@@ -83,14 +88,10 @@
 <div class={cn('min-w-0 overflow-hidden rounded-ui border', line, recess, className)}>
 	<div class={cn('flex items-center gap-2 border-b py-1 pr-1 pl-3', line)}>
 		<span class={cn('min-w-0 flex-1 truncate font-mono text-xs', muted)}>{title}</span>
-		<IconButton
-			label={copied ? 'Copied' : 'Copy code'}
-			variant="ghost"
-			class="size-7"
-			onclick={copy}
-		>
+		<IconButton label="Copy code" variant="ghost" class="size-7" onclick={copy}>
 			<Icon img={copied ? Check : Copy} size={15} />
 		</IconButton>
+		<span role="status" class="sr-only">{copied ? 'Copied' : ''}</span>
 	</div>
 	<div class="flex min-w-0">
 		{#if numbers.length}

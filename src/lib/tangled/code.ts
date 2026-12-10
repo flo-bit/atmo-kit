@@ -1,3 +1,4 @@
+import type { HighlightSpan } from '../editor/highlight.js';
 import {
 	CODE_LANGUAGES,
 	PLAIN_CODE,
@@ -7,7 +8,11 @@ import {
 
 /** A piece of a line, with the highlight.js classes around it. */
 export type CodePiece = { text: string; class?: string };
-export type HighlightSpan = { from: number; to: number; class: string };
+
+/** Longer code is shown plain: highlighting it would hold up the page. */
+export const MAX_HIGHLIGHT_LENGTH = 32_000;
+/** Guessing the language is slow and unreliable on long text. */
+export const MAX_GUESS_LENGTH = 4000;
 
 /**
  * How a file is highlighted, by its name: a language Kit knows (by extension, or a name such as

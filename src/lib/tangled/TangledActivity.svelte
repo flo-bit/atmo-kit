@@ -13,17 +13,11 @@
 </script>
 
 <script lang="ts">
-	import {
-		CheckCircle,
-		CircleDot,
-		GitMerge,
-		GitPullRequest,
-		GitPullRequestClosed
-	} from '@sketchyicons/svelte';
 	import Icon from '../components/Icon.svelte';
 	import { focus, line, muted } from '../styles.js';
 	import { cn } from '../utils.js';
 	import { formatCount, monthLabel, repoLabel, stateLabels } from './format.js';
+	import { stateIcon } from './icons.js';
 	import type { TangledActivityItem, TangledRepoRef } from './types.js';
 
 	let { months, repos = 3, items = 3, class: className }: TangledActivityProps = $props();
@@ -35,16 +29,6 @@
 	);
 	const plural = (count: number, one: string, many = `${one}s`) =>
 		`${formatCount(count)} ${count === 1 ? one : many}`;
-	const iconOf = (item: TangledActivityItem, kind: 'issue' | 'pull') =>
-		kind === 'pull'
-			? item.state === 'merged'
-				? GitMerge
-				: item.state === 'open'
-					? GitPullRequest
-					: GitPullRequestClosed
-			: item.state === 'open'
-				? CircleDot
-				: CheckCircle;
 	const linkClass = cn('rounded hover:underline', focus);
 </script>
 
@@ -65,10 +49,10 @@
 				Opened {plural(list.length, kind === 'issue' ? 'issue' : 'pull request')}
 			</p>
 			<ul class="mt-1.5 space-y-1.5">
-				{#each list.slice(0, items) as item (item.uri)}
+				{#each list.slice(0, items) as item, index (`${item.uri}:${index}`)}
 					<li class="flex min-w-0 items-start gap-2">
 						<Icon
-							img={iconOf(item, kind)}
+							img={stateIcon(kind, item.state)}
 							size={15}
 							label={stateLabels[item.state]}
 							class={cn(
@@ -97,7 +81,7 @@
 
 {#if shown.length}
 	<ol class={cn('min-w-0 space-y-6', className)}>
-		{#each shown as month (month.start)}
+		{#each shown as month, index (`${month.start}:${index}`)}
 			{@const busiest = month.commitRepos.slice(0, repos)}
 			{@const most = Math.max(1, ...busiest.map((entry) => entry.commits))}
 			{@const created = month.repos.filter((entry) => entry.kind === 'created')}
@@ -118,7 +102,7 @@
 								<ul
 									class="mt-1.5 grid max-w-xl grid-cols-[minmax(0,10rem)_1fr_auto] gap-x-3 gap-y-1 text-xs"
 								>
-									{#each busiest as entry (entry.repo.url)}
+									{#each busiest as entry, index (`${entry.repo.url}:${index}`)}
 										<li class="col-span-3 grid grid-cols-subgrid items-center">
 											<a
 												href={entry.repo.url}
@@ -146,14 +130,14 @@
 					{/if}
 					{#if created.length}
 						<li>
-							Created {#each created as entry, index (entry.repo.url)}{index
+							Created {#each created as entry, index (`${entry.repo.url}:${index}`)}{index
 									? ', '
 									: ''}{@render repoLink(entry.repo)}{/each}
 						</li>
 					{/if}
 					{#if forked.length}
 						<li>
-							Forked {#each forked as entry, index (entry.repo.url)}{index
+							Forked {#each forked as entry, index (`${entry.repo.url}:${index}`)}{index
 									? ', '
 									: ''}{@render repoLink(entry.repo)}{/each}
 						</li>

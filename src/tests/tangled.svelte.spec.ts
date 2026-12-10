@@ -6,8 +6,10 @@ import LinkEmbed from '../lib/components/LinkEmbed.svelte';
 import {
 	TangledActivity,
 	TangledCode,
+	TangledIssueCard,
 	TangledRepoCard,
 	TangledRepoList,
+	getIssue,
 	getActivity,
 	getRepo,
 	getRepos,
@@ -15,9 +17,10 @@ import {
 	type RecordWriter,
 	type TangledRepo
 } from '../lib/tangled.js';
-import { recordedFetch } from '../playground/tangled/fixtures.js';
+import { recordedBody, recordedFetch } from '../playground/tangled/fixtures.js';
 
 const OPPI = 'did:plc:qfpnj4og54vl56wngdriaxug';
+const CORE = 'did:plc:j5hmlfdrwkvtxm7cjmu7j2is';
 const snippetUrl = 'https://tangled.org/strings/oppi.li/3lvy2qbitmw22';
 const olderSnippetUrl = 'https://tangled.org/strings/toms.tngl.sh/3lvvzy4fycu22';
 
@@ -142,6 +145,35 @@ describe('Tangled link embeds', () => {
 		expect(fetch.calls).toEqual([]);
 		await load.click();
 		await expect.element(page.getByText('scanner.go')).toBeVisible();
+		// The focus stays with the link's content, not on the page.
+		expect(document.activeElement).not.toBe(document.body);
+		expect(document.activeElement?.textContent).toContain('scanner.go');
+	});
+
+	it('ask before reading from a knot neither Tangled nor Bluesky runs', async () => {
+		const repo = structuredClone(recordedBody('repo tangled.org/core')) as {
+			output: { knot: string };
+		};
+		repo.output.knot = 'git.example-knot.dev';
+		const fetch = recordedFetch({
+			'POST https://api.tangled.org/xrpc/org.tangled.query.enrichResponse': {
+				status: 200,
+				body: repo
+			},
+			'GET https://git.example-knot.dev/xrpc/org.tangled.git.listCommits': {
+				status: 200,
+				body: recordedBody('commit c974f84')
+			}
+		});
+		const url = 'https://tangled.org/tangled.org/core/commit/c974f84';
+		await render(LinkEmbed, { url, embeds: tangledLinkEmbeds({ fetch }) });
+		const load = page.getByRole('button', { name: 'Load commit' });
+		await expect.element(load).toBeVisible();
+		await expect.element(page.getByRole('link', { name: url })).toBeVisible();
+		expect(fetch.calls.some((call) => call.includes('example-knot'))).toBe(false);
+		await load.click();
+		await expect.element(page.getByText('c974f84', { exact: true })).toBeVisible();
+		expect(document.activeElement?.textContent).toContain('c974f84');
 	});
 });
 
@@ -177,8 +209,10 @@ describe('TangledRepoCard', () => {
 		});
 		const button = page.getByRole('button', { name: 'Star' });
 		await expect.element(button).toBeEnabled();
+		await expect.element(button).toHaveAttribute('aria-pressed', 'false');
 		await button.click();
-		await expect.element(page.getByRole('button', { name: 'Starred 1' })).toBeVisible();
+		await expect.element(button).toHaveAttribute('aria-pressed', 'true');
+		await expect.element(button).toHaveTextContent(/Starred\s*1/);
 		expect(write.create).toHaveBeenCalledWith('org.tangled.feed.star', {
 			$type: 'org.tangled.feed.star',
 			subject: {
@@ -197,20 +231,93 @@ describe('TangledRepoCard', () => {
 			viewer: OPPI,
 			fetch: recordedFetch()
 		});
-		const button = page.getByRole('button', { name: 'Starred 1.7K' });
-		await expect.element(button).toBeEnabled();
+		const button = page.getByRole('button', { name: 'Star' });
+		await expect.element(button).toHaveAttribute('aria-pressed', 'true');
+		await expect.element(button).toHaveTextContent(/Starred\s*1\.7K/);
 		await button.click();
-		await expect.element(page.getByRole('button', { name: /^Star 1\.7K$/ })).toBeVisible();
+		await expect.element(button).toHaveAttribute('aria-pressed', 'false');
 		expect(write.delete).toHaveBeenCalledWith(`at://${OPPI}/org.tangled.feed.star/3mmqsph32yf22`);
 	});
 
-	it('takes the star back when the write fails', async () => {
+	it('shares a star between cards of one repository', async () => {
+		const viewer = 'did:plc:aaaaaaaaaaaaaaaaaaaaaaaa';
+		const write = writer();
+		const fetch = recordedFetch({
+			[`GET https://api.tangled.org/xrpc/org.tangled.feed.getStar?actor=${viewer}&subject=did:plc:2t4zbwdaozkeqiroevv3onaj`]:
+				{ status: 404, body: { error: 'RecordNotFound' } }
+		});
+		const props = { repo: await repo('oppi.li', 'jacquard-fork'), write, viewer, fetch };
+		await render(TangledRepoCard, props);
+		await render(TangledRepoCard, props);
+		const buttons = page.getByRole('button', { name: 'Star' });
+		await expect.element(buttons.first()).toBeEnabled();
+		await buttons.first().click();
+		await expect.element(buttons.last()).toHaveAttribute('aria-pressed', 'true');
+		await buttons.last().click();
+		await expect.element(buttons.first()).toHaveAttribute('aria-pressed', 'false');
+		expect(write.create).toHaveBeenCalledTimes(1);
+		expect(write.delete).toHaveBeenCalledTimes(1);
+		// One lookup for both.
+		expect(fetch.calls.filter((call) => call.includes('getStar'))).toHaveLength(1);
+	});
+
+	it('takes the star back when the write fails, and says so', async () => {
+		const viewer = 'did:plc:bbbbbbbbbbbbbbbbbbbbbbbb';
 		const write = writer(true);
-		await render(TangledRepoCard, { repo: await repo('oppi.li', 'jacquard-fork'), write });
-		await page.getByRole('button', { name: 'Star' }).click();
-		await expect.element(page.getByRole('button', { name: 'Try again' })).toBeVisible();
+		const fetch = recordedFetch({
+			[`GET https://api.tangled.org/xrpc/org.tangled.feed.getStar?actor=${viewer}&subject=did:plc:2t4zbwdaozkeqiroevv3onaj`]:
+				{ status: 404, body: { error: 'RecordNotFound' } }
+		});
+		await render(TangledRepoCard, {
+			repo: await repo('oppi.li', 'jacquard-fork'),
+			write,
+			viewer,
+			fetch
+		});
+		const button = page.getByRole('button', { name: 'Star' });
+		await expect.element(button).toBeEnabled();
+		await button.click();
+		await expect.element(page.getByRole('status')).toHaveTextContent('Could not star. Try again.');
+		await expect.element(button).toHaveAttribute('aria-pressed', 'false');
 		expect(page.getByText('Starred').elements()).toHaveLength(0);
 	});
+
+	it('never takes a failed lookup for no star', async () => {
+		const viewer = 'did:plc:cccccccccccccccccccccccc';
+		const write = writer();
+		const fetch = recordedFetch({
+			[`GET https://api.tangled.org/xrpc/org.tangled.feed.getStar?actor=${viewer}&subject=${CORE}`]:
+				{ status: 502, body: { error: 'Upstream' } }
+		});
+		await render(TangledRepoCard, {
+			repo: await repo('tangled.org', 'core'),
+			write,
+			viewer,
+			fetch
+		});
+		const button = page.getByRole('button', { name: 'Star' });
+		await expect.element(button).toBeEnabled();
+		// A click looks again before it writes; it still cannot say, so nothing is written.
+		await button.click();
+		await expect.element(page.getByRole('status')).toHaveTextContent('Could not star. Try again.');
+		expect(write.create).not.toHaveBeenCalled();
+		expect(fetch.calls.filter((call) => call.includes('getStar'))).toHaveLength(2);
+	});
+
+	it('shows no Star button without both a writer and a viewer', async () => {
+		const core = await repo('tangled.org', 'core');
+		await render(TangledRepoCard, { repo: core, write: writer() });
+		await render(TangledRepoCard, { repo: core, viewer: OPPI });
+		expect(page.getByRole('button').elements()).toHaveLength(0);
+		expect(page.getByText('1.7K').elements()).toHaveLength(2);
+	});
+});
+
+it('TangledIssueCard names no state it does not know', async () => {
+	const issue = (await getIssue('tangled.org', 'core', 4929, { fetch: recordedFetch() }))!;
+	await render(TangledIssueCard, { issue: { ...issue, state: 'unknown' } });
+	await expect.element(page.getByText(issue.title)).toBeVisible();
+	expect(page.getByText('Open').elements()).toHaveLength(0);
 });
 
 it('TangledRepoList shows an account’s repositories without repeating the owner', async () => {
@@ -243,6 +350,26 @@ it('TangledCode copies its text and highlights by file name', async () => {
 	);
 	await userEvent.click(page.getByRole('button', { name: 'Copy code' }));
 	expect(writeText).toHaveBeenCalledWith(code);
-	await expect.element(page.getByRole('button', { name: 'Copied' })).toBeVisible();
+	await expect.element(page.getByRole('status')).toHaveTextContent('Copied');
 	vi.unstubAllGlobals();
+});
+
+it('lookups shared between embeds time out too', async () => {
+	const signals: AbortSignal[] = [];
+	const fetch = vi.fn(
+		(_url: string, init: RequestInit) =>
+			new Promise<Response>((_, reject) => {
+				signals.push(init.signal!);
+				init.signal!.addEventListener('abort', () => reject(init.signal!.reason));
+			})
+	) as unknown as typeof globalThis.fetch;
+	// Two readers share the handle lookup; it ends after the time limit, not with a reader.
+	const [a, b] = await Promise.allSettled([
+		getRepo('tangled.org', 'core', { fetch, timeout: 40 }),
+		getRepo('tangled.org', 'core', { fetch, timeout: 40 })
+	]);
+	expect(a).toMatchObject({ status: 'rejected', reason: { name: 'TimeoutError' } });
+	expect(b).toMatchObject({ status: 'rejected', reason: { name: 'TimeoutError' } });
+	expect(fetch).toHaveBeenCalledTimes(1);
+	expect(signals.every((signal) => signal.aborted)).toBe(true);
 });

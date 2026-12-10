@@ -9,9 +9,12 @@
 		owner?: boolean;
 		/** Leave out the description. */
 		compact?: boolean;
-		/** Adds a Star button that writes `org.tangled.feed.star` records with it. */
+		/**
+		 * With `viewer`, adds a Star button that writes `org.tangled.feed.star` records with it.
+		 * Leave both out while nobody is signed in.
+		 */
 		write?: RecordWriter;
-		/** The signed-in account's DID, so the button knows an earlier star. */
+		/** The signed-in account's DID. The Star button needs it to know an earlier star. */
 		viewer?: string;
 		/** For looking up the viewer's star. */
 		fetch?: typeof fetch;
@@ -39,6 +42,7 @@
 		class: className
 	}: TangledRepoCardProps = $props();
 
+	let starring = $derived(!!write && !!viewer);
 	let link = $derived(href ?? repo.url);
 	let local = $derived(isPath(link));
 	let handle = $derived(repo.owner.handle ?? repo.owner.did);
@@ -46,14 +50,16 @@
 		const from = repo.source;
 		if (!from) return undefined;
 		if (from.kind === 'external')
-			return from.url.replace(/^[a-z+]+:\/\/|^git@/i, '').replace(/\.git$/, '');
+			return from.url
+				? from.url.replace(/^[a-z]+:\/\//i, '').replace(/\.git$/, '')
+				: 'another repository';
 		return from.name && from.owner
 			? `${from.owner.handle ?? from.owner.did}/${from.name}`
 			: 'another repository';
 	});
 	let stats = $derived(
 		[
-			{ icon: Star, label: 'Stars', value: write ? undefined : repo.stars },
+			{ icon: Star, label: 'Stars', value: starring ? undefined : repo.stars },
 			{ icon: GitFork, label: 'Forks', value: repo.forks },
 			{ icon: CircleDot, label: 'Open issues', value: repo.issues },
 			{ icon: GitPullRequest, label: 'Open pull requests', value: repo.pulls }
@@ -82,7 +88,7 @@
 			</a>
 			{#if source}<p class={cn('truncate text-xs', muted)}>Forked from {source}</p>{/if}
 		</div>
-		{#if write}
+		{#if write && viewer}
 			<StarButton
 				repo={repo.did}
 				count={repo.stars}

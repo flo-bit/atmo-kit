@@ -8,8 +8,9 @@
 		owner?: boolean;
 		/** Where a card leads: the repository on Tangled unless given. */
 		href?: (repo: TangledRepo) => string | undefined;
-		/** Adds Star buttons; see `TangledRepoCard`. */
+		/** With `viewer`, adds Star buttons; see `TangledRepoCard`. */
 		write?: RecordWriter;
+		/** The signed-in account's DID. */
 		viewer?: string;
 		fetch?: typeof fetch;
 		class?: string;
@@ -34,7 +35,7 @@
 {#if repos.length}
 	<div class={cn('@container min-w-0', className)}>
 		<ul class="grid gap-3 @xl:grid-cols-2">
-			{#each repos as repo (repo.did)}
+			{#each repos as repo, index (`${repo.did}:${index}`)}
 				<li class="grid min-w-0">
 					<TangledRepoCard {repo} {owner} href={href?.(repo)} {write} {viewer} fetch={read} />
 				</li>
