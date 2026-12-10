@@ -67,10 +67,14 @@ export function publicOrigin(value: unknown): string | undefined {
 	return `https://${host}`;
 }
 
-/** The body, or undefined when it is larger than `max` bytes; reads no further. */
+/**
+ * The body, or undefined when it is larger than `max` bytes; reads no further. Stops when
+ * `signal` aborts, also with a `fetch` that does not tie the body to its signal.
+ */
 export async function cappedBytes(
 	response: Response,
-	max: number
+	max: number,
+	signal?: AbortSignal
 ): Promise<Uint8Array | undefined> {
 	const length = Number(response.headers.get('content-length'));
 	if (length > max) {
@@ -82,18 +86,26 @@ export async function cappedBytes(
 		return bytes.byteLength > max ? undefined : bytes;
 	}
 	const reader = response.body.getReader();
+	const stop = () => void reader.cancel(signal?.reason).catch(() => {});
+	if (signal?.aborted) stop();
+	signal?.addEventListener('abort', stop, { once: true });
 	const chunks: Uint8Array[] = [];
 	let size = 0;
-	for (;;) {
-		const { done, value } = await reader.read();
-		if (done) break;
-		size += value.byteLength;
-		if (size > max) {
-			await reader.cancel().catch(() => {});
-			return undefined;
+	try {
+		for (;;) {
+			const { done, value } = await reader.read();
+			if (done) break;
+			size += value.byteLength;
+			if (size > max) {
+				await reader.cancel().catch(() => {});
+				return undefined;
+			}
+			chunks.push(value);
 		}
-		chunks.push(value);
+	} finally {
+		signal?.removeEventListener('abort', stop);
 	}
+	if (signal?.aborted) throw signal.reason;
 	const bytes = new Uint8Array(size);
 	let offset = 0;
 	for (const chunk of chunks) {
@@ -104,8 +116,12 @@ export async function cappedBytes(
 }
 
 /** The body as text, or undefined when it is larger than `max` bytes; reads no further. */
-export async function cappedText(response: Response, max: number): Promise<string | undefined> {
-	const bytes = await cappedBytes(response, max);
+export async function cappedText(
+	response: Response,
+	max: number,
+	signal?: AbortSignal
+): Promise<string | undefined> {
+	const bytes = await cappedBytes(response, max, signal);
 	return bytes && new TextDecoder().decode(bytes);
 }
 
@@ -145,6 +161,7 @@ export class TangledError extends Error {
 		message: string
 	) {
 		super(message);
+		this.name = 'TangledError';
 	}
 }
 
@@ -155,6 +172,7 @@ export class TangledError extends Error {
 export class TangledHostError extends Error {
 	constructor(public origin: string) {
 		super(`Not contacted: ${origin}`);
+		this.name = 'TangledHostError';
 	}
 }
 
@@ -240,17 +258,17 @@ async function request(
 		return null;
 	}
 	if (response.type === 'opaqueredirect' || response.status < 200 || response.status > 299) {
-		const message = init.api ? await errorMessage(response) : undefined;
+		const message = init.api ? await errorMessage(response, options.signal) : undefined;
 		if (!init.api) await response.body?.cancel().catch(() => {});
 		throw new TangledError(response.status, message ?? (response.statusText || 'Not available'));
 	}
-	return cappedBytes(response, MAX_BYTES);
+	return cappedBytes(response, MAX_BYTES, options.signal);
 }
 
 /** Tangled's `{ error, message }`, from at most 4 KB of the body. */
-async function errorMessage(response: Response): Promise<string | undefined> {
+async function errorMessage(response: Response, signal?: AbortSignal): Promise<string | undefined> {
 	try {
-		const text = await cappedText(response, 4096);
+		const text = await cappedText(response, 4096, signal);
 		const body = text ? (JSON.parse(text) as { message?: unknown; error?: unknown }) : null;
 		const message = body?.message ?? body?.error;
 		return typeof message === 'string' ? message.slice(0, 200) : undefined;

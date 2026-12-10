@@ -538,6 +538,25 @@ describe('requests', () => {
 		await expect(pending).rejects.toThrow('gone');
 	});
 
+	it('end a body that trickles in, even from a fetch that ignores the signal', async () => {
+		const trickle = () =>
+			new ReadableStream({
+				async pull(controller) {
+					await new Promise((resolve) => setTimeout(resolve, 20));
+					controller.enqueue(new Uint8Array([0x20]));
+				}
+			});
+		const fetch = async (url: string, init: RequestInit) =>
+			url.includes('temp.git.getBlob')
+				? new Response(trickle(), { status: 200 })
+				: recordedFetch()(url, init);
+		const error = await getFile('tangled.org', 'core', 'master', 'flake.nix', undefined, {
+			fetch: fetch as typeof globalThis.fetch,
+			timeout: 100
+		}).catch((error) => error);
+		expect(error).toMatchObject({ name: 'TimeoutError' });
+	});
+
 	it('follow no redirect and read no more of a failed answer than they need', async () => {
 		let pulled = 0;
 		const endless = () =>
