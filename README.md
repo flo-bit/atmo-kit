@@ -2,7 +2,7 @@
 
 Svelte 5 and Tailwind CSS 4 components for Atmosphere apps.
 
-Buttons, forms, navigation, login UI, profiles, posts, photos, and event UI.
+Buttons, forms, navigation, login UI, profiles, posts, photos, event UI, and film reviews.
 Apps own authentication, data fetching, routes, and persistence.
 
 ## Installation
@@ -23,7 +23,8 @@ to follow browser preferences. Kit supplies `dark:`; no app-specific variant is
 needed. See [colors and dark mode](docs/colors.md).
 
 Import components from `@atmo-dev/kit`; event components use `@atmo-dev/kit/events`,
-and the mini-app player `@atmo-dev/kit/tiles`.
+the mini-app player `@atmo-dev/kit/tiles`, and atmo.watch's reviews, ratings and posters
+`@atmo-dev/kit/watch` (see [films and shows](docs/watch.md)).
 
 See the [component overview](docs/components.md) and [guides](docs/README.md)
 for available components, examples, and integration details.
