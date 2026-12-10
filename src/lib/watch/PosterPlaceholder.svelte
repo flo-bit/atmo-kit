@@ -16,6 +16,6 @@
 >
 	<span class="line-clamp-4 break-words">{title || 'Untitled'}</span>
 	{#if year}
-		<span class="text-base-500">{year}</span>
+		<span class="text-base-600 dark:text-base-400">{year}</span>
 	{/if}
 </span>

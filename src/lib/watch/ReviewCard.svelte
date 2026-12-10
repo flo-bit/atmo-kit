@@ -248,7 +248,7 @@
 					</span>
 				</a>
 				{#if createdAtLabel || onopen}
-					<span class="mt-1 flex items-center gap-1.5 text-xs text-base-600 dark:text-base-500">
+					<span class="mt-1 flex items-center gap-1.5 text-xs text-base-600 dark:text-base-400">
 						{#snippet date()}
 							{#if createdAtLabel}
 								<time datetime={review.createdAt} title={createdAtTitle ?? undefined}>
@@ -341,7 +341,7 @@
 
 			<div
 				class={cn(
-					'flex w-fit items-center gap-3 text-xs text-base-600 dark:text-base-500',
+					'flex w-fit items-center gap-3 text-xs text-base-600 dark:text-base-400',
 					compact ? 'mt-auto pt-3' : 'mt-3'
 				)}
 			>

@@ -16,6 +16,17 @@ for (const name of ['ReviewCard', 'RatingInput']) {
 			if (mode === 'light')
 				await page.getByRole('button', { name: 'Switch to light mode' }).click();
 			await expect(page.locator('.atmo').first()).toHaveClass(new RegExp(`\\b${mode}\\b`));
+			// Colours fade between themes: measure them once they have settled.
+			await expect
+				.poll(() =>
+					page.evaluate(async () => {
+						const fading = () =>
+							document.getAnimations().filter((animation) => animation instanceof CSSTransition);
+						await Promise.allSettled(fading().map((animation) => animation.finished));
+						return fading().length;
+					})
+				)
+				.toBe(0);
 			expect(
 				(await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze())
 					.violations

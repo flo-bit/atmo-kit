@@ -50,7 +50,7 @@
 		>
 			{list.name}
 		</h3>
-		<p class="mt-1 text-xs text-base-600 dark:text-base-500">
+		<p class="mt-1 text-xs text-base-600 dark:text-base-400">
 			{list.itemCount}
 			{list.itemCount === 1 ? 'item' : 'items'}
 		</p>
