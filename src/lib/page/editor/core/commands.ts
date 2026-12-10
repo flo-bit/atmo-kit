@@ -8,8 +8,8 @@
  *   cells as they were, `editCard`/`setStyle` the whole node (`replaceNode`), `removePage`
  *   `restorePage` with the stored CID.
  * - `editCard` uses `ctx.cards` (the host's registry), else the core pack's pure halves.
- * - Grid collision fixing for `setCell` lands with the grid layout (E4c); until then `setCell`
- *   sets the one cell, and its inverse restores it.
+ * - `setCell` runs `ctx.fixGrid` (E4c's `fixGridFor`) when given: other cells move out of the
+ *   way and the other arrangement follows; its inverse restores every cell that moved.
  */
 import type { AnyPureCardType, NodePatch } from '../../types/card.js';
 import type {
@@ -61,7 +61,12 @@ export interface CommandContext {
 	 * Fixes collisions after `setCell` moved one cell (E4c). Gets the grid's children with the new
 	 * cell set; returns them with others moved. Absent: nothing else moves.
 	 */
-	fixGrid?(grid: PageNode, moved: string, arrangement: 'default' | 'wide'): PageNode[];
+	fixGrid?(
+		grid: PageNode,
+		moved: string,
+		arrangement: 'default' | 'wide',
+		before: PageNode
+	): PageNode[];
 }
 
 const fail = (code: CommandError['error']['code'], message: string): CommandError => ({
@@ -351,16 +356,31 @@ const setCell = (
 	const moved = setCellOf(at.node, args.arrangement, args.cell);
 	let children = childrenOf(at.parent).map((child) => (child.id === moved.id ? moved : child));
 	if (ctx.fixGrid) {
-		children = ctx.fixGrid({ ...at.parent, children } as PageNode, args.node, args.arrangement);
+		children = ctx.fixGrid(
+			{ ...at.parent, children } as PageNode,
+			args.node,
+			args.arrangement,
+			at.parent
+		);
 	}
 	const before = childrenOf(at.parent);
-	const changed = children.filter((child, index) => {
-		const old = before.find((entry) => entry.id === child.id) ?? before[index];
-		return !sameValue(cellOf(child, args.arrangement), cellOf(old, args.arrangement));
-	});
-	if (!changed.length) return done(doc, []);
-	const cells = changed.map((child) => ({ node: child.id, cell: cellOf(child, args.arrangement) }));
-	return setCells(doc, { page: args.page, arrangement: args.arrangement, cells });
+	// Both arrangements: fixing one may mirror the other.
+	let result = doc;
+	const inverse: CommandCall[] = [];
+	for (const arrangement of ['wide', 'default'] as const) {
+		const cells = children
+			.filter((child) => {
+				const old = before.find((entry) => entry.id === child.id);
+				return !old || !sameValue(cellOf(child, arrangement), cellOf(old, arrangement));
+			})
+			.map((child) => ({ node: child.id, cell: cellOf(child, arrangement) }));
+		if (!cells.length) continue;
+		const outcome = setCells(result, { page: args.page, arrangement, cells });
+		if ('error' in outcome) return outcome;
+		result = outcome.doc;
+		inverse.unshift(...outcome.inverse);
+	}
+	return done(result, inverse);
 };
 
 // ---------------------------------------------------------------------------------------------

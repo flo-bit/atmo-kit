@@ -16,6 +16,7 @@ import { freeId as freeNodeId } from '../../format/builders.js';
 import { matchCoreCard } from '../../cards/pure/cards.js';
 import { applyCalls, applyCommand, type CommandContext } from './commands.js';
 import { pageOf } from './doc.js';
+import { fixGridFor } from './grid.js';
 import { saveDocument, writeBlock, type SaveDocumentOptions } from './document-save.js';
 import { hasUnsent, isMigrated, markStored } from './save.js';
 import type {
@@ -33,8 +34,11 @@ import type {
 export interface PageEditorOptions {
 	/** Card types for `editCard` and levels. Default: the host's registry, else the core pack. */
 	cards?: CommandContext['cards'];
-	/** Collision fixing for grids (E4c's `fixCollisions`). */
-	fixGrid?: CommandContext['fixGrid'];
+	/**
+	 * Collision fixing and mirroring after `setCell`. Default: `fixGridFor()` (Blento's grid
+	 * behaviour); `null` turns it off.
+	 */
+	fixGrid?: CommandContext['fixGrid'] | null;
 	/** Milliseconds within which a transaction with the same key joins the last entry. Default 1500. */
 	coalesceMs?: number;
 	/** The clock, for coalescing. Default `Date.now`. */
@@ -86,7 +90,7 @@ export function createPageEditor(
 ): CorePageEditor {
 	const context: CommandContext = {
 		cards: options.cards ?? cardsOf(host),
-		...(options.fixGrid ? { fixGrid: options.fixGrid } : {})
+		...(options.fixGrid !== null ? { fixGrid: options.fixGrid ?? fixGridFor() } : {})
 	};
 	const coalesceMs = options.coalesceMs ?? 1500;
 	const clock = options.now ?? (() => Date.now());

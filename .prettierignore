@@ -10,3 +10,4 @@ bun.lockb
 
 # Generated parser bundle
 /src/lib/richtext/vendor/markdown-tree.js
+/src/lib/page/editor/core/vendor/grid-layout.js
