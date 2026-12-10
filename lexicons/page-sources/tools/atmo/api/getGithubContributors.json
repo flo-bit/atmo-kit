@@ -1,0 +1,69 @@
+{
+	"lexicon": 1,
+	"id": "tools.atmo.api.getGithubContributors",
+	"defs": {
+		"main": {
+			"type": "query",
+			"description": "People who committed to a public GitHub repository, most commits first, a page at a time. Anonymous contributors (commits without a GitHub account) are left out.",
+			"parameters": {
+				"type": "params",
+				"required": ["owner", "repo"],
+				"properties": {
+					"owner": {
+						"type": "string",
+						"maxLength": 39,
+						"description": "A GitHub user or organisation login, without @."
+					},
+					"repo": {
+						"type": "string",
+						"maxLength": 100,
+						"description": "The repository name."
+					},
+					"limit": {
+						"type": "integer",
+						"minimum": 1,
+						"maximum": 100,
+						"default": 30
+					},
+					"cursor": {
+						"type": "string",
+						"maxLength": 8,
+						"description": "From a previous answer: the next page."
+					}
+				}
+			},
+			"output": {
+				"encoding": "application/json",
+				"schema": {
+					"type": "object",
+					"required": ["contributors"],
+					"properties": {
+						"contributors": {
+							"type": "array",
+							"maxLength": 100,
+							"items": {
+								"type": "ref",
+								"ref": "tools.atmo.api.defs#githubContributorView"
+							}
+						},
+						"cursor": {
+							"type": "string",
+							"maxLength": 8,
+							"description": "Present when there are more contributors. Pass it back with the same owner, repo and limit."
+						}
+					}
+				}
+			},
+			"errors": [
+				{
+					"name": "RepoNotFound",
+					"description": "No such public repository."
+				},
+				{
+					"name": "UpstreamError",
+					"description": "The upstream service failed, timed out or answered with something unusable. Try again later."
+				}
+			]
+		}
+	}
+}

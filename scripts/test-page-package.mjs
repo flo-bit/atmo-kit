@@ -18,10 +18,11 @@ import { fileURLToPath } from 'node:url';
 const require = createRequire(import.meta.url);
 
 // The page.atmo entries, as published: plain Node, no Vite, Svelte loader or DOM.
-// Later entries (page-sources, page-load) join PURE_ENTRIES as they land.
+// Later entries (page-load) join PURE_ENTRIES as they land.
 const PURE_ENTRIES = {
 	'page-theme': '../dist/page/theme/index.js',
 	page: '../dist/page/index.js',
+	'page-sources': '../dist/page/sources/index.js',
 	'page-editor/core': '../dist/page/editor/core/index.js'
 };
 
@@ -75,6 +76,38 @@ test('the pure page entries load in plain Node', async () => {
 		readFileSync(require.resolve('@atmo-dev/kit/lexicons/page.atmo.page.json'), 'utf8')
 	);
 	assert.ok(lexicon.defs.main.record.properties.preset.knownValues.includes('list'));
+
+	const sources = await import('@atmo-dev/kit/page-sources');
+	assert.ok(sources.DEFAULT_ALLOWED_ORIGINS.includes('https://api.atmo.tools'));
+	const calls = [];
+	const fetch = async (url) => {
+		calls.push(String(url));
+		return new Response('{"ok":true}', { headers: { 'content-type': 'application/json' } });
+	};
+	const owner = 'did:plc:aaaaaaaaaaaaaaaaaaaaaaaa';
+	// Fail closed: no `allowedOrigins`, no request.
+	const refused = await sources.fetchJson(
+		{ ownerDid: owner, fetch },
+		'https://api.atmo.tools',
+		'a.b.c'
+	);
+	assert.equal(refused.diagnostics[0].code, 'denied');
+	assert.deepEqual(calls, []);
+	const deps = sources.depRecorder();
+	const reader = sources.sourceReader({
+		ownerDid: owner,
+		fetch,
+		deps,
+		allowedOrigins: sources.DEFAULT_ALLOWED_ORIGINS
+	});
+	const { result, attempts } = await sources.withoutGlobalFetch(() =>
+		reader.fetchJson('https://api.atmo.tools', 'a.b.c', { q: 1 })
+	);
+	assert.equal(result.status, 'ok');
+	assert.deepEqual(attempts, []);
+	assert.deepEqual(deps.list(), [
+		{ dep: { kind: 'external', origin: 'https://api.atmo.tools', method: 'a.b.c' }, status: 'ok' }
+	]);
 });
 
 test('the pure page entries import no Svelte, editor, Node or DOM at module top', () => {

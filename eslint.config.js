@@ -11,11 +11,13 @@ const gitignorePath = path.resolve(import.meta.dirname, '.gitignore');
 export default defineConfig(
 	includeIgnoreFile(gitignorePath),
 	// HLS .ts fixtures are binary MPEG transport streams, not TypeScript.
-	// `page/generated` is lex-cli output (`pnpm page:lexicons`).
+	// `page/generated` and `page/sources/generated` are lex-cli output (`pnpm page:lexicons`,
+	// `pnpm page:sources-lexicons`).
 	globalIgnores([
 		'static/playground/video/*.ts',
 		'src/lib/richtext/vendor/markdown-tree.js',
-		'src/lib/page/generated/**'
+		'src/lib/page/generated/**',
+		'src/lib/page/sources/generated/**'
 	]),
 	js.configs.recommended,
 	ts.configs.recommended,
