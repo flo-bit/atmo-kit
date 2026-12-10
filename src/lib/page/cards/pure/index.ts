@@ -10,7 +10,14 @@ export {
 	type CardSettings,
 	type CoreCardType
 } from './cards.js';
-export { applyCardEdit, newCardNode, sameValue, writeColor, type NewCardOptions } from './node.js';
+export {
+	applyCardEdit,
+	applyPatchDifference,
+	newCardNode,
+	sameValue,
+	writeColor,
+	type NewCardOptions
+} from './node.js';
 export { readCard, TILES, type CardReading, type ReadContext } from './read.js';
 export {
 	CARD_KINDS,
