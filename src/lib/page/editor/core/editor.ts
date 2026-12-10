@@ -163,11 +163,18 @@ export function createPageEditor(
 		redoStack = [];
 	}
 
+	/** Commands applied while a save writes, replayed onto the saved document when it returns. */
+	let during: CommandCall[] = [];
+	/** The call `apply` last recorded in `during`, so a cancelled transaction can take it out. */
+	let lastCall: CommandCall | undefined;
+
 	function apply<K extends CommandName>(name: K, args: Commands[K]): CommandOutcome {
 		const outcome = applyCommand(doc, name, args, context);
 		if ('error' in outcome) return outcome;
 		if (outcome.doc !== doc) {
 			doc = outcome.doc;
+			if (saving) during.push((lastCall = { name, args } as CommandCall));
+			else lastCall = undefined;
 			options.onCommand?.({ name, args } as CommandCall, doc);
 		}
 		return outcome;
@@ -220,6 +227,7 @@ export function createPageEditor(
 			const start = doc;
 			let undo: CommandCall[] = [];
 			const redo: CommandCall[] = [];
+			const recorded: CommandCall[] = [];
 			let open = true;
 			return {
 				run(name, args) {
@@ -228,6 +236,7 @@ export function createPageEditor(
 					if ('error' in outcome) return outcome;
 					undo = [...outcome.inverse, ...undo];
 					redo.push({ name, args } as CommandCall);
+					if (lastCall) recorded.push(lastCall);
 					keepSelection();
 					emit();
 					return outcome;
@@ -241,6 +250,8 @@ export function createPageEditor(
 				cancel() {
 					if (!open) return;
 					open = false;
+					// Not replayed after a save either.
+					during = during.filter((call) => !recorded.includes(call));
 					const back = applyCalls(doc, undo, context);
 					doc = back.failed ? start : back.doc;
 					selection = before;
@@ -300,6 +311,7 @@ export function createPageEditor(
 				};
 			}
 			saving = true;
+			during = [];
 			emit();
 			const started = doc;
 			let outcome: Awaited<ReturnType<typeof saveDocument>>;
@@ -308,10 +320,20 @@ export function createPageEditor(
 			} finally {
 				saving = false;
 			}
+			const edits = during;
+			during = [];
 			const { result, saved } = outcome;
 			if (saved && (result.written.length || result.deleted.length || !result.error)) {
-				// Stored now: the saved records, with edits made meanwhile carried over.
-				doc = rebase(saved, started, doc);
+				// Stored now: the saved records (tasks done, images uploaded), with the edits made
+				// meanwhile replayed onto them. Commands are id-addressed, so they apply to the saved
+				// nodes; only if one does not apply, fall back to merging the documents.
+				const replayed = edits.length ? applyCalls(saved, edits, context) : { doc: saved };
+				doc =
+					'failed' in replayed && replayed.failed
+						? rebase(saved, started, doc)
+						: doc === started
+							? saved
+							: replayed.doc;
 				base = saved;
 				if (doc !== saved) result.pending = true;
 			}
@@ -388,7 +410,14 @@ export function rebase(
 		current.site.value === started.site.value
 			? saved.site
 			: { ...current.site, cid: saved.site.cid };
-	const tasks = current.tasks === started.tasks ? saved.tasks : current.tasks;
+	// Tasks the save finished stay finished: the current ones minus those it did.
+	const done = started.tasks.filter((task) => !saved.tasks.includes(task));
+	const tasks =
+		current.tasks === started.tasks
+			? saved.tasks
+			: current.tasks.filter(
+					(task) => !done.some((entry) => JSON.stringify(entry) === JSON.stringify(task))
+				);
 	const deleted = current.deleted.filter(
 		(entry) => !started.deleted.includes(entry) || saved.deleted.some((d) => d.rkey === entry.rkey)
 	);
