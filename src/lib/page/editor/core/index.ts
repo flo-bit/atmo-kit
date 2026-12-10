@@ -88,15 +88,7 @@ export {
 	COMMAND_NAMES,
 	type CommandContext
 } from './commands.js';
-export {
-	childrenOf,
-	everyId,
-	locate,
-	pageOf,
-	taskKey,
-	tasksOf,
-	type NodeLocation
-} from './doc.js';
+export { childrenOf, everyId, locate, pageOf, taskKey, tasksOf, type NodeLocation } from './doc.js';
 export {
 	createPageEditor,
 	rebase,
