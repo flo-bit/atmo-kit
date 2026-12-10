@@ -208,7 +208,7 @@ if (result.error?.kind === 'conflict') {
 ```
 
 No per-node merge: Reapply replays the page's commands onto the new version and lists those whose
-target is gone. Without `host.drafts`, drafts live only in memory.
+target is gone. Without `host.drafts`, drafts live in memory: Reload keeps them, a page reload does not.
 
 ## For host endpoints
 

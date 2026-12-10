@@ -103,11 +103,23 @@ export interface DraftKeeper {
 	rebase(doc: PageDocument): void;
 }
 
+/** A `DraftStore` in memory: drafts survive a Reload in this editor, not a page reload. */
+export function memoryDraftStore(): DraftStore {
+	const data = new Map<string, unknown>();
+	return {
+		get: async (key) => structuredClone(data.get(key)),
+		set: async (key, value) => void data.set(key, structuredClone(value)),
+		delete: async (key) => void data.delete(key)
+	};
+}
+
 export function createDraftKeeper(
-	store: DraftStore | undefined,
+	given: DraftStore | undefined,
 	start: PageDocument,
 	opts: { now?: () => string } = {}
 ): DraftKeeper {
+	// Without `host.drafts`, drafts are kept in memory so a Reload after a conflict keeps the edits.
+	const store: DraftStore = given ?? memoryDraftStore();
 	const now = opts.now ?? (() => new Date().toISOString());
 	const did = start.did;
 	/** Base CIDs as loaded; a record's base never changes while its draft is open. */

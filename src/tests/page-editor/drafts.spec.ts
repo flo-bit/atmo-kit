@@ -237,6 +237,26 @@ describe('conflicts', () => {
 		expect(editor.get().dirty).toBe(false);
 	});
 
+	it('Overwrite writes only what this tab changed: another tab’s newer pages stay', async () => {
+		const { repo, load } = await storedSite();
+		const editor = createPageEditor(repo.host(), await load());
+		editor.run('editCard', { page: HOME, node: 'a', settings: { text: 'Mine' } });
+		// Another tab edits both pages and the site.
+		const other = await load();
+		other.pages[0].value.title = 'Theirs';
+		(other.pages[1].value.sections as PageNode[])[0] = text('c', 'More, theirs');
+		other.site.value = { ...other.site.value, name: 'Their name' };
+		expect((await saveDocument(repo.host(), other)).result.error).toBeUndefined();
+		expect((await editor.save()).error).toMatchObject({ kind: 'conflict', pages: [HOME] });
+
+		const result = await editor.overwrite();
+		expect(result.error).toBeUndefined();
+		expect(result.written).toEqual([`at://${did}/${PAGE}/${HOME}`]);
+		expect(JSON.stringify(repo.get(PAGE, HOME))).toContain('Mine');
+		expect(JSON.stringify(repo.get(PAGE, MORE))).toContain('More, theirs');
+		expect(repo.get(SITE, 'self')!.name).toBe('Their name');
+	});
+
 	it('Overwrite of a page deleted elsewhere writes it as new', async () => {
 		const { editor, repo } = await conflicted((doc) => {
 			doc.pages[0].value.title = 'Theirs';
@@ -249,12 +269,28 @@ describe('conflicts', () => {
 });
 
 describe('without host.drafts', () => {
-	it('edits still work; drafts are held in memory only', async () => {
+	it('Reload after a conflict keeps the edits in memory and offers Reapply', async () => {
+		const { repo, load } = await storedSite();
+		const editor = createPageEditor(repo.host(), await load());
+		editor.run('editCard', { page: HOME, node: 'a', settings: { text: 'Mine' } });
+		const other = await load();
+		other.pages[0].value.title = 'Theirs';
+		await saveDocument(repo.host(), other);
+		expect((await editor.save()).error).toMatchObject({ kind: 'conflict' });
+		const { stale } = await editor.reload(load);
+		expect(stale.map((d) => d.rkey)).toEqual([HOME]);
+		await editor.reapply(stale[0]);
+		expect(textOf(editor.get().doc, HOME, 'a')).toBe('Mine');
+		expect(editor.get().doc.pages[0].value.title).toBe('Theirs');
+	});
+
+	it('edits still work; drafts are held in memory only, and a save clears them', async () => {
 		const { repo, load } = await storedSite();
 		const editor = createPageEditor(repo.host(), await load());
 		editor.run('editCard', { page: HOME, node: 'a', settings: { text: 'x' } });
 		await editor.drafts.flush();
-		expect(await editor.drafts.list()).toEqual([]);
+		expect((await editor.drafts.list()).map((d) => d.rkey)).toEqual([HOME]);
 		expect((await editor.save()).error).toBeUndefined();
+		expect(await editor.drafts.list()).toEqual([]);
 	});
 });

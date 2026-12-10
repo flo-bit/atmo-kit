@@ -76,7 +76,7 @@ export interface CorePageEditor extends PageEditor {
 	saveWith(options: SaveDocumentOptions): Promise<SaveResult>;
 	/** Whether the host lets this viewer save (checked on open and before each save). */
 	refreshWritable(): Promise<boolean>;
-	/** Per-page drafts in `host.drafts` (E4e). Without `host.drafts` they are kept in memory only. */
+	/** Per-page drafts in `host.drafts` (E4e). Without it they are kept in memory: they survive a Reload, not a page reload. */
 	readonly drafts: DraftKeeper;
 	/** After a conflict: save over the other version, swapping on the CIDs the repository has now. */
 	overwrite(): Promise<SaveResult>;

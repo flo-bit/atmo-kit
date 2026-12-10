@@ -16,7 +16,15 @@
 import type { PageHost } from '../../types/host.js';
 import type { BlobRef, PageDocument } from '../../types/records.js';
 import type { SaveError, SaveResult } from '../../types/save.js';
-import { CHANGED_ELSEWHERE, hasUnsent, isMigrated, PAGE, SITE, saveSite } from './save.js';
+import {
+	CHANGED_ELSEWHERE,
+	hasUnsent,
+	isChanged,
+	isMigrated,
+	PAGE,
+	SITE,
+	saveSite
+} from './save.js';
 import type { SaveIO, SiteSaveResult } from './save.js';
 import { copyRefusalFor, WriteError, type WriteIO } from './tasks.js';
 
@@ -299,11 +307,14 @@ export async function saveDocument(
 
 	const before = JSON.stringify(doc);
 	const snapshot = structuredClone(doc);
+	// Overwrite: swap on the CIDs read now, but only for records this document changed (against
+	// the CID it loaded them with) or deletes. An untouched record keeps its CID and is not written,
+	// so another tab's newer version of it stays.
 	for (const [key, cid] of Object.entries(options.swapTo ?? {})) {
 		const [collection, rkey] = key.split('/');
-		if (collection === SITE && rkey === 'self') snapshot.site.cid = cid;
+		if (collection === SITE && rkey === 'self' && isChanged(snapshot.site)) snapshot.site.cid = cid;
 		const page = snapshot.pages.find((entry) => entry.rkey === rkey);
-		if (collection === PAGE && page) page.cid = cid;
+		if (collection === PAGE && page && isChanged(page)) page.cid = cid;
 		const gone = snapshot.deleted.find((entry) => entry.rkey === rkey);
 		if (collection === PAGE && gone) gone.cid = cid;
 	}
