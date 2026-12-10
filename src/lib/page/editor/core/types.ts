@@ -20,6 +20,9 @@ import type { SaveResult } from '../../types/save.js';
 /** A patch where `null` removes a field and an absent key leaves it. */
 export type Patch<T> = { [K in keyof T]?: T[K] | null };
 
+/** The style keys that are a node's look (`setStyle`), not its card type's. */
+export type LookKey = 'surface' | 'color' | 'rotation' | 'width';
+
 /** The kinds of top-level section the editor can add (`node.preset`). */
 export type SectionPreset = 'grid' | 'links' | 'list' | 'text' | 'profile';
 
@@ -71,8 +74,19 @@ export interface Commands {
 	};
 	/** New settings for a node's card type: the core runs `write` and applies the difference. */
 	editCard: { page: string; node: string; settings: unknown };
-	/** The node's look: surface, colour, rotation, width, and its caption (`label`). */
-	setStyle: { page: string; node: string; style: Patch<NodeStyle>; label?: string | null };
+	/**
+	 * The node's look: surface, colour, rotation, width, and its caption (`label`). The text style
+	 * (`align`, `verticalAlign`, `textSize`) is the card type's (`editCard`).
+	 *
+	 * Decision (E4a, from the E1 review): `Pick`ed to the look keys, so a look edit cannot change
+	 * what a card's `write` owns.
+	 */
+	setStyle: {
+		page: string;
+		node: string;
+		style: Patch<Pick<NodeStyle, LookKey>>;
+		label?: string | null;
+	};
 	/** Swap a node for another with the same id, with its tasks. */
 	replaceNode: { page: string; node: PageNode; tasks?: PageTask[] };
 	/** A new top-level section. `section` absent: a blank one of `preset`, with id `id`. */
@@ -104,6 +118,8 @@ export interface Commands {
 		cid: string | null;
 		index: number;
 		tasks?: PageTask[];
+		/** The page's `StoredPage.key`, when it had one. */
+		key?: string;
 	};
 	setPage: {
 		rkey: string;

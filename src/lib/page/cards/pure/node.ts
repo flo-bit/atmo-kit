@@ -4,7 +4,7 @@
  * only by `applyCardEdit`; `newCardNode` returns a new object.
  */
 import { toColor } from '../../format/color.js';
-import type { WriteContext } from '../../types/card.js';
+import type { NodePatch, WriteContext } from '../../types/card.js';
 import type { PageNode, PageTask } from '../../types/records.js';
 import { PART_KEYS, TEXT_STYLE_KEYS, type Parts } from './kinds.js';
 import { CARD_KINDS } from './kinds.js';
@@ -104,6 +104,19 @@ function writeParts(node: Data, before: Parts, after: Parts): void {
 }
 
 const kindOf = (type: CoreCardType) => CARD_KINDS.get(type.type)!;
+
+/**
+ * Writes the difference between two patches of a card type's `write` into `node` (in place): what
+ * changed is set, what went is removed, objects of the same `$type` are entered, everything the
+ * patches do not name stays. The text style keys are written into `style`; the look is left.
+ */
+export function applyPatchDifference(node: PageNode, before: NodePatch, after: NodePatch): void {
+	const { tasks: _a, ...from } = before;
+	const { tasks: _b, ...to } = after;
+	void _a;
+	void _b;
+	writeParts(node as unknown as Data, from as Parts, to as Parts);
+}
 
 export interface NewCardOptions {
 	/** The node's id. */

@@ -3,6 +3,38 @@
 `@atmo-dev/kit/page-editor/core`: the headless page.atmo editor. Plain TypeScript, no runes, no
 DOM at module top; runs in the browser, in Workers and in Node.
 
+## The editor
+
+```ts
+import { createPageEditor } from '@atmo-dev/kit/page-editor/core';
+
+const editor = createPageEditor(host, doc);
+editor.subscribe((snapshot) => render(snapshot)); // { doc, selection, canUndo, canRedo, saving, dirty, writable, lastSave }
+editor.run('editCard', { page: rkey, node: id, settings });
+const drag = editor.transaction(); // one undo step
+drag.run('setCell', { page: rkey, node: id, arrangement: 'wide', cell });
+drag.commit();
+editor.undo();
+await editor.save();
+```
+
+Every change is a command: a pure function `(doc, args) → { doc, inverse, tasks }`
+(`applyCommand`). The document is never changed in place; untouched pages and nodes stay the same
+objects. Applying `inverse` gives back the old document exactly, tasks included.
+
+| Command                                                      | What                                                                  |
+| ------------------------------------------------------------ | --------------------------------------------------------------------- |
+| `insertNode`, `removeNode`, `moveNode`, `replaceNode`        | Nodes and their pending tasks                                         |
+| `setCell`, `setCells`                                        | Grid cells; `setCells` sets them exactly (inverses)                   |
+| `editCard`                                                   | New settings through the card type's `write`, written as a difference |
+| `setStyle`                                                   | The look only: `surface`, `color`, `rotation`, `width`, and `label`   |
+| `addSection`, `moveSection`                                  | Top-level sections                                                    |
+| `addPage`, `removePage`, `restorePage`, `setPage`, `setHome` | Pages; `removePage` keeps the stored CID for `restorePage`            |
+| `setNavigation`, `setTheme`, `setSite`                       | The site record                                                       |
+
+New ids come in as arguments (`editor.freeId(page)`, a TID for pages), so commands replay. Undo
+is off while a save writes; edits made meanwhile stay `dirty` and are saved next time.
+
 ## Saving
 
 ```ts

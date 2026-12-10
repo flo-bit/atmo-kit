@@ -81,3 +81,26 @@ export {
 export { parseSafeUrl, readLimited, readLimitedBytes } from './net.js';
 export { FakeRepo } from './fake-repo.js';
 export * from '../../cards/pure/index.js';
+export {
+	applyCalls,
+	applyCommand,
+	blankSection,
+	COMMAND_NAMES,
+	type CommandContext
+} from './commands.js';
+export {
+	childrenOf,
+	everyId,
+	locate,
+	pageOf,
+	taskKey,
+	tasksOf,
+	type NodeLocation
+} from './doc.js';
+export {
+	createPageEditor,
+	rebase,
+	sameDocument,
+	type CorePageEditor,
+	type PageEditorOptions
+} from './editor.js';
