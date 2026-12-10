@@ -138,3 +138,19 @@ export {
 	type LayoutMode
 } from './grid.js';
 export * from './edit/index.js';
+export {
+	applyDrafts,
+	createDraftKeeper,
+	currentCids,
+	draftKey,
+	openWithDrafts,
+	overwrite,
+	reapplyDraft,
+	recordsOf,
+	reload,
+	replay,
+	type DraftKeeper,
+	type DraftState,
+	type ReapplyResult,
+	type RecordDraft
+} from './drafts.js';

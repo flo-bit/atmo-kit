@@ -1,0 +1,260 @@
+/**
+ * E4e: per-page drafts keyed by site and base CIDs, Reload with Reapply, and Overwrite.
+ */
+import { describe, expect, it } from 'vitest';
+import type { DraftStore, PageDocument, PageNode } from '../../lib/page/index.js';
+import {
+	createPageEditor,
+	draftKey,
+	FakeRepo,
+	openWithDrafts,
+	saveDocument,
+	type RecordDraft
+} from '../../lib/page/editor/core/index.js';
+
+const did = 'did:plc:alice';
+const HOME = '3mfx2cccccc2d';
+const MORE = '3mfx2cccccc3d';
+const SITE = 'page.atmo.site';
+const PAGE = 'page.atmo.page';
+
+/** A `host.drafts` over a Map, as IndexedDB would hold it (values are copied). */
+function memoryDrafts(): DraftStore & { data: Map<string, unknown> } {
+	const data = new Map<string, unknown>();
+	return {
+		data,
+		get: async (key) => structuredClone(data.get(key)),
+		set: async (key, value) => void data.set(key, structuredClone(value)),
+		delete: async (key) => void data.delete(key)
+	};
+}
+
+const text = (id: string, value: string) =>
+	({ id, kind: 'leaf', content: { $type: 'page.atmo.content#text', text: value } }) as PageNode;
+
+/** A stored site of two pages in a repository, and the document as a host loads it. */
+async function storedSite() {
+	const repo = new FakeRepo(did);
+	const site = { $type: SITE, home: `at://${did}/${PAGE}/${HOME}` };
+	const page = (rkey: string, path: string, sections: PageNode[]) => ({
+		$type: PAGE,
+		site: `at://${did}/${SITE}/self`,
+		path,
+		sections
+	});
+	repo.seed(SITE, 'self', site);
+	repo.seed(PAGE, HOME, page(HOME, '/', [text('a', 'Hello'), text('b', 'World')]));
+	repo.seed(PAGE, MORE, page(MORE, '/more', [text('c', 'More')]));
+	const load = async (): Promise<PageDocument> => {
+		const read = (collection: string, rkey: string) => repo.records.get(`${collection}/${rkey}`)!;
+		return {
+			did,
+			origin: 'stored',
+			site: {
+				cid: read(SITE, 'self').cid,
+				value: structuredClone(read(SITE, 'self').value) as never
+			},
+			pages: [HOME, MORE].map((rkey) => ({
+				rkey,
+				cid: read(PAGE, rkey).cid,
+				value: structuredClone(read(PAGE, rkey).value) as never
+			})),
+			tasks: [],
+			deleted: []
+		};
+	};
+	return { repo, load };
+}
+
+const textOf = (doc: PageDocument, rkey: string, id: string) =>
+	(
+		(doc.pages.find((p) => p.rkey === rkey)!.value.sections as PageNode[]).find((n) => n.id === id)
+			?.content as { text: string } | undefined
+	)?.text;
+
+describe('drafts survive a reload', () => {
+	it('edits are kept per page, keyed by site and base CID, and come back on open', async () => {
+		const { repo, load } = await storedSite();
+		const drafts = memoryDrafts();
+		const host = repo.host({ drafts });
+		const first = createPageEditor(host, await load());
+		first.run('editCard', { page: HOME, node: 'a', settings: { text: 'Hello there' } });
+		first.run('setSite', { patch: { name: 'Alice' } });
+		await first.drafts.flush();
+
+		const home = drafts.data.get(draftKey(did, PAGE, HOME)) as RecordDraft;
+		expect(home).toMatchObject({
+			did,
+			rkey: HOME,
+			collection: PAGE,
+			base: repo.records.get(`${PAGE}/${HOME}`)!.cid
+		});
+		expect(home.calls).toHaveLength(1);
+		expect(drafts.data.get(draftKey(did, SITE, 'self'))).toMatchObject({
+			collection: SITE,
+			rkey: 'self'
+		});
+		expect(drafts.data.has(draftKey(did, PAGE, MORE))).toBe(false);
+
+		// The tab is closed and opened again.
+		const second = createPageEditor(host, await load());
+		const { applied, stale } = await second.restoreDrafts();
+		expect(applied.map((d) => d.rkey).sort()).toEqual([HOME, 'self']);
+		expect(stale).toEqual([]);
+		expect(textOf(second.get().doc, HOME, 'a')).toBe('Hello there');
+		expect(second.get().doc.site.value.name).toBe('Alice');
+		expect(second.get().dirty).toBe(true);
+		// Restored edits are ordinary edits: they undo.
+		second.undo();
+		second.undo();
+		expect(textOf(second.get().doc, HOME, 'a')).toBe('Hello');
+	});
+
+	it('a save drops the drafts of what it stored', async () => {
+		const { repo, load } = await storedSite();
+		const drafts = memoryDrafts();
+		const editor = createPageEditor(repo.host({ drafts }), await load());
+		editor.run('editCard', { page: HOME, node: 'a', settings: { text: 'Saved' } });
+		await editor.drafts.flush();
+		expect(drafts.data.has(draftKey(did, PAGE, HOME))).toBe(true);
+		const result = await editor.save();
+		expect(result.error).toBeUndefined();
+		expect(drafts.data.has(draftKey(did, PAGE, HOME))).toBe(false);
+		expect(await editor.drafts.list()).toEqual([]);
+	});
+
+	it('a draft whose base CID no longer matches opens as stale, and the page as stored', async () => {
+		const { repo, load } = await storedSite();
+		const drafts = memoryDrafts();
+		const first = createPageEditor(repo.host({ drafts }), await load());
+		first.run('editCard', { page: HOME, node: 'a', settings: { text: 'Mine' } });
+		await first.drafts.flush();
+		// Another device saves the home page meanwhile.
+		const other = await load();
+		(other.pages[0].value.sections as PageNode[])[1] = text('b', 'Theirs');
+		await saveDocument(repo.host(), other);
+
+		const second = createPageEditor(repo.host({ drafts }), await load());
+		const { applied, stale } = await second.restoreDrafts();
+		expect(applied).toEqual([]);
+		expect(stale.map((d) => d.rkey)).toEqual([HOME]);
+		expect(textOf(second.get().doc, HOME, 'a')).toBe('Hello');
+		expect(textOf(second.get().doc, HOME, 'b')).toBe('Theirs');
+		expect(second.get().dirty).toBe(false);
+
+		// "Reapply your changes": the commands on the new version, one undo step.
+		const result = await second.reapply(stale[0]);
+		expect(result.dropped).toEqual([]);
+		expect(textOf(second.get().doc, HOME, 'a')).toBe('Mine');
+		expect(textOf(second.get().doc, HOME, 'b')).toBe('Theirs');
+		// Unsaved again, now on the new base.
+		await second.drafts.flush();
+		expect((await second.drafts.list()).map((d) => d.base)).toEqual([
+			repo.records.get(`${PAGE}/${HOME}`)!.cid
+		]);
+		second.undo();
+		expect(textOf(second.get().doc, HOME, 'a')).toBe('Hello');
+	});
+
+	it('openWithDrafts ignores drafts of another account', async () => {
+		const { load } = await storedSite();
+		const doc = await load();
+		const foreign = {
+			v: 1,
+			did: 'did:plc:mallory',
+			rkey: HOME,
+			collection: PAGE,
+			base: doc.pages[0].cid,
+			calls: [{ name: 'removeNode', args: { page: HOME, node: 'a' } }],
+			value: {},
+			at: ''
+		} as RecordDraft;
+		expect(openWithDrafts(doc, [foreign])).toEqual({ doc, applied: [], stale: [] });
+	});
+});
+
+describe('conflicts', () => {
+	/** An editor with an edit on HOME, and another device that changed HOME meanwhile. */
+	async function conflicted(theirs: (doc: PageDocument) => void) {
+		const { repo, load } = await storedSite();
+		const drafts = memoryDrafts();
+		const editor = createPageEditor(repo.host({ drafts }), await load());
+		editor.run('editCard', { page: HOME, node: 'a', settings: { text: 'Mine' } });
+		editor.run('editCard', { page: MORE, node: 'c', settings: { text: 'More, mine' } });
+		const other = await load();
+		theirs(other);
+		const saved = await saveDocument(repo.host(), other);
+		expect(saved.result.error).toBeUndefined();
+		const result = await editor.save();
+		expect(result.error).toMatchObject({ kind: 'conflict', pages: [HOME] });
+		return { repo, load, editor, drafts };
+	}
+
+	it('Reload keeps the edits as drafts; the conflicted page is reapplied, the other applied', async () => {
+		const { load, editor, repo } = await conflicted((doc) => {
+			(doc.pages[0].value.sections as PageNode[]).push(text('new', 'Theirs'));
+		});
+		const { applied, stale } = await editor.reload(load);
+		// MORE was not changed elsewhere: its draft is on its base and applied right away.
+		expect(applied.map((d) => d.rkey)).toEqual([MORE]);
+		expect(textOf(editor.get().doc, MORE, 'c')).toBe('More, mine');
+		// HOME was: its draft is stale; the page shows their version until Reapply.
+		expect(stale.map((d) => d.rkey)).toEqual([HOME]);
+		expect(textOf(editor.get().doc, HOME, 'new')).toBe('Theirs');
+		expect(textOf(editor.get().doc, HOME, 'a')).toBe('Hello');
+		await editor.reapply(stale[0]);
+		expect(textOf(editor.get().doc, HOME, 'a')).toBe('Mine');
+		expect(textOf(editor.get().doc, HOME, 'new')).toBe('Theirs');
+		const result = await editor.save();
+		expect(result.error).toBeUndefined();
+		expect(JSON.stringify(repo.get(PAGE, HOME))).toContain('Mine');
+		expect(JSON.stringify(repo.get(PAGE, HOME))).toContain('Theirs');
+		expect(await editor.drafts.list()).toEqual([]);
+	});
+
+	it('Reapply drops commands whose target is gone, and lists them', async () => {
+		const { load, editor } = await conflicted((doc) => {
+			doc.pages[0].value.sections = [text('b', 'World')];
+		});
+		const { stale } = await editor.reload(load);
+		const result = await editor.reapply(stale.find((d) => d.rkey === HOME)!);
+		expect(result.applied).toEqual([]);
+		expect(result.dropped).toHaveLength(1);
+		expect(result.dropped[0].call).toMatchObject({ name: 'editCard', args: { node: 'a' } });
+		expect(textOf(editor.get().doc, HOME, 'a')).toBeUndefined();
+	});
+
+	it('Overwrite saves over the other version, swapping on the CIDs read now', async () => {
+		const { editor, repo } = await conflicted((doc) => {
+			doc.pages[0].value.title = 'Theirs';
+		});
+		const result = await editor.overwrite();
+		expect(result.error).toBeUndefined();
+		const stored = repo.get(PAGE, HOME)!;
+		expect(stored.title).toBeUndefined();
+		expect(JSON.stringify(stored)).toContain('Mine');
+		expect(JSON.stringify(repo.get(PAGE, MORE))).toContain('More, mine');
+		expect(editor.get().dirty).toBe(false);
+	});
+
+	it('Overwrite of a page deleted elsewhere writes it as new', async () => {
+		const { editor, repo } = await conflicted((doc) => {
+			doc.pages[0].value.title = 'Theirs';
+		});
+		repo.records.delete(`${PAGE}/${HOME}`);
+		const result = await editor.overwrite();
+		expect(result.error).toBeUndefined();
+		expect(JSON.stringify(repo.get(PAGE, HOME))).toContain('Mine');
+	});
+});
+
+describe('without host.drafts', () => {
+	it('edits still work; drafts are held in memory only', async () => {
+		const { repo, load } = await storedSite();
+		const editor = createPageEditor(repo.host(), await load());
+		editor.run('editCard', { page: HOME, node: 'a', settings: { text: 'x' } });
+		await editor.drafts.flush();
+		expect(await editor.drafts.list()).toEqual([]);
+		expect((await editor.save()).error).toBeUndefined();
+	});
+});
