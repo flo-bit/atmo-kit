@@ -102,6 +102,15 @@
 			"types": "./dist/tiles-data.d.ts",
 			"default": "./dist/tiles-data.js"
 		},
+		"./watch": {
+			"types": "./dist/watch.d.ts",
+			"svelte": "./dist/watch.js",
+			"default": "./dist/watch.js"
+		},
+		"./watch-data": {
+			"types": "./dist/watch-data.d.ts",
+			"default": "./dist/watch-data.js"
+		},
 		"./media": {
 			"types": "./dist/media.d.ts",
 			"default": "./dist/media.js"

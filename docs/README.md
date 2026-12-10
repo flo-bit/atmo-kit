@@ -18,6 +18,7 @@ gallery shows every public component and links to individual interactive example
 | [Groups](groups.md)                            | Group pages and lists, join states, members, content tabs |
 | [Streamplace](streamplace.md)                  | Live streams, videos, the channel store and chat writes   |
 | [Mini-apps](tiles.md)                          | DASL web tiles: card, sandboxed player, full screen       |
+| [Films and shows](watch.md)                    | atmo.watch reviews, ratings, posters, lists, review links |
 | [AT Tags](at-tags.md)                          | Record metadata and page ownership                        |
 | [Safe URLs](urls.md)                           | Link validation and security boundaries                   |
 | [Notifications](notifications.md)              | Notification list, per-category settings, push toggle     |
@@ -54,6 +55,8 @@ gallery shows every public component and links to individual interactive example
 | `@atmo-dev/kit/streamplace-data` | Streamplace types, API reads and chat helpers; no UI imports                                                |
 | `@atmo-dev/kit/tiles`            | `TilePlayer` for DASL web tiles; loads `@dasl/tile-loader` on first play; see [Mini-apps](tiles.md)         |
 | `@atmo-dev/kit/tiles-data`       | Tile pointers, sizing rules, run cap, browser support; no UI imports                                        |
+| `@atmo-dev/kit/watch`            | Stars, posters, review and list cards, review embed, plus `watch-data`; see [Films and shows](watch.md)     |
+| `@atmo-dev/kit/watch-data`       | Popfeed review and list records, view types, ratings, list kinds, image URLs, links; no UI imports          |
 | `@atmo-dev/kit/legal`            | Framework-free legal document and data-label types, drafts, diagnostics                                     |
 | `@atmo-dev/kit/page-theme`       | page.atmo themes, font stylesheets in `page-theme/fonts/`; see [Page themes](page-theme.md)                 |
 | `@atmo-dev/kit/page`             | page.atmo format: lexicons, types, validation, record checks, builders, routing; see [Page format](page.md) |

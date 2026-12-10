@@ -243,3 +243,19 @@ model, full screen and browser support.
 | Component    | Purpose                                                                              |
 | ------------ | ------------------------------------------------------------------------------------ |
 | `TilePlayer` | A DASL web tile: its card (or a compact one), and the tile in place or over the page |
+
+## Films and shows
+
+Import from **`@atmo-dev/kit/watch`**. See the [films and shows guide](watch.md) for the data
+helpers, links and the review link embed.
+
+| Component           | Purpose                                                        |
+| ------------------- | -------------------------------------------------------------- |
+| `Rating`            | A 1–10 rating as half stars                                    |
+| `RatingInput`       | Picking a rating in half stars                                 |
+| `RatingSummary`     | The average rating with its spread, and friends’ average       |
+| `PosterPlaceholder` | Title and year where a poster is missing                       |
+| `PosterCard`        | A poster leading to its title, with optional stars and actions |
+| `PosterGrid`        | Posters in a grid                                              |
+| `ReviewCard`        | A review: poster, author, stars, text, spoilers and likes      |
+| `ListCard`          | A list as a strip of posters with its name and size            |
