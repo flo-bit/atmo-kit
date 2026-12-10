@@ -108,6 +108,35 @@ test('the pure page entries load in plain Node', async () => {
 	assert.deepEqual(deps.list(), [
 		{ dep: { kind: 'external', origin: 'https://api.atmo.tools', method: 'a.b.c' }, status: 'ok' }
 	]);
+
+	// The save pipeline in plain Node, with a host that has no optional hook.
+	const core = await import('@atmo-dev/kit/page-editor/core');
+	const repo = new core.FakeRepo('did:plc:alice');
+	const homeKey = '3mfx2cccccc2d';
+	const doc = {
+		did: 'did:plc:alice',
+		origin: 'blank',
+		site: {
+			cid: null,
+			value: { $type: page.SITE, home: `at://did:plc:alice/${page.PAGE}/${homeKey}` }
+		},
+		pages: [
+			{
+				rkey: homeKey,
+				cid: null,
+				value: { $type: page.PAGE, site: 'at://did:plc:alice/page.atmo.site/self', sections: [] }
+			}
+		],
+		tasks: [],
+		deleted: []
+	};
+	const saved = await core.saveDocument(repo.host(), doc);
+	assert.equal(saved.result.error, undefined);
+	assert.deepEqual(saved.result.written, [
+		`at://did:plc:alice/${page.PAGE}/${homeKey}`,
+		'at://did:plc:alice/page.atmo.site/self'
+	]);
+	assert.throws(() => core.parseSafeUrl('http://127.0.0.1/'));
 });
 
 test('the pure page entries import no Svelte, editor, Node or DOM at module top', () => {
