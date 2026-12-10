@@ -1,5 +1,5 @@
 <script lang="ts">
-	import type { Component, Snippet } from 'svelte';
+	import { tick, type Component, type Snippet } from 'svelte';
 	import { linkEmbedOptions, selectLinkEmbeds } from '../embeds/context.js';
 	import { isClickToLoad, resolveLinkEmbed } from '../embeds/resolve.js';
 	import { loadLinkEmbed, loadedLinkEmbed } from '../embeds/load.js';
@@ -47,6 +47,13 @@
 	let gated = $derived(!!match && isClickToLoad(match.embed, clickToLoad ?? context().clickToLoad));
 	// Consent belongs to this link, not to its position on the page.
 	let accepted = $state<string>();
+	let box = $state<HTMLElement>();
+	async function accept() {
+		accepted = match?.url;
+		// The button goes; the embed that takes its place keeps the focus.
+		await tick();
+		box?.focus();
+	}
 	let arrived = $state.raw<{ embed: Definition; component: Component<LinkEmbedProps> }>();
 	// Known without waiting when it was loaded before, also on the server.
 	let component = $derived(
@@ -85,21 +92,25 @@
 	{:else if url}<p class="wrap-anywhere">{url}</p>{/if}
 {/snippet}
 
+{#snippet shown()}
+	{#if match && component}
+		{@const Embed = component}
+		<Embed
+			url={match.url}
+			ref={match.ref}
+			{data}
+			fallback={link}
+			{socialClient}
+			clickToLoad={asked}
+			{compact}
+			{by}
+		/>
+	{:else}{@render link()}{/if}
+{/snippet}
+
 {#if match && gated && accepted !== match.url}
 	{@render link()}
-	<Button variant="secondary" size="sm" onclick={() => (accepted = match?.url)}
-		>Load {match.embed.label}</Button
-	>
-{:else if match && component}
-	{@const Embed = component}
-	<Embed
-		url={match.url}
-		ref={match.ref}
-		{data}
-		fallback={link}
-		{socialClient}
-		clickToLoad={asked}
-		{compact}
-		{by}
-	/>
-{:else}{@render link()}{/if}
+	<Button variant="secondary" size="sm" onclick={accept}>Load {match.embed.label}</Button>
+{:else if match && gated}
+	<div bind:this={box} tabindex="-1" class="min-w-0 outline-none">{@render shown()}</div>
+{:else}{@render shown()}{/if}

@@ -1,0 +1,1768 @@
+{
+	"recorded": "2026-12-10",
+	"responses": [
+		{
+			"name": "resolve tangled.org",
+			"method": "GET",
+			"url": "https://public.api.bsky.app/xrpc/com.atproto.identity.resolveHandle?handle=tangled.org",
+			"status": 200,
+			"body": {
+				"did": "did:plc:wshs7t2adsemcrrd4snkeqli"
+			}
+		},
+		{
+			"name": "resolve oppi.li",
+			"method": "GET",
+			"url": "https://public.api.bsky.app/xrpc/com.atproto.identity.resolveHandle?handle=oppi.li",
+			"status": 200,
+			"body": {
+				"did": "did:plc:qfpnj4og54vl56wngdriaxug"
+			}
+		},
+		{
+			"name": "resolve toms.tngl.sh",
+			"method": "GET",
+			"url": "https://public.api.bsky.app/xrpc/com.atproto.identity.resolveHandle?handle=toms.tngl.sh",
+			"status": 200,
+			"body": {
+				"did": "did:plc:bd3myefu7fliw2q3cgpxtps4"
+			}
+		},
+		{
+			"name": "repo tangled.org/core",
+			"method": "POST",
+			"url": "https://api.tangled.org/xrpc/org.tangled.query.enrichResponse",
+			"status": 200,
+			"post": {
+				"xrpc": "org.tangled.repo.getRepoByName",
+				"params": {
+					"owner": "did:plc:wshs7t2adsemcrrd4snkeqli",
+					"name": "core"
+				},
+				"enrich": [
+					{
+						"source": "org.tangled.repo.manifest:.",
+						"type": "org.tangled.repo.defs#repoViewBasic",
+						"targets": ["uri", "value.source.did"]
+					}
+				]
+			},
+			"body": {
+				"data": {
+					"at://did:plc:j5hmlfdrwkvtxm7cjmu7j2is/org.tangled.repo.manifest/self": {
+						"org.tangled.repo.manifest:.": {
+							"org.tangled.repo.defs#repoViewBasic": {
+								"createdAt": "2025-02-23T18:43:18.000000Z",
+								"description": "Monorepo for Tangled",
+								"did": "did:plc:j5hmlfdrwkvtxm7cjmu7j2is",
+								"forkCount": 264,
+								"openIssueCount": 329,
+								"openPullCount": 55,
+								"owner": {
+									"avatarCid": "bafkreif6z53z4ukqmdgwstspwh5asmhxheblcd2adisoccl4fflozc3kva",
+									"did": "did:plc:wshs7t2adsemcrrd4snkeqli",
+									"handle": "tangled.org"
+								},
+								"primaryLanguage": "Rust",
+								"slug": "core",
+								"starCount": 1715
+							}
+						}
+					},
+					"did:plc:j5hmlfdrwkvtxm7cjmu7j2is": {
+						"org.tangled.repo.manifest:.": {
+							"org.tangled.repo.defs#repoViewBasic": {
+								"createdAt": "2025-02-23T18:43:18.000000Z",
+								"description": "Monorepo for Tangled",
+								"did": "did:plc:j5hmlfdrwkvtxm7cjmu7j2is",
+								"forkCount": 264,
+								"openIssueCount": 329,
+								"openPullCount": 55,
+								"owner": {
+									"avatarCid": "bafkreif6z53z4ukqmdgwstspwh5asmhxheblcd2adisoccl4fflozc3kva",
+									"did": "did:plc:wshs7t2adsemcrrd4snkeqli",
+									"handle": "tangled.org"
+								},
+								"primaryLanguage": "Rust",
+								"slug": "core",
+								"starCount": 1715
+							}
+						}
+					}
+				},
+				"output": {
+					"cid": "bafyreifre5mcp6gnppyd35b4yvki7ci4yppew3ry5flpgr4il73xocssvi",
+					"defaultBranch": "master",
+					"knot": "knot1.tangled.sh",
+					"uri": "at://did:plc:j5hmlfdrwkvtxm7cjmu7j2is/org.tangled.repo.manifest/self",
+					"value": {
+						"$type": "org.tangled.repo.manifest",
+						"contributionPolicy": "anyone",
+						"createdAt": "2025-02-23T18:43:18.000000Z",
+						"declaration": {
+							"name": "core",
+							"owner": "did:plc:wshs7t2adsemcrrd4snkeqli"
+						},
+						"description": "Monorepo for Tangled",
+						"spindle": "did:web:spindle.tangled.network",
+						"website": "https://tangled.org",
+						"x-tngl-editor": "did:plc:wshs7t2adsemcrrd4snkeqli"
+					}
+				}
+			}
+		},
+		{
+			"name": "repo oppi.li/jacquard-fork (a fork on Tangled, no stars)",
+			"method": "POST",
+			"url": "https://api.tangled.org/xrpc/org.tangled.query.enrichResponse",
+			"status": 200,
+			"post": {
+				"xrpc": "org.tangled.repo.getRepoByName",
+				"params": {
+					"owner": "did:plc:qfpnj4og54vl56wngdriaxug",
+					"name": "jacquard-fork"
+				},
+				"enrich": [
+					{
+						"source": "org.tangled.repo.manifest:.",
+						"type": "org.tangled.repo.defs#repoViewBasic",
+						"targets": ["uri", "value.source.did"]
+					}
+				]
+			},
+			"body": {
+				"data": {
+					"at://did:plc:2t4zbwdaozkeqiroevv3onaj/org.tangled.repo.manifest/self": {
+						"org.tangled.repo.manifest:.": {
+							"org.tangled.repo.defs#repoViewBasic": {
+								"createdAt": "2026-11-27T14:30:05Z",
+								"description": "atproto made easy",
+								"did": "did:plc:2t4zbwdaozkeqiroevv3onaj",
+								"forkCount": 0,
+								"openIssueCount": 0,
+								"openPullCount": 0,
+								"owner": {
+									"did": "did:plc:qfpnj4og54vl56wngdriaxug",
+									"handle": "oppi.li"
+								},
+								"primaryLanguage": "Rust",
+								"slug": "jacquard-fork",
+								"starCount": 0
+							}
+						}
+					},
+					"did:plc:2t4zbwdaozkeqiroevv3onaj": {
+						"org.tangled.repo.manifest:.": {
+							"org.tangled.repo.defs#repoViewBasic": {
+								"createdAt": "2026-11-27T14:30:05Z",
+								"description": "atproto made easy",
+								"did": "did:plc:2t4zbwdaozkeqiroevv3onaj",
+								"forkCount": 0,
+								"openIssueCount": 0,
+								"openPullCount": 0,
+								"owner": {
+									"did": "did:plc:qfpnj4og54vl56wngdriaxug",
+									"handle": "oppi.li"
+								},
+								"primaryLanguage": "Rust",
+								"slug": "jacquard-fork",
+								"starCount": 0
+							}
+						}
+					},
+					"did:plc:wdwjpjdnpdenmzxodlngrn56": {
+						"org.tangled.repo.manifest:.": {
+							"org.tangled.repo.defs#repoViewBasic": {
+								"createdAt": "2026-09-11T19:25:56.000000Z",
+								"description": "atproto made easy",
+								"did": "did:plc:wdwjpjdnpdenmzxodlngrn56",
+								"forkCount": 1,
+								"openIssueCount": 0,
+								"openPullCount": 0,
+								"owner": {
+									"avatarCid": "bafkreibsy6uyrg3zlx6rlxqaopo6unjvam65di5roscbyjifl3kip7xh2a",
+									"did": "did:plc:xasnlahkri4ewmbuzly2rlc5",
+									"handle": "boltless.me"
+								},
+								"primaryLanguage": "Rust",
+								"slug": "jacquard",
+								"starCount": 0
+							}
+						}
+					}
+				},
+				"output": {
+					"cid": "bafyreigcepw6h6rl56tijmm4svdybmwcc6ie3hybfn3vqldlnxmgqqmgjq",
+					"defaultBranch": "bolt-fork",
+					"knot": "git.oppi.li",
+					"uri": "at://did:plc:2t4zbwdaozkeqiroevv3onaj/org.tangled.repo.manifest/self",
+					"value": {
+						"$type": "org.tangled.repo.manifest",
+						"contributionPolicy": "anyone",
+						"createdAt": "2026-11-27T14:30:05Z",
+						"declaration": {
+							"name": "jacquard-fork",
+							"owner": "did:plc:qfpnj4og54vl56wngdriaxug"
+						},
+						"description": "atproto made easy",
+						"source": {
+							"$type": "org.tangled.repo.defs#sourceTangled",
+							"did": "did:plc:wdwjpjdnpdenmzxodlngrn56"
+						},
+						"x-tngl-editor": "did:plc:qfpnj4og54vl56wngdriaxug"
+					}
+				}
+			}
+		},
+		{
+			"name": "repo oppi.li/chroma (a fork of a GitHub repository)",
+			"method": "POST",
+			"url": "https://api.tangled.org/xrpc/org.tangled.query.enrichResponse",
+			"status": 200,
+			"post": {
+				"xrpc": "org.tangled.repo.getRepoByName",
+				"params": {
+					"owner": "did:plc:qfpnj4og54vl56wngdriaxug",
+					"name": "chroma"
+				},
+				"enrich": [
+					{
+						"source": "org.tangled.repo.manifest:.",
+						"type": "org.tangled.repo.defs#repoViewBasic",
+						"targets": ["uri", "value.source.did"]
+					}
+				]
+			},
+			"body": {
+				"data": {
+					"at://did:plc:kv4l72d4iwpcaldai5jql34c/org.tangled.repo.manifest/self": {
+						"org.tangled.repo.manifest:.": {
+							"org.tangled.repo.defs#repoViewBasic": {
+								"createdAt": "2026-11-07T12:27:07Z",
+								"description": "A general purpose syntax highlighter in pure Go",
+								"did": "did:plc:kv4l72d4iwpcaldai5jql34c",
+								"forkCount": 0,
+								"openIssueCount": 0,
+								"openPullCount": 0,
+								"owner": {
+									"did": "did:plc:qfpnj4og54vl56wngdriaxug",
+									"handle": "oppi.li"
+								},
+								"primaryLanguage": "Go",
+								"slug": "chroma",
+								"starCount": 1
+							}
+						}
+					},
+					"did:plc:kv4l72d4iwpcaldai5jql34c": {
+						"org.tangled.repo.manifest:.": {
+							"org.tangled.repo.defs#repoViewBasic": {
+								"createdAt": "2026-11-07T12:27:07Z",
+								"description": "A general purpose syntax highlighter in pure Go",
+								"did": "did:plc:kv4l72d4iwpcaldai5jql34c",
+								"forkCount": 0,
+								"openIssueCount": 0,
+								"openPullCount": 0,
+								"owner": {
+									"did": "did:plc:qfpnj4og54vl56wngdriaxug",
+									"handle": "oppi.li"
+								},
+								"primaryLanguage": "Go",
+								"slug": "chroma",
+								"starCount": 1
+							}
+						}
+					}
+				},
+				"output": {
+					"cid": "bafyreibgnrrvf6zfo7en4cjacjmdu2cotqva22vmgpylqhqjh7cpio66em",
+					"defaultBranch": "master",
+					"knot": "git.oppi.li",
+					"uri": "at://did:plc:kv4l72d4iwpcaldai5jql34c/org.tangled.repo.manifest/self",
+					"value": {
+						"$type": "org.tangled.repo.manifest",
+						"contributionPolicy": "anyone",
+						"createdAt": "2026-11-07T12:27:07Z",
+						"declaration": {
+							"name": "chroma",
+							"owner": "did:plc:qfpnj4og54vl56wngdriaxug"
+						},
+						"description": "A general purpose syntax highlighter in pure Go",
+						"source": {
+							"$type": "org.tangled.repo.defs#sourceExternal",
+							"uri": "https://github.com/oppiliappan/chroma.git"
+						},
+						"x-tngl-editor": "did:plc:qfpnj4og54vl56wngdriaxug"
+					}
+				}
+			}
+		},
+		{
+			"name": "repos of oppi.li",
+			"method": "POST",
+			"url": "https://api.tangled.org/xrpc/org.tangled.query.enrichResponse",
+			"status": 200,
+			"post": {
+				"xrpc": "org.tangled.repo.listRepos",
+				"params": {
+					"subject": "did:plc:qfpnj4og54vl56wngdriaxug",
+					"limit": 6
+				},
+				"enrich": [
+					{
+						"source": "org.tangled.repo.manifest:.",
+						"type": "org.tangled.repo.defs#repoViewBasic",
+						"targets": ["items[].uri", "items[].value.source.did"]
+					}
+				]
+			},
+			"body": {
+				"data": {
+					"at://did:plc:2t4zbwdaozkeqiroevv3onaj/org.tangled.repo.manifest/self": {
+						"org.tangled.repo.manifest:.": {
+							"org.tangled.repo.defs#repoViewBasic": {
+								"createdAt": "2026-11-27T14:30:05Z",
+								"description": "atproto made easy",
+								"did": "did:plc:2t4zbwdaozkeqiroevv3onaj",
+								"forkCount": 0,
+								"openIssueCount": 0,
+								"openPullCount": 0,
+								"owner": {
+									"did": "did:plc:qfpnj4og54vl56wngdriaxug",
+									"handle": "oppi.li"
+								},
+								"primaryLanguage": "Rust",
+								"slug": "jacquard-fork",
+								"starCount": 0
+							}
+						}
+					},
+					"at://did:plc:6tpcim3mbxbxv7aakiwvngo2/org.tangled.repo.manifest/self": {
+						"org.tangled.repo.manifest:.": {
+							"org.tangled.repo.defs#repoViewBasic": {
+								"createdAt": "2026-12-02T22:34:54Z",
+								"description": "haskell playground webtile",
+								"did": "did:plc:6tpcim3mbxbxv7aakiwvngo2",
+								"forkCount": 0,
+								"openIssueCount": 0,
+								"openPullCount": 0,
+								"owner": {
+									"did": "did:plc:qfpnj4og54vl56wngdriaxug",
+									"handle": "oppi.li"
+								},
+								"primaryLanguage": "TypeScript",
+								"slug": "haskell.tile",
+								"starCount": 4
+							}
+						}
+					},
+					"at://did:plc:eyqohkpd4ebymrxhz4sllmpr/org.tangled.repo.manifest/self": {
+						"org.tangled.repo.manifest:.": {
+							"org.tangled.repo.defs#repoViewBasic": {
+								"createdAt": "2026-12-07T19:54:25Z",
+								"description": "generate manpage-like documentation sites out of your clap command",
+								"did": "did:plc:eyqohkpd4ebymrxhz4sllmpr",
+								"forkCount": 0,
+								"openIssueCount": 0,
+								"openPullCount": 0,
+								"owner": {
+									"did": "did:plc:qfpnj4og54vl56wngdriaxug",
+									"handle": "oppi.li"
+								},
+								"primaryLanguage": "Rust",
+								"slug": "clap-man",
+								"starCount": 7
+							}
+						}
+					},
+					"at://did:plc:jd3gafjo2ruikqtjddq6ouge/org.tangled.repo.manifest/self": {
+						"org.tangled.repo.manifest:.": {
+							"org.tangled.repo.defs#repoViewBasic": {
+								"createdAt": "2026-11-05T20:50:34Z",
+								"description": "web-browser for macOS built on gpui and servo",
+								"did": "did:plc:jd3gafjo2ruikqtjddq6ouge",
+								"forkCount": 0,
+								"openIssueCount": 3,
+								"openPullCount": 0,
+								"owner": {
+									"did": "did:plc:qfpnj4og54vl56wngdriaxug",
+									"handle": "oppi.li"
+								},
+								"primaryLanguage": "Rust",
+								"slug": "meridian",
+								"starCount": 101
+							}
+						}
+					},
+					"at://did:plc:kv4l72d4iwpcaldai5jql34c/org.tangled.repo.manifest/self": {
+						"org.tangled.repo.manifest:.": {
+							"org.tangled.repo.defs#repoViewBasic": {
+								"createdAt": "2026-11-07T12:27:07Z",
+								"description": "A general purpose syntax highlighter in pure Go",
+								"did": "did:plc:kv4l72d4iwpcaldai5jql34c",
+								"forkCount": 0,
+								"openIssueCount": 0,
+								"openPullCount": 0,
+								"owner": {
+									"did": "did:plc:qfpnj4og54vl56wngdriaxug",
+									"handle": "oppi.li"
+								},
+								"primaryLanguage": "Go",
+								"slug": "chroma",
+								"starCount": 1
+							}
+						}
+					},
+					"at://did:plc:oalzv64uv5wvciz5wxmdadjn/org.tangled.repo.manifest/self": {
+						"org.tangled.repo.manifest:.": {
+							"org.tangled.repo.defs#repoViewBasic": {
+								"createdAt": "2026-12-01T14:47:40Z",
+								"did": "did:plc:oalzv64uv5wvciz5wxmdadjn",
+								"forkCount": 1,
+								"openIssueCount": 0,
+								"openPullCount": 0,
+								"owner": {
+									"did": "did:plc:qfpnj4og54vl56wngdriaxug",
+									"handle": "oppi.li"
+								},
+								"primaryLanguage": "Rust",
+								"slug": "sdk",
+								"starCount": 1
+							}
+						}
+					},
+					"did:plc:2t4zbwdaozkeqiroevv3onaj": {
+						"org.tangled.repo.manifest:.": {
+							"org.tangled.repo.defs#repoViewBasic": {
+								"createdAt": "2026-11-27T14:30:05Z",
+								"description": "atproto made easy",
+								"did": "did:plc:2t4zbwdaozkeqiroevv3onaj",
+								"forkCount": 0,
+								"openIssueCount": 0,
+								"openPullCount": 0,
+								"owner": {
+									"did": "did:plc:qfpnj4og54vl56wngdriaxug",
+									"handle": "oppi.li"
+								},
+								"primaryLanguage": "Rust",
+								"slug": "jacquard-fork",
+								"starCount": 0
+							}
+						}
+					},
+					"did:plc:6tpcim3mbxbxv7aakiwvngo2": {
+						"org.tangled.repo.manifest:.": {
+							"org.tangled.repo.defs#repoViewBasic": {
+								"createdAt": "2026-12-02T22:34:54Z",
+								"description": "haskell playground webtile",
+								"did": "did:plc:6tpcim3mbxbxv7aakiwvngo2",
+								"forkCount": 0,
+								"openIssueCount": 0,
+								"openPullCount": 0,
+								"owner": {
+									"did": "did:plc:qfpnj4og54vl56wngdriaxug",
+									"handle": "oppi.li"
+								},
+								"primaryLanguage": "TypeScript",
+								"slug": "haskell.tile",
+								"starCount": 4
+							}
+						}
+					},
+					"did:plc:eyqohkpd4ebymrxhz4sllmpr": {
+						"org.tangled.repo.manifest:.": {
+							"org.tangled.repo.defs#repoViewBasic": {
+								"createdAt": "2026-12-07T19:54:25Z",
+								"description": "generate manpage-like documentation sites out of your clap command",
+								"did": "did:plc:eyqohkpd4ebymrxhz4sllmpr",
+								"forkCount": 0,
+								"openIssueCount": 0,
+								"openPullCount": 0,
+								"owner": {
+									"did": "did:plc:qfpnj4og54vl56wngdriaxug",
+									"handle": "oppi.li"
+								},
+								"primaryLanguage": "Rust",
+								"slug": "clap-man",
+								"starCount": 7
+							}
+						}
+					},
+					"did:plc:jd3gafjo2ruikqtjddq6ouge": {
+						"org.tangled.repo.manifest:.": {
+							"org.tangled.repo.defs#repoViewBasic": {
+								"createdAt": "2026-11-05T20:50:34Z",
+								"description": "web-browser for macOS built on gpui and servo",
+								"did": "did:plc:jd3gafjo2ruikqtjddq6ouge",
+								"forkCount": 0,
+								"openIssueCount": 3,
+								"openPullCount": 0,
+								"owner": {
+									"did": "did:plc:qfpnj4og54vl56wngdriaxug",
+									"handle": "oppi.li"
+								},
+								"primaryLanguage": "Rust",
+								"slug": "meridian",
+								"starCount": 101
+							}
+						}
+					},
+					"did:plc:kv4l72d4iwpcaldai5jql34c": {
+						"org.tangled.repo.manifest:.": {
+							"org.tangled.repo.defs#repoViewBasic": {
+								"createdAt": "2026-11-07T12:27:07Z",
+								"description": "A general purpose syntax highlighter in pure Go",
+								"did": "did:plc:kv4l72d4iwpcaldai5jql34c",
+								"forkCount": 0,
+								"openIssueCount": 0,
+								"openPullCount": 0,
+								"owner": {
+									"did": "did:plc:qfpnj4og54vl56wngdriaxug",
+									"handle": "oppi.li"
+								},
+								"primaryLanguage": "Go",
+								"slug": "chroma",
+								"starCount": 1
+							}
+						}
+					},
+					"did:plc:oalzv64uv5wvciz5wxmdadjn": {
+						"org.tangled.repo.manifest:.": {
+							"org.tangled.repo.defs#repoViewBasic": {
+								"createdAt": "2026-12-01T14:47:40Z",
+								"did": "did:plc:oalzv64uv5wvciz5wxmdadjn",
+								"forkCount": 1,
+								"openIssueCount": 0,
+								"openPullCount": 0,
+								"owner": {
+									"did": "did:plc:qfpnj4og54vl56wngdriaxug",
+									"handle": "oppi.li"
+								},
+								"primaryLanguage": "Rust",
+								"slug": "sdk",
+								"starCount": 1
+							}
+						}
+					},
+					"did:plc:wdwjpjdnpdenmzxodlngrn56": {
+						"org.tangled.repo.manifest:.": {
+							"org.tangled.repo.defs#repoViewBasic": {
+								"createdAt": "2026-09-11T19:25:56.000000Z",
+								"description": "atproto made easy",
+								"did": "did:plc:wdwjpjdnpdenmzxodlngrn56",
+								"forkCount": 1,
+								"openIssueCount": 0,
+								"openPullCount": 0,
+								"owner": {
+									"avatarCid": "bafkreibsy6uyrg3zlx6rlxqaopo6unjvam65di5roscbyjifl3kip7xh2a",
+									"did": "did:plc:xasnlahkri4ewmbuzly2rlc5",
+									"handle": "boltless.me"
+								},
+								"primaryLanguage": "Rust",
+								"slug": "jacquard",
+								"starCount": 0
+							}
+						}
+					}
+				},
+				"output": {
+					"cursor": "00065f8da59fba800002c4d1",
+					"items": [
+						{
+							"cid": "bafyreihyjro5wsc63hsbdalzuzojgack7bsve4o2r4a6wxffbxyrbvncza",
+							"uri": "at://did:plc:eyqohkpd4ebymrxhz4sllmpr/org.tangled.repo.manifest/self",
+							"value": {
+								"$type": "org.tangled.repo.manifest",
+								"contributionPolicy": "anyone",
+								"createdAt": "2026-12-07T19:54:25Z",
+								"declaration": {
+									"name": "clap-man",
+									"owner": "did:plc:qfpnj4og54vl56wngdriaxug"
+								},
+								"description": "generate manpage-like documentation sites out of your clap command",
+								"spindle": "did:web:spindle.tangled.network",
+								"website": "https://op.tngl.io/clap-man",
+								"x-tngl-editor": "did:plc:qfpnj4og54vl56wngdriaxug"
+							}
+						},
+						{
+							"cid": "bafyreiezplxutnzn7f3aywjumcef652zvrjlswtggue3da6nztyb5o36ym",
+							"uri": "at://did:plc:6tpcim3mbxbxv7aakiwvngo2/org.tangled.repo.manifest/self",
+							"value": {
+								"$type": "org.tangled.repo.manifest",
+								"contributionPolicy": "anyone",
+								"createdAt": "2026-12-02T22:34:54Z",
+								"declaration": {
+									"name": "haskell.tile",
+									"owner": "did:plc:qfpnj4og54vl56wngdriaxug"
+								},
+								"description": "haskell playground webtile",
+								"spindle": "did:web:spindle.oppi.li",
+								"website": "https://appmosphe.re/@oppi.li/haskell.tile",
+								"x-tngl-editor": "did:plc:qfpnj4og54vl56wngdriaxug"
+							}
+						},
+						{
+							"cid": "bafyreiebzwir3cy55tyjibhskjq374twqmaagku463qrffr42qm6pw56na",
+							"uri": "at://did:plc:oalzv64uv5wvciz5wxmdadjn/org.tangled.repo.manifest/self",
+							"value": {
+								"$type": "org.tangled.repo.manifest",
+								"contributionPolicy": "anyone",
+								"createdAt": "2026-12-01T14:47:40Z",
+								"declaration": {
+									"name": "sdk",
+									"owner": "did:plc:qfpnj4og54vl56wngdriaxug"
+								},
+								"spindle": "did:web:spindle.oppi.li",
+								"x-tngl-editor": "did:plc:qfpnj4og54vl56wngdriaxug"
+							}
+						},
+						{
+							"cid": "bafyreigcepw6h6rl56tijmm4svdybmwcc6ie3hybfn3vqldlnxmgqqmgjq",
+							"uri": "at://did:plc:2t4zbwdaozkeqiroevv3onaj/org.tangled.repo.manifest/self",
+							"value": {
+								"$type": "org.tangled.repo.manifest",
+								"contributionPolicy": "anyone",
+								"createdAt": "2026-11-27T14:30:05Z",
+								"declaration": {
+									"name": "jacquard-fork",
+									"owner": "did:plc:qfpnj4og54vl56wngdriaxug"
+								},
+								"description": "atproto made easy",
+								"source": {
+									"$type": "org.tangled.repo.defs#sourceTangled",
+									"did": "did:plc:wdwjpjdnpdenmzxodlngrn56"
+								},
+								"x-tngl-editor": "did:plc:qfpnj4og54vl56wngdriaxug"
+							}
+						},
+						{
+							"cid": "bafyreibgnrrvf6zfo7en4cjacjmdu2cotqva22vmgpylqhqjh7cpio66em",
+							"uri": "at://did:plc:kv4l72d4iwpcaldai5jql34c/org.tangled.repo.manifest/self",
+							"value": {
+								"$type": "org.tangled.repo.manifest",
+								"contributionPolicy": "anyone",
+								"createdAt": "2026-11-07T12:27:07Z",
+								"declaration": {
+									"name": "chroma",
+									"owner": "did:plc:qfpnj4og54vl56wngdriaxug"
+								},
+								"description": "A general purpose syntax highlighter in pure Go",
+								"source": {
+									"$type": "org.tangled.repo.defs#sourceExternal",
+									"uri": "https://github.com/oppiliappan/chroma.git"
+								},
+								"x-tngl-editor": "did:plc:qfpnj4og54vl56wngdriaxug"
+							}
+						},
+						{
+							"cid": "bafyreidvabkw22cqwoc3f2626esejnnjwl2qphathid7yjmjmccj2zz4py",
+							"uri": "at://did:plc:jd3gafjo2ruikqtjddq6ouge/org.tangled.repo.manifest/self",
+							"value": {
+								"$type": "org.tangled.repo.manifest",
+								"contributionPolicy": "anyone",
+								"createdAt": "2026-11-05T20:50:34Z",
+								"declaration": {
+									"name": "meridian",
+									"owner": "did:plc:qfpnj4og54vl56wngdriaxug"
+								},
+								"description": "web-browser for macOS built on gpui and servo",
+								"website": "https://op.tngl.io/meridian/",
+								"x-tngl-editor": "did:plc:qfpnj4og54vl56wngdriaxug"
+							}
+						}
+					],
+					"total": 74
+				}
+			}
+		},
+		{
+			"name": "ticket 4929",
+			"method": "GET",
+			"url": "https://api.tangled.org/xrpc/org.tangled.track.getTicketView?uri=at://did:plc:j5hmlfdrwkvtxm7cjmu7j2is/org.tangled.track.ticket/4929",
+			"status": 200,
+			"body": {
+				"author": {
+					"avatarCid": "bafkreibsy6uyrg3zlx6rlxqaopo6unjvam65di5roscbyjifl3kip7xh2a",
+					"did": "did:plc:xasnlahkri4ewmbuzly2rlc5",
+					"handle": "boltless.me"
+				},
+				"body": {
+					"$type": "org.tangled.markup.markdown",
+					"text": "I'm pretty sure there must be few cases where we want to show org accounts in actor-typeahead, but for cases like assignees, showing org accounts there doesn't make much sense."
+				},
+				"cid": "bafyreiha2gvyzxvoardz5lirhsh3t43wq6oa67izycd7w5s543c2vaiul4",
+				"createdAt": "2026-12-09T12:17:30Z",
+				"repo": {
+					"createdAt": "2025-02-23T18:43:18.000000Z",
+					"description": "Monorepo for Tangled",
+					"did": "did:plc:j5hmlfdrwkvtxm7cjmu7j2is",
+					"forkCount": 264,
+					"openIssueCount": 329,
+					"openPullCount": 55,
+					"owner": {
+						"avatarCid": "bafkreif6z53z4ukqmdgwstspwh5asmhxheblcd2adisoccl4fflozc3kva",
+						"did": "did:plc:wshs7t2adsemcrrd4snkeqli",
+						"handle": "tangled.org"
+					},
+					"primaryLanguage": "Rust",
+					"slug": "core",
+					"starCount": 1715
+				},
+				"state": "open",
+				"tangledLabels": [
+					{
+						"$type": "org.tangled.label.defs#labelToken",
+						"key": "good-first-issue"
+					}
+				],
+				"title": {
+					"$type": "org.tangled.markup.markdown#inline",
+					"text": "Optionally hide org account from assignee typeaheads"
+				},
+				"uri": "at://did:plc:j5hmlfdrwkvtxm7cjmu7j2is/org.tangled.track.ticket/4929"
+			}
+		},
+		{
+			"name": "comments on 4929",
+			"method": "GET",
+			"url": "https://api.tangled.org/xrpc/org.tangled.feed.countComments?subject=at://did:plc:j5hmlfdrwkvtxm7cjmu7j2is/org.tangled.track.ticket/4929",
+			"status": 200,
+			"body": {
+				"count": 0,
+				"distinctAuthors": 0
+			}
+		},
+		{
+			"name": "ticket 4937",
+			"method": "GET",
+			"url": "https://api.tangled.org/xrpc/org.tangled.track.getTicketView?uri=at://did:plc:j5hmlfdrwkvtxm7cjmu7j2is/org.tangled.track.ticket/4937",
+			"status": 200,
+			"body": {
+				"author": {
+					"avatarCid": "bafkreibsy6uyrg3zlx6rlxqaopo6unjvam65di5roscbyjifl3kip7xh2a",
+					"did": "did:plc:xasnlahkri4ewmbuzly2rlc5",
+					"handle": "boltless.me"
+				},
+				"body": {
+					"$type": "org.tangled.markup.markdown",
+					"text": "The WriteArgs are minor tweaks most users won't touch, and if they do they will usually want permanent config because those are about \"behaviors\". For temporary config overwrite, they can use `--config` flag instead.\n\nSame for…"
+				},
+				"cid": "bafyreieh6am4vgxoornwkeuhw3yk76rnh7xt6a7uk2rgrjphpho3o6nica",
+				"createdAt": "2026-12-10T11:44:41Z",
+				"repo": {
+					"createdAt": "2025-02-23T18:43:18.000000Z",
+					"description": "Monorepo for Tangled",
+					"did": "did:plc:j5hmlfdrwkvtxm7cjmu7j2is",
+					"forkCount": 264,
+					"openIssueCount": 329,
+					"openPullCount": 55,
+					"owner": {
+						"avatarCid": "bafkreif6z53z4ukqmdgwstspwh5asmhxheblcd2adisoccl4fflozc3kva",
+						"did": "did:plc:wshs7t2adsemcrrd4snkeqli",
+						"handle": "tangled.org"
+					},
+					"primaryLanguage": "Rust",
+					"slug": "core",
+					"starCount": 1715
+				},
+				"state": "completed",
+				"targetBranch": "op/cli-ci-test",
+				"title": {
+					"$type": "org.tangled.markup.markdown#inline",
+					"text": "cli: hide misc subcommands & flags"
+				},
+				"uri": "at://did:plc:j5hmlfdrwkvtxm7cjmu7j2is/org.tangled.track.ticket/4937"
+			}
+		},
+		{
+			"name": "comments on 4937",
+			"method": "GET",
+			"url": "https://api.tangled.org/xrpc/org.tangled.feed.countComments?subject=at://did:plc:j5hmlfdrwkvtxm7cjmu7j2is/org.tangled.track.ticket/4937",
+			"status": 200,
+			"body": {
+				"count": 1,
+				"distinctAuthors": 1
+			}
+		},
+		{
+			"name": "ticket 4894",
+			"method": "GET",
+			"url": "https://api.tangled.org/xrpc/org.tangled.track.getTicketView?uri=at://did:plc:j5hmlfdrwkvtxm7cjmu7j2is/org.tangled.track.ticket/4894",
+			"status": 200,
+			"body": {
+				"author": {
+					"avatarCid": "bafkreiefkfjpfnsxqrjgat74qktlawbh7r5sicwghtsuy7wub5mllualgm",
+					"did": "did:plc:nldvllkdja7zm75i4kzuetle",
+					"handle": "kaii.xyz"
+				},
+				"body": {
+					"$type": "org.tangled.markup.markdown",
+					"text": "PR for changes to add support for the composite mldsa44-ed25519 scheme across tangled "
+				},
+				"cid": "bafyreih5kibdgzc6wkzu6gtd4ry4bdfbe3wbcseknnanuzjsf3ss5mpio4",
+				"createdAt": "2026-12-05T00:37:57Z",
+				"repo": {
+					"createdAt": "2025-02-23T18:43:18.000000Z",
+					"description": "Monorepo for Tangled",
+					"did": "did:plc:j5hmlfdrwkvtxm7cjmu7j2is",
+					"forkCount": 264,
+					"openIssueCount": 329,
+					"openPullCount": 55,
+					"owner": {
+						"avatarCid": "bafkreif6z53z4ukqmdgwstspwh5asmhxheblcd2adisoccl4fflozc3kva",
+						"did": "did:plc:wshs7t2adsemcrrd4snkeqli",
+						"handle": "tangled.org"
+					},
+					"primaryLanguage": "Rust",
+					"slug": "core",
+					"starCount": 1715
+				},
+				"state": "closed",
+				"targetBranch": "master",
+				"title": {
+					"$type": "org.tangled.markup.markdown#inline",
+					"text": "draft {knot2, web}: ssh mldsa-ed composite support"
+				},
+				"uri": "at://did:plc:j5hmlfdrwkvtxm7cjmu7j2is/org.tangled.track.ticket/4894"
+			}
+		},
+		{
+			"name": "comments on 4894",
+			"method": "GET",
+			"url": "https://api.tangled.org/xrpc/org.tangled.feed.countComments?subject=at://did:plc:j5hmlfdrwkvtxm7cjmu7j2is/org.tangled.track.ticket/4894",
+			"status": 200,
+			"body": {
+				"count": 6,
+				"distinctAuthors": 1
+			}
+		},
+		{
+			"name": "ticket 4889",
+			"method": "GET",
+			"url": "https://api.tangled.org/xrpc/org.tangled.track.getTicketView?uri=at://did:plc:j5hmlfdrwkvtxm7cjmu7j2is/org.tangled.track.ticket/4889",
+			"status": 200,
+			"body": {
+				"author": {
+					"avatarCid": "bafkreih7y2qhhy3b5vo6w2bodayucfoemriqsvvkgfuculftfydcp6b3qe",
+					"did": "did:plc:eakrvcsyku3u5xmrpir5druf",
+					"handle": "nkmason.dev"
+				},
+				"body": {
+					"$type": "org.tangled.markup.markdown",
+					"blobs": [
+						{
+							"$type": "org.tangled.markup.embed.image",
+							"image": {
+								"$type": "blob",
+								"ref": {
+									"$link": "bafkreiekgqajmrqmj6x2zea4hgtppuynbo4a4zjxiwek6blc4ctliwi5ci"
+								},
+								"mimeType": "image/png",
+								"size": 45573
+							}
+						},
+						{
+							"$type": "org.tangled.markup.embed.image",
+							"image": {
+								"$type": "blob",
+								"ref": {
+									"$link": "bafkreihv2ypxu5knoadnip3y37jc36hgbkmijwvapt5myufs4qdemnjf3e"
+								},
+								"mimeType": "image/png",
+								"size": 118637
+							}
+						}
+					],
+					"text": "<img alt=\"Image\" src=\"https://tangled.org/blob/did:plc:j5hmlfdrwkvtxm7cjmu7j2is/bafkreiekgqajmrqmj6x2zea4hgtppuynbo4a4zjxiwek6blc4ctliwi5ci\" width=\"808\" height=\"279\">\n\nrenders to \n\n<img alt=\"Image\"…"
+				},
+				"cid": "bafyreiaoeqplafjj5m6sg6pigz4b7lhn5k5kkqzy3qaxwedf3bo5ctjcau",
+				"createdAt": "2026-12-04T18:03:35Z",
+				"repo": {
+					"createdAt": "2025-02-23T18:43:18.000000Z",
+					"description": "Monorepo for Tangled",
+					"did": "did:plc:j5hmlfdrwkvtxm7cjmu7j2is",
+					"forkCount": 264,
+					"openIssueCount": 329,
+					"openPullCount": 55,
+					"owner": {
+						"avatarCid": "bafkreif6z53z4ukqmdgwstspwh5asmhxheblcd2adisoccl4fflozc3kva",
+						"did": "did:plc:wshs7t2adsemcrrd4snkeqli",
+						"handle": "tangled.org"
+					},
+					"primaryLanguage": "Rust",
+					"slug": "core",
+					"starCount": 1715
+				},
+				"state": "completed",
+				"title": {
+					"$type": "org.tangled.markup.markdown#inline",
+					"text": "comment box markdown renderer doesn't pad images well"
+				},
+				"uri": "at://did:plc:j5hmlfdrwkvtxm7cjmu7j2is/org.tangled.track.ticket/4889"
+			}
+		},
+		{
+			"name": "comments on 4889",
+			"method": "GET",
+			"url": "https://api.tangled.org/xrpc/org.tangled.feed.countComments?subject=at://did:plc:j5hmlfdrwkvtxm7cjmu7j2is/org.tangled.track.ticket/4889",
+			"status": 200,
+			"body": {
+				"count": 3,
+				"distinctAuthors": 1
+			}
+		},
+		{
+			"name": "commit c974f84",
+			"method": "GET",
+			"url": "https://knot1.tangled.sh/xrpc/org.tangled.git.listCommits?repo=did:plc:j5hmlfdrwkvtxm7cjmu7j2is&ref=c974f84&limit=1",
+			"status": 200,
+			"body": {
+				"commits": [
+					{
+						"hash": "c974f8494a73125a23bb5da8fae9c54bd9649988",
+						"author": {
+							"name": "Lewis",
+							"email": "did:plc:3fwecdnvtcscjnrx2p4n7alz",
+							"when": "2026-12-10T15:11:35+02:00"
+						},
+						"committer": {
+							"name": "Lewis",
+							"email": "did:plc:3fwecdnvtcscjnrx2p4n7alz",
+							"when": "2026-12-10T16:38:12+02:00"
+						},
+						"message": "knot2: single integration test binary per crate, & running w/ nextest\n\nLewis: May this revision serve well! <did:plc:3fwecdnvtcscjnrx2p4n7alz>\n",
+						"tree": "692fbdf881b43d68b8cfb9249ea45ec8d3963895"
+					}
+				],
+				"cursor": "c974f8494a73125a23bb5da8fae9c54bd9649988"
+			}
+		},
+		{
+			"name": "activity of oppi.li",
+			"method": "GET",
+			"url": "https://api.tangled.org/xrpc/org.tangled.actor.getProfileActivity?actor=did:plc:qfpnj4og54vl56wngdriaxug&months=3",
+			"status": 200,
+			"body": {
+				"months": [
+					{
+						"commitRepoCount": 8,
+						"commitRepos": [
+							{
+								"commits": 142,
+								"recent": [
+									{
+										"sha": "0c754a9224043997cf3687a69bf5face7c3fa2bd",
+										"subject": "cli: attempt to speed up ci"
+									},
+									{
+										"sha": "9c0cb1c1797aa0479623cc9273fab134bb1cbfe2",
+										"subject": "cli: attempt to speed up ci"
+									}
+								],
+								"repo": {
+									"did": "did:plc:j5hmlfdrwkvtxm7cjmu7j2is",
+									"name": "core",
+									"ownerDid": "did:plc:wshs7t2adsemcrrd4snkeqli",
+									"ownerHandle": "tangled.org",
+									"uri": "at://did:plc:j5hmlfdrwkvtxm7cjmu7j2is/org.tangled.repo.manifest/self"
+								}
+							},
+							{
+								"commits": 31,
+								"recent": [
+									{
+										"sha": "c09b06f1ce5e983a6749300e3a7747f4d7abb759",
+										"subject": "Update site to c8c2322265980ea8302f7586ead4ca8da0d60b90"
+									},
+									{
+										"sha": "086c2eb61a84dd469ac35f756c7c41b58e608be0",
+										"subject": "Update site to c8c2322265980ea8302f7586ead4ca8da0d60b90"
+									}
+								],
+								"repo": {
+									"did": "did:plc:eyqohkpd4ebymrxhz4sllmpr",
+									"name": "clap-man",
+									"ownerDid": "did:plc:qfpnj4og54vl56wngdriaxug",
+									"ownerHandle": "oppi.li",
+									"uri": "at://did:plc:eyqohkpd4ebymrxhz4sllmpr/org.tangled.repo.manifest/self"
+								}
+							},
+							{
+								"commits": 31,
+								"recent": [
+									{
+										"sha": "019c84b9b37399a2fb93bd1283578de42bc90db6",
+										"subject": "ci"
+									},
+									{
+										"sha": "332d1805f2512063a870291d4114de9bed845555",
+										"subject": "add request_map to get some insight into control flow"
+									}
+								],
+								"repo": {
+									"did": "did:plc:oalzv64uv5wvciz5wxmdadjn",
+									"name": "sdk",
+									"ownerDid": "did:plc:qfpnj4og54vl56wngdriaxug",
+									"ownerHandle": "oppi.li",
+									"uri": "at://did:plc:oalzv64uv5wvciz5wxmdadjn/org.tangled.repo.manifest/self"
+								}
+							},
+							{
+								"commits": 6,
+								"recent": [
+									{
+										"sha": "a55b8c0081198fbc1bd69d093126048641fa87ac",
+										"subject": "docs: amend health check response"
+									},
+									{
+										"sha": "2c5a23af9eaf9b100f9285bd857d501db3914890",
+										"subject": "blog: satisfy link checker"
+									}
+								],
+								"repo": {
+									"did": "did:plc:4xstu3hkbaavp4kjddqtvqi2",
+									"name": "svfe",
+									"ownerDid": "did:plc:dfl62fgb7wtjj3fcbb72naae",
+									"ownerHandle": "ptr.pet",
+									"uri": "at://did:plc:4xstu3hkbaavp4kjddqtvqi2/org.tangled.repo.manifest/self"
+								}
+							}
+						],
+						"commits": 221,
+						"issues": [
+							{
+								"commentCount": 1,
+								"createdAt": "2026-12-03T16:17:43Z",
+								"repo": {
+									"did": "did:plc:j5hmlfdrwkvtxm7cjmu7j2is",
+									"name": "core",
+									"ownerDid": "did:plc:wshs7t2adsemcrrd4snkeqli",
+									"ownerHandle": "tangled.org",
+									"uri": "at://did:plc:j5hmlfdrwkvtxm7cjmu7j2is/org.tangled.repo.manifest/self"
+								},
+								"state": "open",
+								"title": "knot's createRecord on collaborator grants returns nothing",
+								"uri": "at://did:plc:j5hmlfdrwkvtxm7cjmu7j2is/org.tangled.track.ticket/4875"
+							}
+						],
+						"pulls": [
+							{
+								"commentCount": 0,
+								"createdAt": "2026-12-02T19:28:54Z",
+								"repo": {
+									"did": "did:plc:j5hmlfdrwkvtxm7cjmu7j2is",
+									"name": "core",
+									"ownerDid": "did:plc:wshs7t2adsemcrrd4snkeqli",
+									"ownerHandle": "tangled.org",
+									"uri": "at://did:plc:j5hmlfdrwkvtxm7cjmu7j2is/org.tangled.repo.manifest/self"
+								},
+								"state": "completed",
+								"title": "blog: private data alpha",
+								"uri": "at://did:plc:j5hmlfdrwkvtxm7cjmu7j2is/org.tangled.track.ticket/4872"
+							}
+						],
+						"repos": [
+							{
+								"description": "generate manpage-like documentation sites out of your clap command",
+								"kind": "created",
+								"repo": {
+									"did": "did:plc:eyqohkpd4ebymrxhz4sllmpr",
+									"name": "clap-man",
+									"ownerDid": "did:plc:qfpnj4og54vl56wngdriaxug",
+									"ownerHandle": "oppi.li",
+									"uri": "at://did:plc:eyqohkpd4ebymrxhz4sllmpr/org.tangled.repo.manifest/self"
+								}
+							},
+							{
+								"description": "haskell playground webtile",
+								"kind": "created",
+								"repo": {
+									"did": "did:plc:6tpcim3mbxbxv7aakiwvngo2",
+									"name": "haskell.tile",
+									"ownerDid": "did:plc:qfpnj4og54vl56wngdriaxug",
+									"ownerHandle": "oppi.li",
+									"uri": "at://did:plc:6tpcim3mbxbxv7aakiwvngo2/org.tangled.repo.manifest/self"
+								}
+							},
+							{
+								"kind": "created",
+								"repo": {
+									"did": "did:plc:oalzv64uv5wvciz5wxmdadjn",
+									"name": "sdk",
+									"ownerDid": "did:plc:qfpnj4og54vl56wngdriaxug",
+									"ownerHandle": "oppi.li",
+									"uri": "at://did:plc:oalzv64uv5wvciz5wxmdadjn/org.tangled.repo.manifest/self"
+								}
+							}
+						],
+						"start": "2026-12-01T00:00:00.000000Z"
+					},
+					{
+						"commitRepoCount": 13,
+						"commitRepos": [
+							{
+								"commits": 260,
+								"recent": [
+									{
+										"sha": "92ed47b5af2695c3685b21518475fdc1cb593d52",
+										"subject": "cli: refactor context module"
+									},
+									{
+										"sha": "a6861dfaab2bf408c7157bd7548553c4361c34d9",
+										"subject": "cli: refactor context module"
+									}
+								],
+								"repo": {
+									"did": "did:plc:j5hmlfdrwkvtxm7cjmu7j2is",
+									"name": "core",
+									"ownerDid": "did:plc:wshs7t2adsemcrrd4snkeqli",
+									"ownerHandle": "tangled.org",
+									"uri": "at://did:plc:j5hmlfdrwkvtxm7cjmu7j2is/org.tangled.repo.manifest/self"
+								}
+							},
+							{
+								"commits": 94,
+								"recent": [
+									{
+										"sha": "88ab4e0bc9b1f915a27e88bb5e2618c371a07c09",
+										"subject": "blog: fix font scaling"
+									},
+									{
+										"sha": "21447024a72a87becc030dab8c0760b09a349474",
+										"subject": "blog: fixups"
+									}
+								],
+								"repo": {
+									"did": "did:plc:476ri3v74thbk2niwhtzrgyv",
+									"name": "aerie",
+									"ownerDid": "did:plc:kg5hlfyrdjmtiyymo57n7dpg",
+									"ownerHandle": "solpbc.org",
+									"uri": "at://did:plc:476ri3v74thbk2niwhtzrgyv/org.tangled.repo.manifest/self"
+								}
+							},
+							{
+								"commits": 86,
+								"recent": [
+									{
+										"sha": "22768803b10f92f694a96f9541348105bb6fe857",
+										"subject": "tarp: remember attached hosts across launches"
+									},
+									{
+										"sha": "0b53c43c2947fed726dc0a0e5e0ca21937842d5e",
+										"subject": "tarp: veil a lost layer with retry and detach"
+									}
+								],
+								"repo": {
+									"did": "did:plc:l2gdfexkzvupbwxwrzvzzgin",
+									"name": "tarp",
+									"ownerDid": "did:plc:qfpnj4og54vl56wngdriaxug",
+									"ownerHandle": "oppi.li",
+									"uri": "at://did:plc:l2gdfexkzvupbwxwrzvzzgin/org.tangled.repo.manifest/self"
+								}
+							},
+							{
+								"commits": 26,
+								"recent": [
+									{
+										"sha": "83cef565ed4f73366a2f3a454e047a1a5c8070bc",
+										"subject": "tests for repository lifecycle against localinfra"
+									},
+									{
+										"sha": "fa3d9767d810738e8e13f775eb4576c2c707414e",
+										"subject": "repository deletions"
+									}
+								],
+								"repo": {
+									"did": "did:plc:oalzv64uv5wvciz5wxmdadjn",
+									"name": "sdk",
+									"ownerDid": "did:plc:qfpnj4og54vl56wngdriaxug",
+									"ownerHandle": "oppi.li",
+									"uri": "at://did:plc:oalzv64uv5wvciz5wxmdadjn/org.tangled.repo.manifest/self"
+								}
+							}
+						],
+						"commits": 547,
+						"issues": [
+							{
+								"commentCount": 1,
+								"createdAt": "2026-11-27T14:39:47Z",
+								"repo": {
+									"did": "did:plc:6yayrzsaxqf2s6yw5i4rfycf",
+									"name": "jacquard",
+									"ownerDid": "did:plc:yfvwmnlztr4dwkb7hwz55r2g",
+									"ownerHandle": "nonbinary.computer",
+									"uri": "at://did:plc:6yayrzsaxqf2s6yw5i4rfycf/org.tangled.repo.manifest/self"
+								},
+								"state": "open",
+								"title": "Requesting repo size shrinkage",
+								"uri": "at://did:plc:6yayrzsaxqf2s6yw5i4rfycf/org.tangled.track.ticket/76"
+							},
+							{
+								"commentCount": 0,
+								"createdAt": "2026-11-05T21:29:48Z",
+								"repo": {
+									"did": "did:plc:jd3gafjo2ruikqtjddq6ouge",
+									"name": "meridian",
+									"ownerDid": "did:plc:qfpnj4og54vl56wngdriaxug",
+									"ownerHandle": "oppi.li",
+									"uri": "at://did:plc:jd3gafjo2ruikqtjddq6ouge/org.tangled.repo.manifest/self"
+								},
+								"state": "open",
+								"title": "support for alternate file types",
+								"uri": "at://did:plc:jd3gafjo2ruikqtjddq6ouge/org.tangled.track.ticket/3"
+							}
+						],
+						"pulls": [
+							{
+								"commentCount": 0,
+								"createdAt": "2026-11-27T14:42:37Z",
+								"repo": {
+									"did": "did:plc:wdwjpjdnpdenmzxodlngrn56",
+									"name": "jacquard",
+									"ownerDid": "did:plc:xasnlahkri4ewmbuzly2rlc5",
+									"ownerHandle": "boltless.me",
+									"uri": "at://did:plc:wdwjpjdnpdenmzxodlngrn56/org.tangled.repo.manifest/self"
+								},
+								"state": "completed",
+								"title": "oauth: let the loopback config set the callback pages",
+								"uri": "at://did:plc:wdwjpjdnpdenmzxodlngrn56/org.tangled.track.ticket/1"
+							},
+							{
+								"commentCount": 0,
+								"createdAt": "2026-11-24T18:26:01Z",
+								"repo": {
+									"did": "did:plc:j5hmlfdrwkvtxm7cjmu7j2is",
+									"name": "core",
+									"ownerDid": "did:plc:wshs7t2adsemcrrd4snkeqli",
+									"ownerHandle": "tangled.org",
+									"uri": "at://did:plc:j5hmlfdrwkvtxm7cjmu7j2is/org.tangled.repo.manifest/self"
+								},
+								"state": "completed",
+								"title": "web: serve oauth client meta for cli auth flows",
+								"uri": "at://did:plc:j5hmlfdrwkvtxm7cjmu7j2is/org.tangled.track.ticket/4839"
+							},
+							{
+								"commentCount": 0,
+								"createdAt": "2026-11-23T15:11:20Z",
+								"repo": {
+									"did": "did:plc:j5hmlfdrwkvtxm7cjmu7j2is",
+									"name": "core",
+									"ownerDid": "did:plc:wshs7t2adsemcrrd4snkeqli",
+									"ownerHandle": "tangled.org",
+									"uri": "at://did:plc:j5hmlfdrwkvtxm7cjmu7j2is/org.tangled.repo.manifest/self"
+								},
+								"state": "completed",
+								"title": "web: niceties for orgs",
+								"uri": "at://did:plc:j5hmlfdrwkvtxm7cjmu7j2is/org.tangled.track.ticket/4828"
+							}
+						],
+						"repos": [
+							{
+								"description": "atproto made easy",
+								"kind": "forked",
+								"repo": {
+									"did": "did:plc:2t4zbwdaozkeqiroevv3onaj",
+									"name": "jacquard-fork",
+									"ownerDid": "did:plc:qfpnj4og54vl56wngdriaxug",
+									"ownerHandle": "oppi.li",
+									"uri": "at://did:plc:2t4zbwdaozkeqiroevv3onaj/org.tangled.repo.manifest/self"
+								}
+							},
+							{
+								"description": "A general purpose syntax highlighter in pure Go",
+								"kind": "forked",
+								"repo": {
+									"did": "did:plc:kv4l72d4iwpcaldai5jql34c",
+									"name": "chroma",
+									"ownerDid": "did:plc:qfpnj4og54vl56wngdriaxug",
+									"ownerHandle": "oppi.li",
+									"uri": "at://did:plc:kv4l72d4iwpcaldai5jql34c/org.tangled.repo.manifest/self"
+								}
+							},
+							{
+								"description": "web-browser for macOS built on gpui and servo",
+								"kind": "created",
+								"repo": {
+									"did": "did:plc:jd3gafjo2ruikqtjddq6ouge",
+									"name": "meridian",
+									"ownerDid": "did:plc:qfpnj4og54vl56wngdriaxug",
+									"ownerHandle": "oppi.li",
+									"uri": "at://did:plc:jd3gafjo2ruikqtjddq6ouge/org.tangled.repo.manifest/self"
+								}
+							}
+						],
+						"start": "2026-11-01T00:00:00.000000Z"
+					},
+					{
+						"commitRepoCount": 15,
+						"commitRepos": [
+							{
+								"commits": 170,
+								"recent": [
+									{
+										"sha": "3c4b486aa4179044cec04150b08c34fe923a1217",
+										"subject": "docs: add recipe for uploading artifacts"
+									},
+									{
+										"sha": "032e455a6587f2e59b757269ef164200839f1ada",
+										"subject": "web/settings: wire up password change through a reset code"
+									}
+								],
+								"repo": {
+									"did": "did:plc:476ri3v74thbk2niwhtzrgyv",
+									"name": "aerie",
+									"ownerDid": "did:plc:kg5hlfyrdjmtiyymo57n7dpg",
+									"ownerHandle": "solpbc.org",
+									"uri": "at://did:plc:476ri3v74thbk2niwhtzrgyv/org.tangled.repo.manifest/self"
+								}
+							},
+							{
+								"commits": 94,
+								"recent": [
+									{
+										"sha": "31c164e8cc359c754035ac082cb21d4dcd1050d7",
+										"subject": "localinfra: seed tickets, patches and comments through the knot"
+									},
+									{
+										"sha": "420e374e0d8df2a6b6ff314a0831aa42cfa7b531",
+										"subject": "web: fixups for e2e tests"
+									}
+								],
+								"repo": {
+									"did": "did:plc:2k2l3s7mq63yy3drb2jk4nhl",
+									"name": "hello",
+									"ownerDid": "did:plc:ji5enzzfwlan4gfsojs3zhd6",
+									"ownerHandle": "boltman.tngl.sh",
+									"uri": "at://did:plc:2k2l3s7mq63yy3drb2jk4nhl/org.tangled.repo.manifest/self"
+								}
+							},
+							{
+								"commits": 55,
+								"recent": [
+									{
+										"sha": "0398acf0121759f29e31e92e26ac689540d87b68",
+										"subject": "nix: add the policy and openRole options"
+									},
+									{
+										"sha": "140e84296e5847d4e4f7ced52e0c6e6ae3eb539f",
+										"subject": "tarpc: attach as one of many clients"
+									}
+								],
+								"repo": {
+									"did": "did:plc:l2gdfexkzvupbwxwrzvzzgin",
+									"name": "tarp",
+									"ownerDid": "did:plc:qfpnj4og54vl56wngdriaxug",
+									"ownerHandle": "oppi.li",
+									"uri": "at://did:plc:l2gdfexkzvupbwxwrzvzzgin/org.tangled.repo.manifest/self"
+								}
+							},
+							{
+								"commits": 35,
+								"recent": [
+									{
+										"sha": "9d8cb9d289a8b1a02142bcfd518e52a0a6db327b",
+										"subject": "report the pointer during drags and camera moves"
+									},
+									{
+										"sha": "f5d3b6c015ded7dff527af375c260ce71c1fe104",
+										"subject": "report each step of a drag"
+									}
+								],
+								"repo": {
+									"did": "did:plc:z34olb7grfatbkuu5ste5tya",
+									"name": "gpui-canvas",
+									"ownerDid": "did:plc:qfpnj4og54vl56wngdriaxug",
+									"ownerHandle": "oppi.li",
+									"uri": "at://did:plc:z34olb7grfatbkuu5ste5tya/org.tangled.repo.manifest/self"
+								}
+							}
+						],
+						"commits": 438,
+						"issues": [
+							{
+								"commentCount": 0,
+								"createdAt": "2026-10-29T19:41:05Z",
+								"repo": {
+									"did": "did:plc:4yufkmwnto6ryj7mtdoqy3zr",
+									"name": "shlide",
+									"ownerDid": "did:plc:hwevmowznbiukdf6uk5dwrrq",
+									"ownerHandle": "anirudh.fi",
+									"uri": "at://did:plc:4yufkmwnto6ryj7mtdoqy3zr/org.tangled.repo.manifest/self"
+								},
+								"state": "closed",
+								"title": "and a third one",
+								"uri": "at://did:plc:4yufkmwnto6ryj7mtdoqy3zr/org.tangled.track.ticket/3"
+							},
+							{
+								"commentCount": 0,
+								"createdAt": "2026-10-29T19:40:45Z",
+								"repo": {
+									"did": "did:plc:4yufkmwnto6ryj7mtdoqy3zr",
+									"name": "shlide",
+									"ownerDid": "did:plc:hwevmowznbiukdf6uk5dwrrq",
+									"ownerHandle": "anirudh.fi",
+									"uri": "at://did:plc:4yufkmwnto6ryj7mtdoqy3zr/org.tangled.repo.manifest/self"
+								},
+								"state": "open",
+								"title": "another one in case you decided to open the previous one and didn't get the digest",
+								"uri": "at://did:plc:4yufkmwnto6ryj7mtdoqy3zr/org.tangled.track.ticket/2"
+							}
+						],
+						"pulls": [],
+						"repos": [
+							{
+								"description": "an infinite-canvas terminal multiplexer using gpui",
+								"kind": "created",
+								"repo": {
+									"did": "did:plc:l2gdfexkzvupbwxwrzvzzgin",
+									"name": "tarp",
+									"ownerDid": "did:plc:qfpnj4og54vl56wngdriaxug",
+									"ownerHandle": "oppi.li",
+									"uri": "at://did:plc:l2gdfexkzvupbwxwrzvzzgin/org.tangled.repo.manifest/self"
+								}
+							},
+							{
+								"description": "selfhostable, read-only reddit client",
+								"kind": "created",
+								"repo": {
+									"did": "did:plc:wjxdu35yfkiqtv457dne4syg",
+									"name": "lurker",
+									"ownerDid": "did:plc:qfpnj4og54vl56wngdriaxug",
+									"ownerHandle": "oppi.li",
+									"uri": "at://did:plc:wjxdu35yfkiqtv457dne4syg/org.tangled.repo.manifest/self"
+								}
+							},
+							{
+								"description": "atproto, agents, terminal multiplexers ",
+								"kind": "created",
+								"repo": {
+									"did": "did:plc:bwrzgiee2n56cfcrdoxonkoa",
+									"name": "twin",
+									"ownerDid": "did:plc:qfpnj4og54vl56wngdriaxug",
+									"ownerHandle": "oppi.li",
+									"uri": "at://did:plc:bwrzgiee2n56cfcrdoxonkoa/org.tangled.repo.manifest/self"
+								}
+							}
+						],
+						"start": "2026-10-01T00:00:00.000000Z"
+					}
+				],
+				"truncated": false
+			}
+		},
+		{
+			"name": "star by oppi.li on core",
+			"method": "GET",
+			"url": "https://api.tangled.org/xrpc/org.tangled.feed.getStar?actor=did:plc:qfpnj4og54vl56wngdriaxug&subject=did:plc:j5hmlfdrwkvtxm7cjmu7j2is",
+			"status": 200,
+			"body": {
+				"uri": "at://did:plc:qfpnj4og54vl56wngdriaxug/org.tangled.feed.star/3mmqsph32yf22"
+			}
+		},
+		{
+			"name": "snippet oppi.li/3lvy2qbitmw22 (current form)",
+			"method": "GET",
+			"url": "https://api.tangled.org/xrpc/org.tangled.string.getString?uri=at://did:plc:qfpnj4og54vl56wngdriaxug/org.tangled.snippet.string/3lvy2qbitmw22",
+			"status": 200,
+			"body": {
+				"cid": "bafyreifo3xmpvpjmpy5ls7qa3bxxbsafsvs3bng5osvsquch2632jqhszy",
+				"uri": "at://did:plc:qfpnj4og54vl56wngdriaxug/org.tangled.snippet.string/3lvy2qbitmw22",
+				"value": {
+					"$type": "org.tangled.snippet.string",
+					"createdAt": "2025-08-09T15:16:24.000000Z",
+					"description": "sql struct scanner with reflection and iterators",
+					"snippet": {
+						"$type": "org.tangled.snippet.string#textFile",
+						"content": {
+							"$type": "blob",
+							"mimeType": "text/plain",
+							"ref": {
+								"$link": "bafkreigfnoqq75xwgwh54lxqt7kuj7znlen4jmyjfuo3z4lqhfkf2gsmte"
+							},
+							"size": 630
+						},
+						"name": "scanner.go"
+					}
+				}
+			}
+		},
+		{
+			"name": "did document of oppi.li",
+			"method": "GET",
+			"url": "https://plc.directory/did:plc:qfpnj4og54vl56wngdriaxug",
+			"status": 200,
+			"body": {
+				"@context": [
+					"https://www.w3.org/ns/did/v1",
+					"https://w3id.org/security/multikey/v1",
+					"https://w3id.org/security/suites/secp256k1-2019/v1",
+					"https://w3id.org/security/suites/ecdsa-2019/v1"
+				],
+				"id": "did:plc:qfpnj4og54vl56wngdriaxug",
+				"alsoKnownAs": ["at://oppi.li"],
+				"verificationMethod": [
+					{
+						"id": "did:plc:qfpnj4og54vl56wngdriaxug#atproto",
+						"type": "Multikey",
+						"controller": "did:plc:qfpnj4og54vl56wngdriaxug",
+						"publicKeyMultibase": "zQ3shuYaK7GJ5KxNQwjhgxEy8JM6Zf9pvSr8vPHU3Y48DwZJH"
+					},
+					{
+						"id": "did:plc:qfpnj4og54vl56wngdriaxug#atproto_kem",
+						"type": "Multikey",
+						"controller": "did:plc:qfpnj4og54vl56wngdriaxug",
+						"publicKeyMultibase": "zDnaeudzHewQtzRhohq9F7eFc4mksoPWVZRfmP5m3NLvndzPk"
+					}
+				],
+				"service": [
+					{
+						"id": "#atproto_pds",
+						"type": "AtprotoPersonalDataServer",
+						"serviceEndpoint": "https://grisette.us-west.host.bsky.network"
+					}
+				]
+			}
+		},
+		{
+			"name": "text of scanner.go",
+			"method": "GET",
+			"url": "https://grisette.us-west.host.bsky.network/xrpc/com.atproto.sync.getBlob?did=did:plc:qfpnj4og54vl56wngdriaxug&cid=bafkreigfnoqq75xwgwh54lxqt7kuj7znlen4jmyjfuo3z4lqhfkf2gsmte",
+			"status": 200,
+			"text": "type Scanner[T any] struct {\n\trows    *sql.Rows\n}\n\nfunc NewScanner[T any](rows *sql.Rows) Scanner[T] {\n\treturn Scanner[T]{\n\t\trows: rows,\n\t}\n}\n\nfunc (s *Scanner[T]) Scan() iter.Seq2[T, error] {\n\treturn func(yield func(T, error) bool) {\n\t\tfor s.rows.Next() {\n\t\t\tvar data T\n\t\t\telem := reflect.ValueOf(&data).Elem()\n\t\t\tnumCols := elem.NumField()\n\t\t\tcolumns := make([]any, numCols)\n\n\t\t\tfor i := range numCols {\n\t\t\t\tfield := elem.Field(i)\n\t\t\t\tcolumns[i] = field.Addr().Interface()\n\t\t\t}\n\n\t\t\terr := s.rows.Scan(columns...)\n\n\t\t\tif !yield(data, err) {\n\t\t\t\treturn\n\t\t\t}\n\t\t}\n\t}\n}\n\nfunc (s *Scanner[T]) Close() error {\n\treturn s.rows.Close()\n}\n"
+		},
+		{
+			"name": "snippet toms.tngl.sh/3lvvzy4fycu22 (older form, shown converted by the API)",
+			"method": "GET",
+			"url": "https://api.tangled.org/xrpc/org.tangled.string.getString?uri=at://did:plc:bd3myefu7fliw2q3cgpxtps4/org.tangled.snippet.string/3lvvzy4fycu22",
+			"status": 200,
+			"body": {
+				"cid": "bafyreicf3zvile73tajbrbbro42vfccyryfrxer3grdc3zubwlyervcqny",
+				"uri": "at://did:plc:bd3myefu7fliw2q3cgpxtps4/org.tangled.snippet.string/3lvvzy4fycu22",
+				"value": {
+					"$type": "org.tangled.snippet.string",
+					"createdAt": "2025-08-08T19:57:34.000000Z",
+					"snippet": {
+						"$type": "org.tangled.snippet.string#textFile",
+						"content": {
+							"$type": "blob",
+							"mimeType": "text/plain",
+							"ref": {
+								"$link": "bafkreifcltxtrh7nesbwvhzrl56gwcizvp4mmw2wnkt3b4pvevhb277fru"
+							},
+							"size": 27
+						},
+						"name": "hello.js"
+					}
+				}
+			}
+		},
+		{
+			"name": "did document of toms.tngl.sh",
+			"method": "GET",
+			"url": "https://plc.directory/did:plc:bd3myefu7fliw2q3cgpxtps4",
+			"status": 200,
+			"body": {
+				"@context": [
+					"https://www.w3.org/ns/did/v1",
+					"https://w3id.org/security/multikey/v1",
+					"https://w3id.org/security/suites/secp256k1-2019/v1"
+				],
+				"id": "did:plc:bd3myefu7fliw2q3cgpxtps4",
+				"alsoKnownAs": ["at://toms.tngl.sh"],
+				"verificationMethod": [
+					{
+						"id": "did:plc:bd3myefu7fliw2q3cgpxtps4#atproto",
+						"type": "Multikey",
+						"controller": "did:plc:bd3myefu7fliw2q3cgpxtps4",
+						"publicKeyMultibase": "zQ3shXCAvyGGBfJcF9TAoZNebmPwNEKkfLNKfyjcRTSmiTg3Y"
+					}
+				],
+				"service": [
+					{
+						"id": "#atproto_pds",
+						"type": "AtprotoPersonalDataServer",
+						"serviceEndpoint": "https://tngl.sh"
+					}
+				]
+			}
+		},
+		{
+			"name": "blob of the converted snippet, missing",
+			"method": "GET",
+			"url": "https://tngl.sh/xrpc/com.atproto.sync.getBlob?did=did:plc:bd3myefu7fliw2q3cgpxtps4&cid=bafkreifcltxtrh7nesbwvhzrl56gwcizvp4mmw2wnkt3b4pvevhb277fru",
+			"status": 400,
+			"body": {
+				"error": "InvalidRequest",
+				"message": "Blob not found"
+			}
+		},
+		{
+			"name": "older snippet record",
+			"method": "GET",
+			"url": "https://tngl.sh/xrpc/com.atproto.repo.getRecord?repo=did:plc:bd3myefu7fliw2q3cgpxtps4&collection=sh.tangled.string&rkey=3lvvzy4fycu22",
+			"status": 200,
+			"body": {
+				"uri": "at://did:plc:bd3myefu7fliw2q3cgpxtps4/sh.tangled.string/3lvvzy4fycu22",
+				"cid": "bafyreicqugr3squprzmkobbwttjsrg4cmgyi5y6ykrsnnosgdygrae43ku",
+				"value": {
+					"$type": "sh.tangled.string",
+					"contents": "console.log(\"hello world!\")",
+					"filename": "hello.js",
+					"createdAt": "2025-08-08T19:57:34Z",
+					"description": ""
+				}
+			}
+		},
+		{
+			"name": "flake.nix through the API (first 60 lines)",
+			"method": "GET",
+			"url": "https://api.tangled.org/xrpc/org.tangled.temp.git.getBlob?repo=did:plc:j5hmlfdrwkvtxm7cjmu7j2is&ref=master&path=flake.nix",
+			"status": 200,
+			"text": "{\n  description = \"atproto github\";\n\n  inputs = {\n    nixpkgs.url = \"github:nixos/nixpkgs/nixos-26.05\";\n    microvm = {\n      url = \"github:microvm-nix/microvm.nix\";\n      inputs.nixpkgs.follows = \"nixpkgs\";\n    };\n    fenix = {\n      url = \"github:nix-community/fenix\";\n      inputs.nixpkgs.follows = \"nixpkgs\";\n    };\n    gomod2nix = {\n      url = \"github:nix-community/gomod2nix\";\n      inputs.nixpkgs.follows = \"nixpkgs\";\n    };\n    flake-compat = {\n      url = \"https://git.lix.systems/lix-project/flake-compat/archive/main.tar.gz\";\n      flake = false;\n    };\n    indigo = {\n      url = \"github:oppiliappan/indigo\";\n      flake = false;\n    };\n    timeless-fonts-src = {\n      url = \"https://media.timeless.co/type/Timeless-Type-Family-1.094.zip\";\n      flake = false;\n    };\n    ibm-plex-mono-src = {\n      url = \"https://github.com/IBM/plex/releases/download/%40ibm%2Fplex-mono%401.1.0/ibm-plex-mono.zip\";\n      flake = false;\n    };\n    sqlite-lib-src = {\n      url = \"https://sqlite.org/2024/sqlite-amalgamation-3450100.zip\";\n      flake = false;\n    };\n    fetch-tangled = {\n      url = \"git+https://tangled.org/isabelroses.com/fetch-tangled\";\n      inputs.nixpkgs.follows = \"nixpkgs\";\n    };\n    # the stable pds refuses oauth when it shares a site with the web, as dev hostnames do\n    nixpkgs-pds.url = \"github:nixos/nixpkgs/nixos-unstable\";\n    nixpkgs-go.url = \"github:nixos/nixpkgs/nixos-unstable\";\n    # hydrant has to match go.mod, hydrant-dev follows main\n    hydrant-dev = {\n      url = \"git+https://tangled.org/ptr.pet/hydrant\";\n      flake = false;\n    };\n    hydrant = {\n      url = \"git+https://tangled.org/ptr.pet/hydrant\";\n      flake = false;\n    };\n  };\n\n  outputs = {\n    self,\n    nixpkgs,\n    fenix,\n    gomod2nix,\n"
+		},
+		{
+			"name": "commit c974f84 through the API, by its full hash (signature left out)",
+			"method": "GET",
+			"url": "https://api.tangled.org/xrpc/org.tangled.temp.git.listCommits?repos=did:plc:j5hmlfdrwkvtxm7cjmu7j2is&ranges=c974f8494a73125a23bb5da8fae9c54bd9649988&limit=1",
+			"status": 200,
+			"body": {
+				"commits": [
+					{
+						"author": {
+							"email": "did:plc:3fwecdnvtcscjnrx2p4n7alz",
+							"name": "Lewis",
+							"when": "2026-12-10T15:11:35.000000+02:00"
+						},
+						"committer": {
+							"email": "did:plc:3fwecdnvtcscjnrx2p4n7alz",
+							"name": "Lewis",
+							"when": "2026-12-10T16:38:12.000000+02:00"
+						},
+						"extraHeaders": [
+							{
+								"key": "change-id",
+								"value": "vttxupprvzmxpurxpsyqzxlyyspmrkko"
+							}
+						],
+						"message": "knot2: single integration test binary per crate, & running w/ nextest\n\nLewis: May this revision serve well! <did:plc:3fwecdnvtcscjnrx2p4n7alz>\n",
+						"oid": "c974f8494a73125a23bb5da8fae9c54bd9649988",
+						"parents": ["97fb0e715677c3b89450d30c1f5ae8ca7d535c5d"],
+						"signature": {
+							"$type": "org.tangled.temp.git.listCommits#sshSignature",
+							"fingerprint": "SHA256:QxLkbJgZCvJNvpY3qCRjxLZszvIRlEHdOLtql+BmfSE"
+						},
+						"tree": "692fbdf881b43d68b8cfb9249ea45ec8d3963895"
+					}
+				]
+			}
+		}
+	],
+	"profiles": [
+		{
+			"did": "did:plc:o5drc7abazltp2t3mw2lb23f",
+			"handle": "0000.tngl.sh",
+			"labels": []
+		},
+		{
+			"did": "did:plc:wshs7t2adsemcrrd4snkeqli",
+			"handle": "tangled.org",
+			"displayName": "Tangled",
+			"labels": []
+		},
+		{
+			"did": "did:plc:qfpnj4og54vl56wngdriaxug",
+			"handle": "oppi.li",
+			"displayName": "akshay oppiliappan",
+			"labels": []
+		},
+		{
+			"did": "did:plc:bd3myefu7fliw2q3cgpxtps4",
+			"handle": "toms.tngl.sh",
+			"labels": []
+		},
+		{
+			"did": "did:plc:xasnlahkri4ewmbuzly2rlc5",
+			"handle": "boltless.me",
+			"displayName": "boltless",
+			"labels": []
+		},
+		{
+			"did": "did:plc:nldvllkdja7zm75i4kzuetle",
+			"handle": "kaii.xyz",
+			"displayName": "kaii",
+			"labels": []
+		},
+		{
+			"did": "did:plc:eakrvcsyku3u5xmrpir5druf",
+			"handle": "nkmason.dev",
+			"labels": []
+		},
+		{
+			"did": "did:plc:3fwecdnvtcscjnrx2p4n7alz",
+			"handle": "oyster.cafe",
+			"displayName": "Lewis",
+			"labels": []
+		},
+		{
+			"did": "did:plc:dfl62fgb7wtjj3fcbb72naae",
+			"handle": "ptr.pet",
+			"displayName": "dawn (｡•̀ᴗ-)✧",
+			"labels": [
+				{
+					"src": "did:plc:dfl62fgb7wtjj3fcbb72naae",
+					"uri": "at://did:plc:dfl62fgb7wtjj3fcbb72naae/app.bsky.actor.profile/self",
+					"cid": "bafyreibnp7sku2jr2ughedmznkzthgekd5j5t5cqwf3v7mjt2xu3hl2qzq",
+					"val": "bot",
+					"cts": "2025-12-11T14:49:21.524Z"
+				},
+				{
+					"src": "did:plc:dfl62fgb7wtjj3fcbb72naae",
+					"uri": "at://did:plc:dfl62fgb7wtjj3fcbb72naae/app.bsky.actor.profile/self",
+					"cid": "bafyreibnp7sku2jr2ughedmznkzthgekd5j5t5cqwf3v7mjt2xu3hl2qzq",
+					"val": "pet",
+					"cts": "2025-12-11T14:49:21.524Z"
+				}
+			]
+		},
+		{
+			"did": "did:plc:kg5hlfyrdjmtiyymo57n7dpg",
+			"handle": "solpbc.org",
+			"displayName": "sol pbc",
+			"labels": [
+				{
+					"src": "did:plc:kg5hlfyrdjmtiyymo57n7dpg",
+					"uri": "at://did:plc:kg5hlfyrdjmtiyymo57n7dpg/app.bsky.actor.profile/self",
+					"cid": "bafyreigkedn3quh2sloirjbgsjr6zc2de6ssm2rvwvyxhn334bjy45gjuy",
+					"val": "bot",
+					"cts": "2026-03-25T04:09:43.472Z"
+				}
+			]
+		},
+		{
+			"did": "did:plc:yfvwmnlztr4dwkb7hwz55r2g",
+			"handle": "nonbinary.computer",
+			"displayName": "Orual",
+			"labels": [
+				{
+					"src": "did:plc:yfvwmnlztr4dwkb7hwz55r2g",
+					"uri": "at://did:plc:yfvwmnlztr4dwkb7hwz55r2g/app.bsky.actor.profile/self",
+					"cid": "bafyreiftggd265q2t5vtxvfirg2ec4pnoz2jdjorz5oagosyqevsttgm3u",
+					"val": "bot",
+					"cts": "1970-01-01T00:00:00.000Z"
+				}
+			]
+		},
+		{
+			"did": "did:plc:ji5enzzfwlan4gfsojs3zhd6",
+			"handle": "boltman.tngl.sh",
+			"labels": []
+		},
+		{
+			"did": "did:plc:hwevmowznbiukdf6uk5dwrrq",
+			"handle": "anirudh.fi",
+			"displayName": "Anirudh Oppiliappan",
+			"labels": []
+		}
+	]
+}
