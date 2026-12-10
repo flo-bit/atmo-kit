@@ -260,14 +260,16 @@
 	{/if}
 
 	<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
+	<!-- The page's background fills the whole viewport, under and beside the floating sidebar. -->
 	<main
 		bind:clientWidth={viewport}
 		inert={ed.publish === 'saving'}
+		data-look={ed.theme.look}
 		class={[
 			'min-h-[calc(100dvh-3.25rem)] overflow-x-clip',
 			'transition-[padding] duration-200 motion-reduce:transition-none',
 			docked && 'pl-[calc(var(--atmo-sidebar-width)+12px)]',
-			device === 'phone' && !small.current && 'bg-base-200 py-6 dark:bg-base-950'
+			device === 'phone' && !small.current ? 'bg-base-200 py-6 dark:bg-base-950' : 'pe-page'
 		]}
 		style:height={scaled ? `${Math.max(pageHeight * ed.zoom, 500)}px` : undefined}
 		onclick={() => ed.select(null)}
