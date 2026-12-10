@@ -8,12 +8,21 @@ importers:
 
   .:
     dependencies:
+      '@atcute/atproto':
+        specifier: ^5.0.0
+        version: 5.0.0(@atcute/lexicons@3.0.0)
+      '@atcute/bluesky':
+        specifier: ^5.0.1
+        version: 5.0.1(@atcute/lexicons@3.0.0)
       '@atcute/bluesky-richtext-parser':
         specifier: ^2.1.3
         version: 2.1.3
       '@atcute/lexicons':
         specifier: ^3.0.0
         version: 3.0.0
+      '@atcute/standard-site':
+        specifier: ^3.0.0
+        version: 3.0.0(@atcute/lexicons@3.0.0)
       '@atcute/tid':
         specifier: ^1.1.4
         version: 1.1.4
@@ -300,8 +309,18 @@ importers:
 
 packages:
 
+  '@atcute/atproto@5.0.0':
+    resolution: {integrity: sha512-uyn9jb9qRyY2RngXzedkmmlQ7nf86kljVxPffarOoCBKbt2qosoUdDZrhNIjA0BTdlTFcAhD94kiP04bL29ALw==}
+    peerDependencies:
+      '@atcute/lexicons': ^3.0.0
+
   '@atcute/bluesky-richtext-parser@2.1.3':
     resolution: {integrity: sha512-V/KYkbBDyVRJQC08na0Gr445yiYRpoMV5y+VUDHpfBa5VeiQ2KqVbk25nWz6cUK0I3b0t33hWCe73B8415xKUQ==}
+
+  '@atcute/bluesky@5.0.1':
+    resolution: {integrity: sha512-3vhzvGGDIsXYU8hZYwM19CQlN43P4Mal0cTsr4clPeRFjXOZi5STkPYA8lf6HRz4i+n/wWeRnIsann7QhHSdGg==}
+    peerDependencies:
+      '@atcute/lexicons': ^3.0.0
 
   '@atcute/car@6.1.1':
     resolution: {integrity: sha512-M1r0L7tOiUgnUVz23BJIvd3G0I/alK7Ur/ORF4ZHynEG9bMwadGvcSArzYlPWkLYA+17AjCQS/bO2PNzJ2yY1A==}
@@ -370,6 +389,11 @@ packages:
     peerDependencies:
       '@atcute/cbor': ^2.0.0
       '@atcute/cid': ^2.5.0
+      '@atcute/lexicons': ^3.0.0
+
+  '@atcute/standard-site@3.0.0':
+    resolution: {integrity: sha512-nRe8WDi5WN18InOz1wp6WxcGt3xWly32vF+4MtR0knXa009eLqkCsr1GlAtPGWubpIN5l1BC8u/qgIGiruRv/w==}
+    peerDependencies:
       '@atcute/lexicons': ^3.0.0
 
   '@atcute/tid@1.1.4':
@@ -2738,7 +2762,16 @@ packages:
 
 snapshots:
 
+  '@atcute/atproto@5.0.0(@atcute/lexicons@3.0.0)':
+    dependencies:
+      '@atcute/lexicons': 3.0.0
+
   '@atcute/bluesky-richtext-parser@2.1.3': {}
+
+  '@atcute/bluesky@5.0.1(@atcute/lexicons@3.0.0)':
+    dependencies:
+      '@atcute/atproto': 5.0.0(@atcute/lexicons@3.0.0)
+      '@atcute/lexicons': 3.0.0
 
   '@atcute/car@6.1.1(@atcute/cbor@2.3.8(@atcute/cid@2.5.0))(@atcute/cid@2.5.0)':
     dependencies:
@@ -2852,6 +2885,11 @@ snapshots:
       '@atcute/mst': 1.1.1(@atcute/cbor@2.3.8(@atcute/cid@2.5.0))(@atcute/cid@2.5.0)
       '@atcute/uint8array': 1.2.1
       '@mary-ext/ds-queue': 0.1.0
+
+  '@atcute/standard-site@3.0.0(@atcute/lexicons@3.0.0)':
+    dependencies:
+      '@atcute/atproto': 5.0.0(@atcute/lexicons@3.0.0)
+      '@atcute/lexicons': 3.0.0
 
   '@atcute/tid@1.1.4':
     dependencies:

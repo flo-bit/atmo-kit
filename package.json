@@ -30,6 +30,9 @@
 		"changeset": "changeset",
 		"vendor:markdown": "node scripts/vendor-markdown.mjs",
 		"page:lexicons": "lex-cli generate && prettier --write src/lib/page/generated",
+		"page:sources-lexicons": "lex-cli generate -c lex.sources.config.js && prettier --write src/lib/page/sources/generated",
+		"page:sources-record": "pnpm dlx tsx scripts/page-sources/record.ts && prettier --write src/tests/page-sources/recordings",
+		"page:sources-smoke": "pnpm dlx tsx scripts/page-sources/smoke.ts",
 		"page:palettes": "node scripts/generate-page-palettes.mjs && prettier --write src/lib/page/theme/palettes.ts",
 		"version-packages": "changeset version && pnpm install --lockfile-only --no-frozen-lockfile --ignore-scripts",
 		"release": "pnpm prepack && changeset publish"
@@ -154,6 +157,10 @@
 			"default": "./dist/page/index.js"
 		},
 		"./page/fixtures/*": "./dist/page/fixtures/*",
+		"./page-sources": {
+			"types": "./dist/page/sources/index.d.ts",
+			"default": "./dist/page/sources/index.js"
+		},
 		"./page-editor/core": {
 			"types": "./dist/page/editor/core/index.d.ts",
 			"default": "./dist/page/editor/core/index.js"
@@ -236,8 +243,11 @@
 		"#lib/*": "./src/lib/*"
 	},
 	"dependencies": {
+		"@atcute/atproto": "^5.0.0",
+		"@atcute/bluesky": "^5.0.1",
 		"@atcute/bluesky-richtext-parser": "^2.1.3",
 		"@atcute/lexicons": "^3.0.0",
+		"@atcute/standard-site": "^3.0.0",
 		"@atcute/tid": "^1.1.4",
 		"@dasl/tile-lexicon": "4.1.0",
 		"@dasl/tile-loader": "5.1.0",

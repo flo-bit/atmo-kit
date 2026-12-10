@@ -24,6 +24,7 @@ gallery shows every public component and links to individual interactive example
 | [Legal pages](legal.md)                        | Documents, footer links, draft authoring and review       |
 | [Page format](page.md)                         | page.atmo records: validation, checks, builders, routing  |
 | [Page themes](page-theme.md)                   | page.atmo themes: presets, ramps, fonts, CSS variables    |
+| [Page sources](page-sources.md)                | page.atmo data sources: resolve, cache, deps, `fetchJson` |
 | [Data label](data-label.md)                    | What an app saves, where, and who can see it              |
 | [Reporting](reporting.md)                      | Report form, submission callback, email fallback          |
 | [Development](development.md)                  | Local examples, checks, package boundaries                |
@@ -55,6 +56,7 @@ gallery shows every public component and links to individual interactive example
 | `@atmo-dev/kit/legal`            | Framework-free legal document and data-label types, drafts, diagnostics                                     |
 | `@atmo-dev/kit/page-theme`       | page.atmo themes, font stylesheets in `page-theme/fonts/`; see [Page themes](page-theme.md)                 |
 | `@atmo-dev/kit/page`             | page.atmo format: lexicons, types, validation, record checks, builders, routing; see [Page format](page.md) |
+| `@atmo-dev/kit/page-sources`     | page.atmo sources: resolve inputs and lists, cache, deps, `fetchJson`; see [Page sources](page-sources.md)  |
 | `@atmo-dev/kit/page-editor/core` | Headless page editor types: commands, selection, history, editor object; no runtime code yet                |
 | `@atmo-dev/kit/page.css`         | Tailwind sources for page code; import after `theme.css` in apps that show pages                            |
 | `@atmo-dev/kit/theme.css`        | Theme, fonts, Tailwind sources (without page code)                                                          |
