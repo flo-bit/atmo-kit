@@ -206,6 +206,10 @@ const tasks: {
 			(svg && !isSafeSvg(new TextDecoder().decode(source.bytes)))
 		) {
 			if (task.field === 'content.image') withoutImage(node);
+			// A local file that pointed at itself has nothing left to show: text, not a dead link.
+			if (local && obj(node.content).uri === task.url) {
+				node.content = { $type: 'page.atmo.content#text', text: task.alt || 'Image' };
+			}
 			return 'the image could not be fetched';
 		}
 		const prepared = svg ? source : await io.prepareImage(source);

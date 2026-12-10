@@ -35,6 +35,23 @@ objects. Applying `inverse` gives back the old document exactly, tasks included.
 New ids come in as arguments (`editor.freeId(page)`, a TID for pages), so commands replay. Undo
 is off while a save writes; edits made meanwhile stay `dirty` and are saved next time.
 
+## Selection and clipboard
+
+```ts
+editor.select(selectNode(editor.get().selection, rkey, id, 'toggle'));
+const data = copySelection(doc, selection); // { 'application/x-page-atmo+json', 'text/plain', 'text/html' }
+const payload = readClipboard(event.clipboardData.getData(CLIPBOARD_MIME));
+editor.runAll(
+	pasteNodes(doc, payload, { page: rkey, parent, index }, { canFetchExternal, blobUrl }).calls
+);
+editor.run(...pasteUrl(doc, text, { page: rkey, id: editor.freeId(rkey) }, host.cards));
+```
+
+Pasted nodes get new ids (`links` → `links-2`) and keep their pending tasks. Blobs of another
+repository become `uploadImage` tasks when the host can fetch external images, else they are
+dropped and the node keeps its link. A dropped image file becomes an image card from its `blob:`
+URL, which the save reads in the browser. `removeSelection` gives the commands for Delete.
+
 ## Saving
 
 ```ts
