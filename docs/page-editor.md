@@ -69,6 +69,35 @@ round), the other follows. Which one leads is read from the layout (`leadOf`), n
 
 The collision resolution is react-grid-layout's, vendored without React (MIT).
 
+## Pages, navigation and sections
+
+Blento's page and section edits run on a mutable draft and become commands, so they undo and
+replay like everything else:
+
+```ts
+import { addPage, editCalls, startSite } from '@atmo-dev/kit/page-editor/core';
+
+const doc = blankDocument(did, tid()); // a new site; `isBlank(doc)` until the first page is chosen
+editor.runAll(editCalls(editor.get().doc, (draft) => startSite(draft, 'posts', tid())).calls);
+editor.runAll(
+	editCalls(editor.get().doc, (draft) => addPage(draft, { title: 'About', path: '/about' }, tid()))
+		.calls
+);
+```
+
+| Area               | Exports                                                                                                                                                  |
+| ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Pages              | `startSite` (Posts stores `preset: 'list'`), `addPage`, `deletePage` (with its post page), `setDraftHome`, `checkDraftPath`, `PAGE_KINDS`, `FIRST_KINDS` |
+| Menu               | `toggleNavigation`, `moveNavigation`, `renameNavigation`, `removeNavigation`, `addExternal`, `externalLink`                                              |
+| Post pages         | `postLists`, `openPostsHere`, `openPostsElsewhere`, `readItemLook`, `writeItemLook`                                                                      |
+| Sections           | `newSection`, `addDraftSection`, `moveDraftSection`, `removeDraftSection`, `sectionKind`, `setWidth`, `prepare`                                          |
+| Links, lists, text | `newLink`, `addLink`, `changeLook`, `setFields`, …; `setSource`, `setCount`, `setView`; `writeText`                                                      |
+| Look               | `readLook`, `setPreset`, `setColor`, `setScheme`; `readSettings`, `writeSettings`                                                                        |
+| What a site uses   | `capabilities(doc)`: sections, section kinds, pages, menu, item pages, card styles, custom layouts, theme                                                |
+
+Sections have no headings: `setStyle` refuses a `label` on a top-level node (a heading is a
+Heading card). Stored section labels are kept, and can be removed.
+
 ## Saving
 
 ```ts
