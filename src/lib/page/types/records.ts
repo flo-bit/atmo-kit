@@ -1,11 +1,19 @@
 /**
- * The `page.atmo` records as the host, card types and the editor core see them.
+ * The `page.atmo` records as the host, card types and the editor core see them: the types
+ * generated from the lexicons (`../generated/`), under shorter names.
  *
- * Decision (E1): these are structural stand-ins. T2-kit brings the generated lexicon types and
- * points `PageNode`, `SiteRecord` and `PageRecordValue` at them (`Node`, `Site`, `Page`). The
- * stand-ins name only fields the lexicons have, all as loosely typed as the generated ones or
- * looser, so code written against them keeps compiling when they narrow.
+ * E1 declared structural stand-ins here; T2-kit points them at the generated types. Known
+ * `$type`s in a union are checked strictly; records may hold others, which renderers show through
+ * their `fallback` and editors keep as they are.
  */
+import type { Blob } from '@atcute/lexicons';
+import type {
+	PageAtmoDefs,
+	PageAtmoPage,
+	PageAtmoPlacement,
+	PageAtmoSite,
+	PageAtmoTheme
+} from '../generated/index.js';
 
 /** Any `$type`d object: a content, presentation, layout, placement or source declaration. */
 export interface Typed {
@@ -13,56 +21,25 @@ export interface Typed {
 }
 
 /** A blob reference as `com.atproto.repo.uploadBlob` returns it. */
-export interface BlobRef {
-	$type: 'blob';
-	ref: { $link: string };
-	mimeType: string;
-	size: number;
-}
+export type BlobRef = Blob;
 
 /** `page.atmo.defs#image`. */
-export interface PageImage {
-	$type?: 'page.atmo.defs#image';
-	image: BlobRef;
-	alt?: string;
-	aspectRatio?: { width: number; height: number };
-}
+export type PageImage = PageAtmoDefs.Image;
 
-/** `page.atmo.theme#color`. Built with `toColor` (T2), never from a stored string. */
-export interface PageColor extends Typed {
-	$type?: string;
-}
+/** `page.atmo.theme#color`. Built with `toColor`, never from a stored string. */
+export type PageColor = PageAtmoTheme.Color;
+
+/** `page.atmo.theme#inline`: a site theme, or a page's override of it. */
+export type Theme = PageAtmoTheme.Inline;
 
 /** `page.atmo.defs#fallback`: what other renderers show for a node they do not know. */
-export interface NodeFallback {
-	$type?: 'page.atmo.defs#fallback';
-	title: string;
-	description?: string;
-	uri?: string;
-	image?: PageImage;
-}
+export type NodeFallback = PageAtmoDefs.Fallback;
 
 /** `page.atmo.defs#nodeStyle`. Unknown values are kept and rendered as the default. */
-export interface NodeStyle {
-	$type?: 'page.atmo.defs#nodeStyle';
-	align?: 'start' | 'center' | 'end' | (string & {});
-	verticalAlign?: 'top' | 'center' | 'bottom' | (string & {});
-	textSize?: 'sm' | 'md' | 'lg' | 'xl' | '2xl' | '3xl' | '4xl' | '5xl' | (string & {});
-	surface?: 'default' | 'base' | 'accent' | 'transparent' | (string & {});
-	color?: PageColor;
-	/** Degrees, -180 to 180. */
-	rotation?: number;
-	width?: 'narrow' | 'normal' | 'full' | (string & {});
-}
+export type NodeStyle = PageAtmoDefs.NodeStyle;
 
 /** `page.atmo.placement#cell`: grid units. */
-export interface GridCell {
-	$type?: 'page.atmo.placement#cell';
-	x?: number;
-	y?: number;
-	width?: number;
-	height?: number;
-}
+export type GridCell = PageAtmoPlacement.Cell;
 
 /**
  * The two arrangements of a grid (`page.atmo.placement#gridCell`). `default` is the narrow one
@@ -70,65 +47,20 @@ export interface GridCell {
  */
 export type Arrangement = 'default' | 'wide';
 
-/** `page.atmo.defs#node`. Unknown `$type`s anywhere in it are kept as they are. */
-export interface PageNode {
-	$type?: 'page.atmo.defs#node';
-	/** Unique within its page, 1–64 characters. */
-	id: string;
-	kind: 'container' | 'leaf' | (string & {});
-	label?: string;
-	/** Editor hint for a top-level node: the section kind it was created as. */
-	preset?: 'grid' | 'links' | 'list' | 'profile' | 'text' | (string & {});
-	content?: Typed;
-	presentation?: Typed;
-	fallback?: NodeFallback;
-	inputs?: Typed[];
-	generatedChildren?: Typed;
-	children?: PageNode[];
-	layout?: Typed;
-	placement?: Typed & { default?: GridCell; wide?: GridCell };
-	style?: NodeStyle;
-}
+/** `page.atmo.defs#node`. */
+export type PageNode = PageAtmoDefs.Node;
 
 /** `page.atmo.defs#navItem`. */
-export interface NavItem {
-	$type?: 'page.atmo.defs#navItem';
-	label: string;
-	uri: string;
-}
+export type NavItem = PageAtmoDefs.NavItem;
 
 /** `page.atmo.site` (always rkey `self`). */
-export interface SiteRecord {
-	$type: 'page.atmo.site';
-	/** AT URI of the home `page.atmo.page`. */
-	home: string;
-	name?: string;
-	description?: string;
-	canonicalUrl?: string;
-	icon?: PageImage;
-	openGraphImage?: PageImage;
-	navigation?: NavItem[];
-	publication?: string;
-	theme?: Typed;
-	updatedAt?: string;
-}
+export type SiteRecord = PageAtmoSite.Main;
 
 /** `page.atmo.page` (rkey: a TID). */
-export interface PageRecordValue {
-	$type: 'page.atmo.page';
-	/** AT URI of the site record. */
-	site: string;
-	title?: string;
-	description?: string;
-	path?: string;
-	/** Starting option, written once on create. T2 adds `list` (spec §5.3). */
-	preset?: 'bento' | 'links' | 'sections' | 'list' | (string & {});
-	sections?: PageNode[];
-	icon?: PageImage;
-	openGraphImage?: PageImage;
-	theme?: Typed;
-	updatedAt?: string;
-}
+export type PageRecordValue = PageAtmoPage.Main;
+
+/** The names `@blento/atmo-page` used for the same types. */
+export type { PageNode as Node, SiteRecord as Site, PageRecordValue as Page };
 
 /** A record of one repository as `getRecord`/`listRecords` return it. */
 export interface RepoRecord<T = unknown> {

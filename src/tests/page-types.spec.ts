@@ -1,8 +1,10 @@
 /**
- * Type-level checks of the shared page.atmo types (E1). Checked by `pnpm check`; the runtime part
- * only makes sure the fakes are well-formed.
+ * Type-level checks of the shared page.atmo types (E1), against the types generated from the
+ * lexicons (T2). Checked by `pnpm check`; the runtime part only makes sure the fakes are
+ * well-formed.
  */
 import { describe, expect, expectTypeOf, it } from 'vitest';
+import { fallback, type lexicons } from '../lib/page/index.js';
 import type {
 	AnyCardType,
 	CardLoadContext,
@@ -15,8 +17,10 @@ import type {
 	LoadPageOptions,
 	NodeLoader,
 	PageNode,
+	PageRecordValue,
 	SaveResult,
-	SettingsField
+	SettingsField,
+	SiteRecord
 } from '../lib/page/index.js';
 import type {
 	CommandCall,
@@ -46,7 +50,7 @@ const linkCard: CardType<LinkSettings> = {
 		return {
 			content: { $type: LINK, uri: settings.href, title: settings.title } as PageNode['content'],
 			presentation: settings.showImage ? { $type: 'page.atmo.presentation#image' } : undefined,
-			fallback: { title: settings.title ?? settings.href, uri: settings.href }
+			fallback: fallback(settings.title ?? settings.href, settings.href)
 		};
 	},
 	fields: [
@@ -237,5 +241,38 @@ describe('page.atmo shared types', () => {
 		const options: LoadPageOptions = { loaders: [loader] };
 		expect(options.loaders?.[0].id).toBe('upcomingRsvps');
 		expect(typeof hooks.prepare).toBe('function');
+	});
+
+	it('uses the generated record types', () => {
+		expectTypeOf<PageNode>().toEqualTypeOf<lexicons.PageAtmoDefs.Node>();
+		expectTypeOf<SiteRecord>().toEqualTypeOf<lexicons.PageAtmoSite.Main>();
+		expectTypeOf<PageRecordValue>().toEqualTypeOf<lexicons.PageAtmoPage.Main>();
+		// `list` is a known starting option (spec §5.3); unknown ones stay valid.
+		expectTypeOf<'list'>().toExtend<NonNullable<PageRecordValue['preset']>>();
+		const page: PageRecordValue = {
+			$type: 'page.atmo.page',
+			site: 'at://did:plc:alice/page.atmo.site/self',
+			preset: 'list',
+			sections: [
+				{
+					id: 'a',
+					kind: 'leaf',
+					content: { $type: 'page.atmo.content#text', text: 'Hello' },
+					style: { color: { r: 1, g: 2, b: 3 } }
+				}
+			]
+		};
+		// Known content types are checked strictly.
+		const bad: PageNode = {
+			id: 'b',
+			kind: 'leaf',
+			// @ts-expect-error a link needs a URI with a scheme
+			content: { $type: 'page.atmo.content#link', uri: 'no scheme' }
+		};
+		// @ts-expect-error the site is an AT URI
+		const badSite: PageRecordValue = { $type: 'page.atmo.page', site: 'https://a.example' };
+		void bad;
+		void badSite;
+		expect(page.sections).toHaveLength(1);
 	});
 });
