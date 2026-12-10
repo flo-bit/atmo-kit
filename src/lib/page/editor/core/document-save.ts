@@ -284,6 +284,19 @@ export async function saveDocument(
 		}
 	}
 
+	// Missing essentials stop the save before any write (§4.3): a page to delete that may exist
+	// in the repository needs `deleteRecord`, or the pages and site would be written first and the
+	// "deleted" page left in place.
+	const mayExist = doc.deleted.some((entry) => entry.cid !== null || !isMigrated(doc));
+	if (mayExist && !host.repo.deleteRecord) {
+		return {
+			result: {
+				...empty(),
+				error: { kind: 'blocked', reason: 'readOnly', message: 'This app cannot delete pages.' }
+			}
+		};
+	}
+
 	const before = JSON.stringify(doc);
 	const snapshot = structuredClone(doc);
 	for (const [key, cid] of Object.entries(options.swapTo ?? {})) {

@@ -43,6 +43,7 @@ export interface PageRepo {
 	/**
 	 * A record that is already gone is not an error. The core always passes `swapRecord` (the CID
 	 * it read), so a page changed elsewhere meanwhile is not deleted; a failed swap throws.
+	 * Absent: a save with a stored page to delete is refused before anything is written.
 	 */
 	deleteRecord?(opts: {
 		repo: string;

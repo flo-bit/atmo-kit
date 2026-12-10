@@ -199,6 +199,45 @@ describe('repo on every write', () => {
 	});
 });
 
+describe('a host without deleteRecord', () => {
+	it('a save with a stored page to delete is refused before anything is written', async () => {
+		const repo = new FakeRepo(did);
+		const doc = blankDoc();
+		doc.pages.push({
+			rkey: '3mfx2cccccc3d',
+			cid: null,
+			value: { $type: PAGE, site: `at://${did}/${SITE}/self`, path: '/more', sections: [] }
+		});
+		const { saved } = await saveDocument(repo.host(), doc);
+		const next = structuredClone(saved!);
+		next.deleted.push({ rkey: '3mfx2cccccc3d', cid: next.pages[1].cid });
+		next.pages.pop();
+		(next.pages[0].value.sections![0].content as { text: string }).text = 'Edited';
+		repo.log = [];
+		const host = repo.host();
+		const { result } = await saveDocument(
+			{ ...host, repo: { ...host.repo, deleteRecord: undefined } },
+			next
+		);
+		expect(result.error).toMatchObject({ kind: 'blocked', reason: 'readOnly' });
+		expect(writes(repo)).toEqual([]);
+		expect(repo.get(PAGE, '3mfx2cccccc3d')).toBeDefined();
+	});
+
+	it('a page removed before it was ever stored needs no deleteRecord', async () => {
+		const repo = new FakeRepo(did);
+		const { saved } = await saveDocument(repo.host(), blankDoc());
+		const next = structuredClone(saved!);
+		next.deleted.push({ rkey: '3mfx2cccccc3d', cid: null });
+		const host = repo.host();
+		const { result } = await saveDocument(
+			{ ...host, repo: { ...host.repo, deleteRecord: undefined } },
+			next
+		);
+		expect(result.error).toBeUndefined();
+	});
+});
+
 describe('legacy sites (§2.7)', () => {
 	const legacyRepo = () => {
 		const repo = new FakeRepo(did);
