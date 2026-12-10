@@ -78,18 +78,28 @@ export interface StoredRecord<T> {
 
 export interface StoredPage extends StoredRecord<PageRecordValue> {
 	rkey: string;
+	/**
+	 * The name `tasks` use for this page when it is not `rkey`: a page `host.legacy.migrate` made
+	 * from a legacy page (Blento: `blento.self`). Absent: tasks name the page by `rkey`.
+	 */
+	key?: string;
 }
 
 /**
  * What the save still has to do before records are written (today's `Todo` from
- * `@blento/atmo-page`, moved here unchanged in shape). `page` is the page's record key (or the
- * legacy page key for a migrated site); `field` is a dotted path from the node.
+ * `@blento/atmo-page`, moved here unchanged in shape). `page` is the page's record key (or its
+ * `StoredPage.key`, for a page migrated from a legacy page); `field` is a dotted path from the
+ * node.
+ *
+ * Image URLs in `uploadImage`: `data:image/*` and `blob:` URLs (a file the editor read in this
+ * browser) are read by the core itself and never sent to a hook; `http(s)` URLs go only through
+ * `images.fetchExternal`, and stay links without it.
  *
  * Decision (E1): tasks live in `page`, not `page-editor/core`, because card types' `write`
  * returns them and card types are shared by the renderer.
  */
 export type PageTask =
-	/** Fetch (`http(s)`, only through `images.fetchExternal`) or decode (`data:image/*`) an image, upload it, store it at `field`. */
+	/** Fetch (`http(s)`, only through `images.fetchExternal`) or read (`data:image/*`, `blob:`) an image, upload it, store it at `field`. */
 	| { kind: 'uploadImage'; page: string; node: string; field: string; url: string; alt?: string }
 	/** Re-upload an own blob stored under a non-image type (an SVG as `application/xml`). */
 	| {

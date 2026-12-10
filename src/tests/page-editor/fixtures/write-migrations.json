@@ -1,0 +1,2624 @@
+{
+	"{\"did\":\"did:plc:alice\",\"cards\":[{\"uri\":\"at://did:plc:alice/app.blento.card/3post\",\"value\":{\"cardType\":\"blueskyPost\",\"cardData\":{\"uri\":\"at://bob.test/app.bsky.feed.post/3k\"},\"x\":0,\"y\":0,\"w\":2,\"h\":2,\"mobileX\":0,\"mobileY\":0,\"mobileW\":4,\"mobileH\":4,\"version\":2,\"page\":\"blento.self\"}},{\"uri\":\"at://did:plc:alice/app.blento.card/3guest\",\"value\":{\"cardType\":\"guestbook\",\"cardData\":{\"uri\":\"at://bob.test/app.bsky.feed.post/3k\"},\"x\":0,\"y\":0,\"w\":2,\"h\":2,\"mobileX\":0,\"mobileY\":0,\"mobileW\":4,\"mobileH\":4,\"version\":2,\"page\":\"blento.self\"}}]}": {
+		"site": {
+			"uri": "at://did:plc:alice/page.atmo.site/self",
+			"value": {
+				"$type": "page.atmo.site",
+				"home": "at://did:plc:alice/page.atmo.page/3mbevihsxbyu3",
+				"theme": {
+					"preset": "classic-1",
+					"scheme": "auto",
+					"accent": {
+						"r": 246,
+						"g": 51,
+						"b": 154,
+						"name": "pink"
+					},
+					"base": {
+						"r": 121,
+						"g": 113,
+						"b": 107,
+						"name": "stone"
+					},
+					"bodyFont": {
+						"generic": "sans"
+					},
+					"headingFont": {
+						"generic": "sans"
+					},
+					"cardRadius": "xl",
+					"buttonRadius": "xl",
+					"surface": "flat",
+					"density": "normal"
+				}
+			}
+		},
+		"pages": [
+			{
+				"uri": "at://did:plc:alice/page.atmo.page/3mbevihsxbyu3",
+				"value": {
+					"$type": "page.atmo.page",
+					"site": "at://did:plc:alice/page.atmo.site/self",
+					"path": "/",
+					"preset": "bento",
+					"sections": [
+						{
+							"id": "profile",
+							"kind": "leaf",
+							"preset": "profile",
+							"content": {
+								"$type": "page.atmo.content#profile"
+							},
+							"presentation": {
+								"$type": "page.atmo.presentation#profile",
+								"position": "side"
+							}
+						},
+						{
+							"id": "grid",
+							"kind": "container",
+							"preset": "grid",
+							"layout": {
+								"$type": "page.atmo.layout#grid",
+								"default": {
+									"columns": 8
+								},
+								"wide": {
+									"columns": 8
+								},
+								"rows": "square"
+							},
+							"children": [
+								{
+									"id": "3guest",
+									"kind": "container",
+									"preset": "list",
+									"layout": {
+										"$type": "page.atmo.layout#flow"
+									},
+									"inputs": [
+										{
+											"name": "main",
+											"source": {
+												"$type": "page.atmo.source#query",
+												"target": {
+													"$type": "page.atmo.source#endpoint",
+													"uri": "https://public.api.bsky.app"
+												},
+												"method": "app.bsky.feed.getPostThread",
+												"params": {
+													"uri": "at://bob.test/app.bsky.feed.post/3k",
+													"depth": 1
+												}
+											}
+										}
+									],
+									"generatedChildren": {
+										"input": "main",
+										"binding": {
+											"$type": "page.atmo.binding#items",
+											"path": "thread.replies",
+											"view": "post"
+										}
+									},
+									"placement": {
+										"$type": "page.atmo.placement#gridCell",
+										"default": {
+											"x": 0,
+											"y": 0,
+											"width": 4,
+											"height": 4
+										},
+										"wide": {
+											"x": 0,
+											"y": 0,
+											"width": 2,
+											"height": 2
+										}
+									}
+								},
+								{
+									"id": "3post",
+									"kind": "leaf",
+									"content": {
+										"$type": "page.atmo.content#recordRef",
+										"uri": "at://bob.test/app.bsky.feed.post/3k"
+									},
+									"placement": {
+										"$type": "page.atmo.placement#gridCell",
+										"default": {
+											"x": 0,
+											"y": 0,
+											"width": 4,
+											"height": 4
+										},
+										"wide": {
+											"x": 0,
+											"y": 0,
+											"width": 2,
+											"height": 2
+										}
+									}
+								}
+							]
+						}
+					]
+				},
+				"legacyPage": "blento.self"
+			}
+		],
+		"todo": [
+			{
+				"kind": "resolveHandle",
+				"page": "blento.self",
+				"node": "3guest",
+				"field": "inputs.0.source.params.uri",
+				"uri": "at://bob.test/app.bsky.feed.post/3k"
+			},
+			{
+				"kind": "resolveHandle",
+				"page": "blento.self",
+				"node": "3post",
+				"field": "content.uri",
+				"uri": "at://bob.test/app.bsky.feed.post/3k"
+			}
+		],
+		"notes": [],
+		"unmapped": []
+	},
+	"{\"did\":\"did:plc:alice\",\"cards\":[{\"uri\":\"at://did:plc:alice/app.blento.card/3post\",\"value\":{\"cardType\":\"blueskyPost\",\"cardData\":{\"uri\":\"at://gone.test/app.bsky.feed.post/3k\",\"href\":\"https://bsky.app/profile/gone.test/post/3k\"},\"x\":0,\"y\":0,\"w\":2,\"h\":2,\"mobileX\":0,\"mobileY\":0,\"mobileW\":4,\"mobileH\":4,\"version\":2,\"page\":\"blento.self\"}},{\"uri\":\"at://did:plc:alice/app.blento.card/3event\",\"value\":{\"cardType\":\"event\",\"cardData\":{\"uri\":\"at://gone.test/community.lexicon.calendar.event/3k\"},\"x\":0,\"y\":0,\"w\":2,\"h\":2,\"mobileX\":0,\"mobileY\":0,\"mobileW\":4,\"mobileH\":4,\"version\":2,\"page\":\"blento.self\"}}]}": {
+		"site": {
+			"uri": "at://did:plc:alice/page.atmo.site/self",
+			"value": {
+				"$type": "page.atmo.site",
+				"home": "at://did:plc:alice/page.atmo.page/3mbevihsxbyu3",
+				"theme": {
+					"preset": "classic-1",
+					"scheme": "auto",
+					"accent": {
+						"r": 246,
+						"g": 51,
+						"b": 154,
+						"name": "pink"
+					},
+					"base": {
+						"r": 121,
+						"g": 113,
+						"b": 107,
+						"name": "stone"
+					},
+					"bodyFont": {
+						"generic": "sans"
+					},
+					"headingFont": {
+						"generic": "sans"
+					},
+					"cardRadius": "xl",
+					"buttonRadius": "xl",
+					"surface": "flat",
+					"density": "normal"
+				}
+			}
+		},
+		"pages": [
+			{
+				"uri": "at://did:plc:alice/page.atmo.page/3mbevihsxbyu3",
+				"value": {
+					"$type": "page.atmo.page",
+					"site": "at://did:plc:alice/page.atmo.site/self",
+					"path": "/",
+					"preset": "bento",
+					"sections": [
+						{
+							"id": "profile",
+							"kind": "leaf",
+							"preset": "profile",
+							"content": {
+								"$type": "page.atmo.content#profile"
+							},
+							"presentation": {
+								"$type": "page.atmo.presentation#profile",
+								"position": "side"
+							}
+						},
+						{
+							"id": "grid",
+							"kind": "container",
+							"preset": "grid",
+							"layout": {
+								"$type": "page.atmo.layout#grid",
+								"default": {
+									"columns": 8
+								},
+								"wide": {
+									"columns": 8
+								},
+								"rows": "square"
+							},
+							"children": [
+								{
+									"id": "3event",
+									"kind": "leaf",
+									"content": {
+										"$type": "page.atmo.content#recordRef",
+										"uri": "at://gone.test/community.lexicon.calendar.event/3k"
+									},
+									"placement": {
+										"$type": "page.atmo.placement#gridCell",
+										"default": {
+											"x": 0,
+											"y": 0,
+											"width": 4,
+											"height": 4
+										},
+										"wide": {
+											"x": 0,
+											"y": 0,
+											"width": 2,
+											"height": 2
+										}
+									}
+								},
+								{
+									"id": "3post",
+									"kind": "leaf",
+									"content": {
+										"$type": "page.atmo.content#recordRef",
+										"uri": "at://gone.test/app.bsky.feed.post/3k"
+									},
+									"fallback": {
+										"title": "Bluesky post",
+										"uri": "https://bsky.app/profile/gone.test/post/3k"
+									},
+									"placement": {
+										"$type": "page.atmo.placement#gridCell",
+										"default": {
+											"x": 0,
+											"y": 0,
+											"width": 4,
+											"height": 4
+										},
+										"wide": {
+											"x": 0,
+											"y": 0,
+											"width": 2,
+											"height": 2
+										}
+									}
+								}
+							]
+						}
+					]
+				},
+				"legacyPage": "blento.self"
+			}
+		],
+		"todo": [
+			{
+				"kind": "resolveHandle",
+				"page": "blento.self",
+				"node": "3event",
+				"field": "content.uri",
+				"uri": "at://gone.test/community.lexicon.calendar.event/3k"
+			},
+			{
+				"kind": "resolveHandle",
+				"page": "blento.self",
+				"node": "3post",
+				"field": "content.uri",
+				"uri": "at://gone.test/app.bsky.feed.post/3k"
+			}
+		],
+		"notes": [],
+		"unmapped": []
+	},
+	"{\"did\":\"did:plc:alice\",\"cards\":[{\"uri\":\"at://did:plc:alice/app.blento.card/3post\",\"value\":{\"cardType\":\"blueskyPost\",\"cardData\":{\"uri\":\"at://bob.test/app.bsky.feed.post/3k\"},\"x\":0,\"y\":0,\"w\":2,\"h\":2,\"mobileX\":0,\"mobileY\":0,\"mobileW\":4,\"mobileH\":4,\"version\":2,\"page\":\"blento.self\"}}]}": {
+		"site": {
+			"uri": "at://did:plc:alice/page.atmo.site/self",
+			"value": {
+				"$type": "page.atmo.site",
+				"home": "at://did:plc:alice/page.atmo.page/3mbevihsxbyu3",
+				"theme": {
+					"preset": "classic-1",
+					"scheme": "auto",
+					"accent": {
+						"r": 246,
+						"g": 51,
+						"b": 154,
+						"name": "pink"
+					},
+					"base": {
+						"r": 121,
+						"g": 113,
+						"b": 107,
+						"name": "stone"
+					},
+					"bodyFont": {
+						"generic": "sans"
+					},
+					"headingFont": {
+						"generic": "sans"
+					},
+					"cardRadius": "xl",
+					"buttonRadius": "xl",
+					"surface": "flat",
+					"density": "normal"
+				}
+			}
+		},
+		"pages": [
+			{
+				"uri": "at://did:plc:alice/page.atmo.page/3mbevihsxbyu3",
+				"value": {
+					"$type": "page.atmo.page",
+					"site": "at://did:plc:alice/page.atmo.site/self",
+					"path": "/",
+					"preset": "bento",
+					"sections": [
+						{
+							"id": "profile",
+							"kind": "leaf",
+							"preset": "profile",
+							"content": {
+								"$type": "page.atmo.content#profile"
+							},
+							"presentation": {
+								"$type": "page.atmo.presentation#profile",
+								"position": "side"
+							}
+						},
+						{
+							"id": "grid",
+							"kind": "container",
+							"preset": "grid",
+							"layout": {
+								"$type": "page.atmo.layout#grid",
+								"default": {
+									"columns": 8
+								},
+								"wide": {
+									"columns": 8
+								},
+								"rows": "square"
+							},
+							"children": [
+								{
+									"id": "3post",
+									"kind": "leaf",
+									"content": {
+										"$type": "page.atmo.content#recordRef",
+										"uri": "at://bob.test/app.bsky.feed.post/3k"
+									},
+									"placement": {
+										"$type": "page.atmo.placement#gridCell",
+										"default": {
+											"x": 0,
+											"y": 0,
+											"width": 4,
+											"height": 4
+										},
+										"wide": {
+											"x": 0,
+											"y": 0,
+											"width": 2,
+											"height": 2
+										}
+									}
+								}
+							]
+						}
+					]
+				},
+				"legacyPage": "blento.self"
+			}
+		],
+		"todo": [
+			{
+				"kind": "resolveHandle",
+				"page": "blento.self",
+				"node": "3post",
+				"field": "content.uri",
+				"uri": "at://bob.test/app.bsky.feed.post/3k"
+			}
+		],
+		"notes": [],
+		"unmapped": []
+	},
+	"{\"did\":\"did:plc:alice\",\"cards\":[{\"uri\":\"at://did:plc:alice/app.blento.card/3link\",\"value\":{\"cardType\":\"link\",\"cardData\":{\"href\":\"https://example.com/\",\"title\":\"Example\",\"image\":\"https://example.com/og.png\",\"favicon\":\"https://example.com/icon.png\",\"showBackgroundImage\":true},\"x\":0,\"y\":0,\"w\":2,\"h\":2,\"mobileX\":0,\"mobileY\":0,\"mobileW\":4,\"mobileH\":4,\"version\":2,\"page\":\"blento.self\"}},{\"uri\":\"at://did:plc:alice/app.blento.card/3image\",\"value\":{\"cardType\":\"image\",\"cardData\":{\"image\":\"https://example.com/photo.png\",\"alt\":\"A photo\"},\"x\":0,\"y\":0,\"w\":2,\"h\":2,\"mobileX\":0,\"mobileY\":0,\"mobileW\":4,\"mobileH\":4,\"version\":2,\"page\":\"blento.self\"}}]}": {
+		"site": {
+			"uri": "at://did:plc:alice/page.atmo.site/self",
+			"value": {
+				"$type": "page.atmo.site",
+				"home": "at://did:plc:alice/page.atmo.page/3mbevihsxbyu3",
+				"theme": {
+					"preset": "classic-1",
+					"scheme": "auto",
+					"accent": {
+						"r": 246,
+						"g": 51,
+						"b": 154,
+						"name": "pink"
+					},
+					"base": {
+						"r": 121,
+						"g": 113,
+						"b": 107,
+						"name": "stone"
+					},
+					"bodyFont": {
+						"generic": "sans"
+					},
+					"headingFont": {
+						"generic": "sans"
+					},
+					"cardRadius": "xl",
+					"buttonRadius": "xl",
+					"surface": "flat",
+					"density": "normal"
+				}
+			}
+		},
+		"pages": [
+			{
+				"uri": "at://did:plc:alice/page.atmo.page/3mbevihsxbyu3",
+				"value": {
+					"$type": "page.atmo.page",
+					"site": "at://did:plc:alice/page.atmo.site/self",
+					"path": "/",
+					"preset": "bento",
+					"sections": [
+						{
+							"id": "profile",
+							"kind": "leaf",
+							"preset": "profile",
+							"content": {
+								"$type": "page.atmo.content#profile"
+							},
+							"presentation": {
+								"$type": "page.atmo.presentation#profile",
+								"position": "side"
+							}
+						},
+						{
+							"id": "grid",
+							"kind": "container",
+							"preset": "grid",
+							"layout": {
+								"$type": "page.atmo.layout#grid",
+								"default": {
+									"columns": 8
+								},
+								"wide": {
+									"columns": 8
+								},
+								"rows": "square"
+							},
+							"children": [
+								{
+									"id": "3image",
+									"kind": "leaf",
+									"content": {
+										"$type": "page.atmo.content#link",
+										"uri": "https://example.com/photo.png"
+									},
+									"presentation": {
+										"$type": "page.atmo.presentation#image"
+									},
+									"placement": {
+										"$type": "page.atmo.placement#gridCell",
+										"default": {
+											"x": 0,
+											"y": 0,
+											"width": 4,
+											"height": 4
+										},
+										"wide": {
+											"x": 0,
+											"y": 0,
+											"width": 2,
+											"height": 2
+										}
+									}
+								},
+								{
+									"id": "3link",
+									"kind": "leaf",
+									"content": {
+										"$type": "page.atmo.content#link",
+										"uri": "https://example.com/",
+										"title": "Example"
+									},
+									"presentation": {
+										"$type": "page.atmo.presentation#image"
+									},
+									"placement": {
+										"$type": "page.atmo.placement#gridCell",
+										"default": {
+											"x": 0,
+											"y": 0,
+											"width": 4,
+											"height": 4
+										},
+										"wide": {
+											"x": 0,
+											"y": 0,
+											"width": 2,
+											"height": 2
+										}
+									}
+								}
+							]
+						}
+					]
+				},
+				"legacyPage": "blento.self"
+			}
+		],
+		"todo": [
+			{
+				"kind": "uploadImage",
+				"page": "blento.self",
+				"node": "3image",
+				"field": "content.image",
+				"url": "https://example.com/photo.png",
+				"alt": "A photo"
+			},
+			{
+				"kind": "uploadImage",
+				"page": "blento.self",
+				"node": "3link",
+				"field": "content.image",
+				"url": "https://example.com/og.png"
+			},
+			{
+				"kind": "uploadImage",
+				"page": "blento.self",
+				"node": "3link",
+				"field": "content.icon",
+				"url": "https://example.com/icon.png"
+			}
+		],
+		"notes": [],
+		"unmapped": []
+	},
+	"{\"did\":\"did:plc:alice\",\"cards\":[{\"uri\":\"at://did:plc:alice/app.blento.card/3link\",\"value\":{\"cardType\":\"link\",\"cardData\":{\"href\":\"https://example.com/\",\"title\":\"Example\",\"favicon\":\"data:image/png;base64,iVBORw0KGgoBAgM=\"},\"x\":0,\"y\":0,\"w\":2,\"h\":2,\"mobileX\":0,\"mobileY\":0,\"mobileW\":4,\"mobileH\":4,\"version\":2,\"page\":\"blento.self\"}}]}": {
+		"site": {
+			"uri": "at://did:plc:alice/page.atmo.site/self",
+			"value": {
+				"$type": "page.atmo.site",
+				"home": "at://did:plc:alice/page.atmo.page/3mbevihsxbyu3",
+				"theme": {
+					"preset": "classic-1",
+					"scheme": "auto",
+					"accent": {
+						"r": 246,
+						"g": 51,
+						"b": 154,
+						"name": "pink"
+					},
+					"base": {
+						"r": 121,
+						"g": 113,
+						"b": 107,
+						"name": "stone"
+					},
+					"bodyFont": {
+						"generic": "sans"
+					},
+					"headingFont": {
+						"generic": "sans"
+					},
+					"cardRadius": "xl",
+					"buttonRadius": "xl",
+					"surface": "flat",
+					"density": "normal"
+				}
+			}
+		},
+		"pages": [
+			{
+				"uri": "at://did:plc:alice/page.atmo.page/3mbevihsxbyu3",
+				"value": {
+					"$type": "page.atmo.page",
+					"site": "at://did:plc:alice/page.atmo.site/self",
+					"path": "/",
+					"preset": "bento",
+					"sections": [
+						{
+							"id": "profile",
+							"kind": "leaf",
+							"preset": "profile",
+							"content": {
+								"$type": "page.atmo.content#profile"
+							},
+							"presentation": {
+								"$type": "page.atmo.presentation#profile",
+								"position": "side"
+							}
+						},
+						{
+							"id": "grid",
+							"kind": "container",
+							"preset": "grid",
+							"layout": {
+								"$type": "page.atmo.layout#grid",
+								"default": {
+									"columns": 8
+								},
+								"wide": {
+									"columns": 8
+								},
+								"rows": "square"
+							},
+							"children": [
+								{
+									"id": "3link",
+									"kind": "leaf",
+									"content": {
+										"$type": "page.atmo.content#link",
+										"uri": "https://example.com/",
+										"title": "Example"
+									},
+									"placement": {
+										"$type": "page.atmo.placement#gridCell",
+										"default": {
+											"x": 0,
+											"y": 0,
+											"width": 4,
+											"height": 4
+										},
+										"wide": {
+											"x": 0,
+											"y": 0,
+											"width": 2,
+											"height": 2
+										}
+									}
+								}
+							]
+						}
+					]
+				},
+				"legacyPage": "blento.self"
+			}
+		],
+		"todo": [
+			{
+				"kind": "uploadImage",
+				"page": "blento.self",
+				"node": "3link",
+				"field": "content.icon",
+				"url": "data:image/png;base64,iVBORw0KGgoBAgM="
+			}
+		],
+		"notes": [],
+		"unmapped": []
+	},
+	"{\"did\":\"did:plc:alice\",\"cards\":[{\"uri\":\"at://did:plc:alice/app.blento.card/3link\",\"value\":{\"cardType\":\"link\",\"cardData\":{\"href\":\"https://example.com/\",\"title\":\"Example\",\"image\":\"http://169.254.169.254/latest/meta-data\",\"showBackgroundImage\":true},\"x\":0,\"y\":0,\"w\":2,\"h\":2,\"mobileX\":0,\"mobileY\":0,\"mobileW\":4,\"mobileH\":4,\"version\":2,\"page\":\"blento.self\"}},{\"uri\":\"at://did:plc:alice/app.blento.card/3svg\",\"value\":{\"cardType\":\"link\",\"cardData\":{\"href\":\"https://example.org/\",\"title\":\"Org\",\"favicon\":\"data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20onload%3D%22alert(1)%22%3E%3Cscript%3E1%3C%2Fscript%3E%3C%2Fsvg%3E\"},\"x\":0,\"y\":0,\"w\":2,\"h\":2,\"mobileX\":0,\"mobileY\":0,\"mobileW\":4,\"mobileH\":4,\"version\":2,\"page\":\"blento.self\"}}]}": {
+		"site": {
+			"uri": "at://did:plc:alice/page.atmo.site/self",
+			"value": {
+				"$type": "page.atmo.site",
+				"home": "at://did:plc:alice/page.atmo.page/3mbevihsxbyu3",
+				"theme": {
+					"preset": "classic-1",
+					"scheme": "auto",
+					"accent": {
+						"r": 246,
+						"g": 51,
+						"b": 154,
+						"name": "pink"
+					},
+					"base": {
+						"r": 121,
+						"g": 113,
+						"b": 107,
+						"name": "stone"
+					},
+					"bodyFont": {
+						"generic": "sans"
+					},
+					"headingFont": {
+						"generic": "sans"
+					},
+					"cardRadius": "xl",
+					"buttonRadius": "xl",
+					"surface": "flat",
+					"density": "normal"
+				}
+			}
+		},
+		"pages": [
+			{
+				"uri": "at://did:plc:alice/page.atmo.page/3mbevihsxbyu3",
+				"value": {
+					"$type": "page.atmo.page",
+					"site": "at://did:plc:alice/page.atmo.site/self",
+					"path": "/",
+					"preset": "bento",
+					"sections": [
+						{
+							"id": "profile",
+							"kind": "leaf",
+							"preset": "profile",
+							"content": {
+								"$type": "page.atmo.content#profile"
+							},
+							"presentation": {
+								"$type": "page.atmo.presentation#profile",
+								"position": "side"
+							}
+						},
+						{
+							"id": "grid",
+							"kind": "container",
+							"preset": "grid",
+							"layout": {
+								"$type": "page.atmo.layout#grid",
+								"default": {
+									"columns": 8
+								},
+								"wide": {
+									"columns": 8
+								},
+								"rows": "square"
+							},
+							"children": [
+								{
+									"id": "3link",
+									"kind": "leaf",
+									"content": {
+										"$type": "page.atmo.content#link",
+										"uri": "https://example.com/",
+										"title": "Example"
+									},
+									"presentation": {
+										"$type": "page.atmo.presentation#image"
+									},
+									"placement": {
+										"$type": "page.atmo.placement#gridCell",
+										"default": {
+											"x": 0,
+											"y": 0,
+											"width": 4,
+											"height": 4
+										},
+										"wide": {
+											"x": 0,
+											"y": 0,
+											"width": 2,
+											"height": 2
+										}
+									}
+								},
+								{
+									"id": "3svg",
+									"kind": "leaf",
+									"content": {
+										"$type": "page.atmo.content#link",
+										"uri": "https://example.org/",
+										"title": "Org"
+									},
+									"placement": {
+										"$type": "page.atmo.placement#gridCell",
+										"default": {
+											"x": 0,
+											"y": 0,
+											"width": 4,
+											"height": 4
+										},
+										"wide": {
+											"x": 0,
+											"y": 0,
+											"width": 2,
+											"height": 2
+										}
+									}
+								}
+							]
+						}
+					]
+				},
+				"legacyPage": "blento.self"
+			}
+		],
+		"todo": [
+			{
+				"kind": "uploadImage",
+				"page": "blento.self",
+				"node": "3link",
+				"field": "content.image",
+				"url": "http://169.254.169.254/latest/meta-data"
+			},
+			{
+				"kind": "uploadImage",
+				"page": "blento.self",
+				"node": "3svg",
+				"field": "content.icon",
+				"url": "data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20onload%3D%22alert(1)%22%3E%3Cscript%3E1%3C%2Fscript%3E%3C%2Fsvg%3E"
+			}
+		],
+		"notes": [],
+		"unmapped": []
+	},
+	"{\"did\":\"did:plc:alice\",\"cards\":[{\"uri\":\"at://did:plc:alice/app.blento.card/3svg\",\"value\":{\"cardType\":\"image\",\"cardData\":{\"image\":{\"$type\":\"blob\",\"ref\":{\"$link\":\"bafkreictm4x5rlsoadfado6khrjlrrvhua6zoz4eye5uxv2vdzubtunqim\"},\"mimeType\":\"application/xml\",\"size\":85},\"alt\":\"Logo\",\"aspectRatio\":{\"width\":1,\"height\":1}},\"x\":0,\"y\":0,\"w\":2,\"h\":2,\"mobileX\":0,\"mobileY\":0,\"mobileW\":4,\"mobileH\":4,\"version\":2,\"page\":\"blento.self\"}},{\"uri\":\"at://did:plc:alice/app.blento.card/3linked\",\"value\":{\"cardType\":\"image\",\"cardData\":{\"image\":{\"$type\":\"blob\",\"ref\":{\"$link\":\"bafkreictm4x5rlsoadfado6khrjlrrvhua6zoz4eye5uxv2vdzubtunqim\"},\"mimeType\":\"application/xml\",\"size\":85},\"href\":\"https://example.com/\"},\"x\":0,\"y\":0,\"w\":2,\"h\":2,\"mobileX\":0,\"mobileY\":0,\"mobileW\":4,\"mobileH\":4,\"version\":2,\"page\":\"blento.self\"}}]}": {
+		"site": {
+			"uri": "at://did:plc:alice/page.atmo.site/self",
+			"value": {
+				"$type": "page.atmo.site",
+				"home": "at://did:plc:alice/page.atmo.page/3mbevihsxbyu3",
+				"theme": {
+					"preset": "classic-1",
+					"scheme": "auto",
+					"accent": {
+						"r": 246,
+						"g": 51,
+						"b": 154,
+						"name": "pink"
+					},
+					"base": {
+						"r": 121,
+						"g": 113,
+						"b": 107,
+						"name": "stone"
+					},
+					"bodyFont": {
+						"generic": "sans"
+					},
+					"headingFont": {
+						"generic": "sans"
+					},
+					"cardRadius": "xl",
+					"buttonRadius": "xl",
+					"surface": "flat",
+					"density": "normal"
+				}
+			}
+		},
+		"pages": [
+			{
+				"uri": "at://did:plc:alice/page.atmo.page/3mbevihsxbyu3",
+				"value": {
+					"$type": "page.atmo.page",
+					"site": "at://did:plc:alice/page.atmo.site/self",
+					"path": "/",
+					"preset": "bento",
+					"sections": [
+						{
+							"id": "profile",
+							"kind": "leaf",
+							"preset": "profile",
+							"content": {
+								"$type": "page.atmo.content#profile"
+							},
+							"presentation": {
+								"$type": "page.atmo.presentation#profile",
+								"position": "side"
+							}
+						},
+						{
+							"id": "grid",
+							"kind": "container",
+							"preset": "grid",
+							"layout": {
+								"$type": "page.atmo.layout#grid",
+								"default": {
+									"columns": 8
+								},
+								"wide": {
+									"columns": 8
+								},
+								"rows": "square"
+							},
+							"children": [
+								{
+									"id": "3linked",
+									"kind": "leaf",
+									"content": {
+										"$type": "page.atmo.content#link",
+										"uri": "https://example.com/"
+									},
+									"presentation": {
+										"$type": "page.atmo.presentation#image"
+									},
+									"placement": {
+										"$type": "page.atmo.placement#gridCell",
+										"default": {
+											"x": 0,
+											"y": 0,
+											"width": 4,
+											"height": 4
+										},
+										"wide": {
+											"x": 0,
+											"y": 0,
+											"width": 2,
+											"height": 2
+										}
+									}
+								},
+								{
+									"id": "3svg",
+									"kind": "leaf",
+									"content": {
+										"$type": "page.atmo.content#text",
+										"text": "Logo"
+									},
+									"placement": {
+										"$type": "page.atmo.placement#gridCell",
+										"default": {
+											"x": 0,
+											"y": 0,
+											"width": 4,
+											"height": 4
+										},
+										"wide": {
+											"x": 0,
+											"y": 0,
+											"width": 2,
+											"height": 2
+										}
+									}
+								}
+							]
+						}
+					]
+				},
+				"legacyPage": "blento.self"
+			}
+		],
+		"todo": [
+			{
+				"kind": "reuploadBlob",
+				"page": "blento.self",
+				"node": "3linked",
+				"field": "content.image",
+				"cid": "bafkreictm4x5rlsoadfado6khrjlrrvhua6zoz4eye5uxv2vdzubtunqim",
+				"mimeType": "application/xml"
+			},
+			{
+				"kind": "reuploadBlob",
+				"page": "blento.self",
+				"node": "3svg",
+				"field": "content",
+				"cid": "bafkreictm4x5rlsoadfado6khrjlrrvhua6zoz4eye5uxv2vdzubtunqim",
+				"mimeType": "application/xml",
+				"alt": "Logo",
+				"aspectRatio": {
+					"width": 1,
+					"height": 1
+				}
+			}
+		],
+		"notes": [],
+		"unmapped": []
+	},
+	"{\"did\":\"did:plc:alice\",\"cards\":[{\"uri\":\"at://did:plc:alice/app.blento.card/3hostile\",\"value\":{\"cardType\":\"image\",\"cardData\":{\"image\":{\"$type\":\"blob\",\"ref\":{\"$link\":\"bafkreiajout24l7bfqy6cwguu23udrdgjjlkntqir2grtqmvzvukeg3ifm\"},\"mimeType\":\"application/xml\",\"size\":82},\"alt\":\"Logo\"},\"x\":0,\"y\":0,\"w\":2,\"h\":2,\"mobileX\":0,\"mobileY\":0,\"mobileW\":4,\"mobileH\":4,\"version\":2,\"page\":\"blento.self\"}},{\"uri\":\"at://did:plc:alice/app.blento.card/3junk\",\"value\":{\"cardType\":\"image\",\"cardData\":{\"image\":{\"$type\":\"blob\",\"ref\":{\"$link\":\"bafkreigsvwjhpovo4fefnuqoykzb7b5azofh7bwg54eq7vnaqky6qujvvq\"},\"mimeType\":\"application/octet-stream\",\"size\":4},\"href\":\"https://example.com/\"},\"x\":0,\"y\":0,\"w\":2,\"h\":2,\"mobileX\":0,\"mobileY\":0,\"mobileW\":4,\"mobileH\":4,\"version\":2,\"page\":\"blento.self\"}}]}": {
+		"site": {
+			"uri": "at://did:plc:alice/page.atmo.site/self",
+			"value": {
+				"$type": "page.atmo.site",
+				"home": "at://did:plc:alice/page.atmo.page/3mbevihsxbyu3",
+				"theme": {
+					"preset": "classic-1",
+					"scheme": "auto",
+					"accent": {
+						"r": 246,
+						"g": 51,
+						"b": 154,
+						"name": "pink"
+					},
+					"base": {
+						"r": 121,
+						"g": 113,
+						"b": 107,
+						"name": "stone"
+					},
+					"bodyFont": {
+						"generic": "sans"
+					},
+					"headingFont": {
+						"generic": "sans"
+					},
+					"cardRadius": "xl",
+					"buttonRadius": "xl",
+					"surface": "flat",
+					"density": "normal"
+				}
+			}
+		},
+		"pages": [
+			{
+				"uri": "at://did:plc:alice/page.atmo.page/3mbevihsxbyu3",
+				"value": {
+					"$type": "page.atmo.page",
+					"site": "at://did:plc:alice/page.atmo.site/self",
+					"path": "/",
+					"preset": "bento",
+					"sections": [
+						{
+							"id": "profile",
+							"kind": "leaf",
+							"preset": "profile",
+							"content": {
+								"$type": "page.atmo.content#profile"
+							},
+							"presentation": {
+								"$type": "page.atmo.presentation#profile",
+								"position": "side"
+							}
+						},
+						{
+							"id": "grid",
+							"kind": "container",
+							"preset": "grid",
+							"layout": {
+								"$type": "page.atmo.layout#grid",
+								"default": {
+									"columns": 8
+								},
+								"wide": {
+									"columns": 8
+								},
+								"rows": "square"
+							},
+							"children": [
+								{
+									"id": "3hostile",
+									"kind": "leaf",
+									"content": {
+										"$type": "page.atmo.content#text",
+										"text": "Logo"
+									},
+									"placement": {
+										"$type": "page.atmo.placement#gridCell",
+										"default": {
+											"x": 0,
+											"y": 0,
+											"width": 4,
+											"height": 4
+										},
+										"wide": {
+											"x": 0,
+											"y": 0,
+											"width": 2,
+											"height": 2
+										}
+									}
+								},
+								{
+									"id": "3junk",
+									"kind": "leaf",
+									"content": {
+										"$type": "page.atmo.content#link",
+										"uri": "https://example.com/"
+									},
+									"presentation": {
+										"$type": "page.atmo.presentation#image"
+									},
+									"placement": {
+										"$type": "page.atmo.placement#gridCell",
+										"default": {
+											"x": 0,
+											"y": 0,
+											"width": 4,
+											"height": 4
+										},
+										"wide": {
+											"x": 0,
+											"y": 0,
+											"width": 2,
+											"height": 2
+										}
+									}
+								}
+							]
+						}
+					]
+				},
+				"legacyPage": "blento.self"
+			}
+		],
+		"todo": [
+			{
+				"kind": "reuploadBlob",
+				"page": "blento.self",
+				"node": "3hostile",
+				"field": "content",
+				"cid": "bafkreiajout24l7bfqy6cwguu23udrdgjjlkntqir2grtqmvzvukeg3ifm",
+				"mimeType": "application/xml",
+				"alt": "Logo"
+			},
+			{
+				"kind": "reuploadBlob",
+				"page": "blento.self",
+				"node": "3junk",
+				"field": "content.image",
+				"cid": "bafkreigsvwjhpovo4fefnuqoykzb7b5azofh7bwg54eq7vnaqky6qujvvq",
+				"mimeType": "application/octet-stream"
+			}
+		],
+		"notes": [],
+		"unmapped": []
+	},
+	"{\"did\":\"did:plc:alice\",\"cards\":[{\"uri\":\"at://did:plc:alice/app.blento.card/3draw\",\"value\":{\"cardType\":\"draw\",\"cardData\":{\"strokesJson\":\"[{\\\"points\\\":[[0,0,0.5],[10,10,0.5],[20,5,0.5]],\\\"size\\\":4}]\",\"viewBox\":\"0 0 100 50\"},\"x\":0,\"y\":0,\"w\":2,\"h\":2,\"mobileX\":0,\"mobileY\":0,\"mobileW\":4,\"mobileH\":4,\"version\":2,\"page\":\"blento.self\"}}]}": {
+		"site": {
+			"uri": "at://did:plc:alice/page.atmo.site/self",
+			"value": {
+				"$type": "page.atmo.site",
+				"home": "at://did:plc:alice/page.atmo.page/3mbevihsxbyu3",
+				"theme": {
+					"preset": "classic-1",
+					"scheme": "auto",
+					"accent": {
+						"r": 246,
+						"g": 51,
+						"b": 154,
+						"name": "pink"
+					},
+					"base": {
+						"r": 121,
+						"g": 113,
+						"b": 107,
+						"name": "stone"
+					},
+					"bodyFont": {
+						"generic": "sans"
+					},
+					"headingFont": {
+						"generic": "sans"
+					},
+					"cardRadius": "xl",
+					"buttonRadius": "xl",
+					"surface": "flat",
+					"density": "normal"
+				}
+			}
+		},
+		"pages": [
+			{
+				"uri": "at://did:plc:alice/page.atmo.page/3mbevihsxbyu3",
+				"value": {
+					"$type": "page.atmo.page",
+					"site": "at://did:plc:alice/page.atmo.site/self",
+					"path": "/",
+					"preset": "bento",
+					"sections": [
+						{
+							"id": "profile",
+							"kind": "leaf",
+							"preset": "profile",
+							"content": {
+								"$type": "page.atmo.content#profile"
+							},
+							"presentation": {
+								"$type": "page.atmo.presentation#profile",
+								"position": "side"
+							}
+						},
+						{
+							"id": "grid",
+							"kind": "container",
+							"preset": "grid",
+							"layout": {
+								"$type": "page.atmo.layout#grid",
+								"default": {
+									"columns": 8
+								},
+								"wide": {
+									"columns": 8
+								},
+								"rows": "square"
+							},
+							"children": [
+								{
+									"id": "3draw",
+									"kind": "leaf",
+									"content": {
+										"$type": "page.atmo.content#image",
+										"image": {
+											"$type": "blob",
+											"ref": {
+												"$link": "bafkreibjup34ppxgo7nbu7yjjwlp3qbmtigeqynhp7xcxmqvvfuxsiikly"
+											},
+											"mimeType": "image/svg+xml",
+											"size": 1155
+										},
+										"aspectRatio": {
+											"width": 100,
+											"height": 50
+										}
+									},
+									"presentation": {
+										"$type": "page.atmo.presentation#image",
+										"invertInDark": true
+									},
+									"placement": {
+										"$type": "page.atmo.placement#gridCell",
+										"default": {
+											"x": 0,
+											"y": 0,
+											"width": 4,
+											"height": 4
+										},
+										"wide": {
+											"x": 0,
+											"y": 0,
+											"width": 2,
+											"height": 2
+										}
+									}
+								}
+							]
+						}
+					]
+				},
+				"legacyPage": "blento.self"
+			}
+		],
+		"todo": [
+			{
+				"kind": "uploadDrawing",
+				"page": "blento.self",
+				"node": "3draw",
+				"field": "content.image",
+				"cid": "bafkreibjup34ppxgo7nbu7yjjwlp3qbmtigeqynhp7xcxmqvvfuxsiikly",
+				"svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 100 50\" fill=\"#000\"><path d=\"M 1.23 -1.23 Q 1.23 -1.23 3.84 1.64 6.45 4.51 10.16 4.22 13.87 3.93 14.09 3.95 14.32 3.98 14.52 4.07 14.73 4.17 14.89 4.32 15.05 4.48 15.16 4.68 15.26 4.88 15.3 5.1 15.33 5.32 15.3 5.54 15.26 5.77 15.16 5.96 15.05 6.16 14.89 6.32 14.72 6.47 14.52 6.57 14.31 6.66 14.09 6.68 13.87 6.71 13.65 6.66 13.43 6.61 13.23 6.49 13.04 6.38 12.9 6.21 12.75 6.03 12.67 5.82 12.58 5.62 12.57 5.39 12.56 5.17 12.62 4.95 12.68 4.73 12.81 4.55 12.94 4.36 13.11 4.22 13.29 4.09 13.51 4.02 13.72 3.95 13.95 3.95 14.17 3.95 14.38 4.02 14.6 4.09 14.78 4.23 14.96 4.36 15.08 4.55 15.21 4.74 15.27 4.95 15.33 5.17 15.31 5.4 15.3 5.62 15.22 5.83 15.13 6.04 14.99 6.21 14.84 6.38 14.65 6.5 14.46 6.61 14.24 6.66 14.02 6.71 14.02 6.71 14.02 6.71 9.53 6.85 5.05 6.99 1.91 4.11 -1.23 1.23 -1.36 1.07 -1.49 0.9 -1.58 0.71 -1.66 0.52 -1.7 0.31 -1.74 0.11 -1.73 -0.1 -1.72 -0.31 -1.65 -0.52 -1.59 -0.72 -1.48 -0.9 -1.37 -1.08 -1.22 -1.22 -1.08 -1.37 -0.9 -1.48 -0.72 -1.59 -0.51 -1.65 -0.31 -1.72 -0.1 -1.73 0.11 -1.74 0.31 -1.7 0.52 -1.66 0.71 -1.58 0.9 -1.49 1.07 -1.36 1.23 -1.23 1.23 -1.23 Z\"/></svg>"
+			}
+		],
+		"notes": [],
+		"unmapped": []
+	},
+	"{\"did\":\"did:plc:alice\",\"cards\":[{\"uri\":\"at://did:plc:alice/app.blento.card/3mine\",\"value\":{\"cardType\":\"blueskyMedia\",\"cardData\":{\"video\":{\"playlist\":\"https://video.bsky.app/watch/did%3Aplc%3Aalice/bafkreicnqqm7dfz4cbkmr73dyhrm3r33m6aubu476n3tdhv7ene3nsypwe/playlist.m3u8\",\"alt\":\"Clip\"}},\"x\":0,\"y\":0,\"w\":2,\"h\":2,\"mobileX\":0,\"mobileY\":0,\"mobileW\":4,\"mobileH\":4,\"version\":2,\"page\":\"blento.self\"}},{\"uri\":\"at://did:plc:alice/app.blento.card/3theirs\",\"value\":{\"cardType\":\"blueskyMedia\",\"cardData\":{\"video\":{\"playlist\":\"https://video.bsky.app/watch/did%3Aplc%3Abob/bafkreicnqqm7dfz4cbkmr73dyhrm3r33m6aubu476n3tdhv7ene3nsypwe/playlist.m3u8\"}},\"x\":0,\"y\":0,\"w\":2,\"h\":2,\"mobileX\":0,\"mobileY\":0,\"mobileW\":4,\"mobileH\":4,\"version\":2,\"page\":\"blento.self\"}}]}": {
+		"site": {
+			"uri": "at://did:plc:alice/page.atmo.site/self",
+			"value": {
+				"$type": "page.atmo.site",
+				"home": "at://did:plc:alice/page.atmo.page/3mbevihsxbyu3",
+				"theme": {
+					"preset": "classic-1",
+					"scheme": "auto",
+					"accent": {
+						"r": 246,
+						"g": 51,
+						"b": 154,
+						"name": "pink"
+					},
+					"base": {
+						"r": 121,
+						"g": 113,
+						"b": 107,
+						"name": "stone"
+					},
+					"bodyFont": {
+						"generic": "sans"
+					},
+					"headingFont": {
+						"generic": "sans"
+					},
+					"cardRadius": "xl",
+					"buttonRadius": "xl",
+					"surface": "flat",
+					"density": "normal"
+				}
+			}
+		},
+		"pages": [
+			{
+				"uri": "at://did:plc:alice/page.atmo.page/3mbevihsxbyu3",
+				"value": {
+					"$type": "page.atmo.page",
+					"site": "at://did:plc:alice/page.atmo.site/self",
+					"path": "/",
+					"preset": "bento",
+					"sections": [
+						{
+							"id": "profile",
+							"kind": "leaf",
+							"preset": "profile",
+							"content": {
+								"$type": "page.atmo.content#profile"
+							},
+							"presentation": {
+								"$type": "page.atmo.presentation#profile",
+								"position": "side"
+							}
+						},
+						{
+							"id": "grid",
+							"kind": "container",
+							"preset": "grid",
+							"layout": {
+								"$type": "page.atmo.layout#grid",
+								"default": {
+									"columns": 8
+								},
+								"wide": {
+									"columns": 8
+								},
+								"rows": "square"
+							},
+							"children": [
+								{
+									"id": "3mine",
+									"kind": "leaf",
+									"content": {
+										"$type": "page.atmo.content#link",
+										"uri": "https://bsky.app/profile/did:plc:alice",
+										"title": "Clip"
+									},
+									"placement": {
+										"$type": "page.atmo.placement#gridCell",
+										"default": {
+											"x": 0,
+											"y": 0,
+											"width": 4,
+											"height": 4
+										},
+										"wide": {
+											"x": 0,
+											"y": 0,
+											"width": 2,
+											"height": 2
+										}
+									}
+								},
+								{
+									"id": "3theirs",
+									"kind": "leaf",
+									"content": {
+										"$type": "page.atmo.content#link",
+										"uri": "https://bsky.app/profile/did:plc:alice",
+										"title": "Video on Bluesky"
+									},
+									"placement": {
+										"$type": "page.atmo.placement#gridCell",
+										"default": {
+											"x": 0,
+											"y": 0,
+											"width": 4,
+											"height": 4
+										},
+										"wide": {
+											"x": 0,
+											"y": 0,
+											"width": 2,
+											"height": 2
+										}
+									}
+								}
+							]
+						}
+					]
+				},
+				"legacyPage": "blento.self"
+			}
+		],
+		"todo": [
+			{
+				"kind": "copyVideo",
+				"page": "blento.self",
+				"node": "3mine",
+				"did": "did:plc:alice",
+				"cid": "bafkreicnqqm7dfz4cbkmr73dyhrm3r33m6aubu476n3tdhv7ene3nsypwe",
+				"mimeType": "video/mp4"
+			}
+		],
+		"notes": [
+			{
+				"page": "blento.self",
+				"node": "3theirs",
+				"cardType": "blueskyMedia",
+				"message": "another account's video; kept as a link"
+			}
+		],
+		"unmapped": []
+	},
+	"{\"did\":\"did:plc:alice\",\"cards\":[{\"uri\":\"at://did:plc:alice/app.blento.card/3v\",\"value\":{\"cardType\":\"link\",\"cardData\":{\"href\":\"https://bsky.app/profile/x\",\"title\":\"A video\"},\"x\":0,\"y\":0,\"w\":2,\"h\":2,\"mobileX\":0,\"mobileY\":0,\"mobileW\":4,\"mobileH\":4,\"version\":2,\"page\":\"blento.self\"}}]}": {
+		"site": {
+			"uri": "at://did:plc:alice/page.atmo.site/self",
+			"value": {
+				"$type": "page.atmo.site",
+				"home": "at://did:plc:alice/page.atmo.page/3mbevihsxbyu3",
+				"theme": {
+					"preset": "classic-1",
+					"scheme": "auto",
+					"accent": {
+						"r": 246,
+						"g": 51,
+						"b": 154,
+						"name": "pink"
+					},
+					"base": {
+						"r": 121,
+						"g": 113,
+						"b": 107,
+						"name": "stone"
+					},
+					"bodyFont": {
+						"generic": "sans"
+					},
+					"headingFont": {
+						"generic": "sans"
+					},
+					"cardRadius": "xl",
+					"buttonRadius": "xl",
+					"surface": "flat",
+					"density": "normal"
+				}
+			}
+		},
+		"pages": [
+			{
+				"uri": "at://did:plc:alice/page.atmo.page/3mbevihsxbyu3",
+				"value": {
+					"$type": "page.atmo.page",
+					"site": "at://did:plc:alice/page.atmo.site/self",
+					"path": "/",
+					"preset": "bento",
+					"sections": [
+						{
+							"id": "profile",
+							"kind": "leaf",
+							"preset": "profile",
+							"content": {
+								"$type": "page.atmo.content#profile"
+							},
+							"presentation": {
+								"$type": "page.atmo.presentation#profile",
+								"position": "side"
+							}
+						},
+						{
+							"id": "grid",
+							"kind": "container",
+							"preset": "grid",
+							"layout": {
+								"$type": "page.atmo.layout#grid",
+								"default": {
+									"columns": 8
+								},
+								"wide": {
+									"columns": 8
+								},
+								"rows": "square"
+							},
+							"children": [
+								{
+									"id": "3v",
+									"kind": "leaf",
+									"content": {
+										"$type": "page.atmo.content#link",
+										"uri": "https://bsky.app/profile/x",
+										"title": "A video"
+									},
+									"placement": {
+										"$type": "page.atmo.placement#gridCell",
+										"default": {
+											"x": 0,
+											"y": 0,
+											"width": 4,
+											"height": 4
+										},
+										"wide": {
+											"x": 0,
+											"y": 0,
+											"width": 2,
+											"height": 2
+										}
+									}
+								}
+							]
+						}
+					]
+				},
+				"legacyPage": "blento.self"
+			}
+		],
+		"todo": [],
+		"notes": [],
+		"unmapped": []
+	},
+	"{\"did\":\"did:plc:alice\",\"cards\":[{\"uri\":\"at://did:plc:alice/app.blento.card/3mine\",\"value\":{\"cardType\":\"blueskyMedia\",\"cardData\":{\"video\":{\"playlist\":\"https://video.bsky.app/watch/did%3Aplc%3Aalice/bafkreicnqqm7dfz4cbkmr73dyhrm3r33m6aubu476n3tdhv7ene3nsypwe/playlist.m3u8\"}},\"x\":0,\"y\":0,\"w\":2,\"h\":2,\"mobileX\":0,\"mobileY\":0,\"mobileW\":4,\"mobileH\":4,\"version\":2,\"page\":\"blento.self\"}}]}": {
+		"site": {
+			"uri": "at://did:plc:alice/page.atmo.site/self",
+			"value": {
+				"$type": "page.atmo.site",
+				"home": "at://did:plc:alice/page.atmo.page/3mbevihsxbyu3",
+				"theme": {
+					"preset": "classic-1",
+					"scheme": "auto",
+					"accent": {
+						"r": 246,
+						"g": 51,
+						"b": 154,
+						"name": "pink"
+					},
+					"base": {
+						"r": 121,
+						"g": 113,
+						"b": 107,
+						"name": "stone"
+					},
+					"bodyFont": {
+						"generic": "sans"
+					},
+					"headingFont": {
+						"generic": "sans"
+					},
+					"cardRadius": "xl",
+					"buttonRadius": "xl",
+					"surface": "flat",
+					"density": "normal"
+				}
+			}
+		},
+		"pages": [
+			{
+				"uri": "at://did:plc:alice/page.atmo.page/3mbevihsxbyu3",
+				"value": {
+					"$type": "page.atmo.page",
+					"site": "at://did:plc:alice/page.atmo.site/self",
+					"path": "/",
+					"preset": "bento",
+					"sections": [
+						{
+							"id": "profile",
+							"kind": "leaf",
+							"preset": "profile",
+							"content": {
+								"$type": "page.atmo.content#profile"
+							},
+							"presentation": {
+								"$type": "page.atmo.presentation#profile",
+								"position": "side"
+							}
+						},
+						{
+							"id": "grid",
+							"kind": "container",
+							"preset": "grid",
+							"layout": {
+								"$type": "page.atmo.layout#grid",
+								"default": {
+									"columns": 8
+								},
+								"wide": {
+									"columns": 8
+								},
+								"rows": "square"
+							},
+							"children": [
+								{
+									"id": "3mine",
+									"kind": "leaf",
+									"content": {
+										"$type": "page.atmo.content#link",
+										"uri": "https://bsky.app/profile/did:plc:alice",
+										"title": "Video on Bluesky"
+									},
+									"placement": {
+										"$type": "page.atmo.placement#gridCell",
+										"default": {
+											"x": 0,
+											"y": 0,
+											"width": 4,
+											"height": 4
+										},
+										"wide": {
+											"x": 0,
+											"y": 0,
+											"width": 2,
+											"height": 2
+										}
+									}
+								}
+							]
+						}
+					]
+				},
+				"legacyPage": "blento.self"
+			}
+		],
+		"todo": [
+			{
+				"kind": "copyVideo",
+				"page": "blento.self",
+				"node": "3mine",
+				"did": "did:plc:alice",
+				"cid": "bafkreicnqqm7dfz4cbkmr73dyhrm3r33m6aubu476n3tdhv7ene3nsypwe",
+				"mimeType": "video/mp4"
+			}
+		],
+		"notes": [],
+		"unmapped": []
+	},
+	"{\"did\":\"did:plc:alice\",\"cards\":[{\"uri\":\"at://did:plc:alice/app.blento.card/3video\",\"value\":{\"cardType\":\"blueskyMedia\",\"cardData\":{\"video\":{\"playlist\":\"https://video.bsky.app/watch/did%3Aplc%3Aalice/bafkreicnqqm7dfz4cbkmr73dyhrm3r33m6aubu476n3tdhv7ene3nsypwe/playlist.m3u8\"}},\"x\":0,\"y\":0,\"w\":2,\"h\":2,\"mobileX\":0,\"mobileY\":0,\"mobileW\":4,\"mobileH\":4,\"version\":2,\"page\":\"blento.self\"}},{\"uri\":\"at://did:plc:alice/app.blento.card/3draw\",\"value\":{\"cardType\":\"draw\",\"cardData\":{\"strokesJson\":\"[]\"},\"x\":0,\"y\":0,\"w\":2,\"h\":2,\"mobileX\":0,\"mobileY\":0,\"mobileW\":4,\"mobileH\":4,\"version\":2,\"page\":\"blento.self\"}},{\"uri\":\"at://did:plc:alice/app.blento.card/3svg\",\"value\":{\"cardType\":\"image\",\"cardData\":{\"image\":{\"$type\":\"blob\",\"ref\":{\"$link\":\"bafkreictm4x5rlsoadfado6khrjlrrvhua6zoz4eye5uxv2vdzubtunqim\"},\"mimeType\":\"application/xml\",\"size\":85}},\"x\":0,\"y\":0,\"w\":2,\"h\":2,\"mobileX\":0,\"mobileY\":0,\"mobileW\":4,\"mobileH\":4,\"version\":2,\"page\":\"blento.self\"}},{\"uri\":\"at://did:plc:alice/app.blento.card/3image\",\"value\":{\"cardType\":\"image\",\"cardData\":{\"image\":\"https://example.com/photo.png\"},\"x\":0,\"y\":0,\"w\":2,\"h\":2,\"mobileX\":0,\"mobileY\":0,\"mobileW\":4,\"mobileH\":4,\"version\":2,\"page\":\"blento.self\"}},{\"uri\":\"at://did:plc:alice/app.blento.card/3post\",\"value\":{\"cardType\":\"blueskyPost\",\"cardData\":{\"uri\":\"at://bob.test/app.bsky.feed.post/3k\"},\"x\":0,\"y\":0,\"w\":2,\"h\":2,\"mobileX\":0,\"mobileY\":0,\"mobileW\":4,\"mobileH\":4,\"version\":2,\"page\":\"blento.self\"}}],\"publications\":[{\"uri\":\"at://did:plc:alice/site.standard.publication/blento.self\",\"value\":{\"icon\":{\"$type\":\"blob\",\"ref\":{\"$link\":\"bafkreictm4x5rlsoadfado6khrjlrrvhua6zoz4eye5uxv2vdzubtunqim\"},\"mimeType\":\"application/xml\",\"size\":85}}}]}": {
+		"site": {
+			"uri": "at://did:plc:alice/page.atmo.site/self",
+			"value": {
+				"$type": "page.atmo.site",
+				"home": "at://did:plc:alice/page.atmo.page/3mbevihsxbyu3",
+				"theme": {
+					"preset": "classic-1",
+					"scheme": "auto",
+					"accent": {
+						"r": 246,
+						"g": 51,
+						"b": 154,
+						"name": "pink"
+					},
+					"base": {
+						"r": 121,
+						"g": 113,
+						"b": 107,
+						"name": "stone"
+					},
+					"bodyFont": {
+						"generic": "sans"
+					},
+					"headingFont": {
+						"generic": "sans"
+					},
+					"cardRadius": "xl",
+					"buttonRadius": "xl",
+					"surface": "flat",
+					"density": "normal"
+				}
+			}
+		},
+		"pages": [
+			{
+				"uri": "at://did:plc:alice/page.atmo.page/3mbevihsxbyu3",
+				"value": {
+					"$type": "page.atmo.page",
+					"site": "at://did:plc:alice/page.atmo.site/self",
+					"path": "/",
+					"preset": "bento",
+					"sections": [
+						{
+							"id": "profile",
+							"kind": "leaf",
+							"preset": "profile",
+							"content": {
+								"$type": "page.atmo.content#profile"
+							},
+							"presentation": {
+								"$type": "page.atmo.presentation#profile",
+								"position": "side"
+							}
+						},
+						{
+							"id": "grid",
+							"kind": "container",
+							"preset": "grid",
+							"layout": {
+								"$type": "page.atmo.layout#grid",
+								"default": {
+									"columns": 8
+								},
+								"wide": {
+									"columns": 8
+								},
+								"rows": "square"
+							},
+							"children": [
+								{
+									"id": "3draw",
+									"kind": "leaf",
+									"content": {
+										"$type": "page.atmo.content#image",
+										"image": {
+											"$type": "blob",
+											"ref": {
+												"$link": "bafkreihet537c4m5f4zt47flgnte6t4vp3byvn7fjpcu3prk7lbwk6axhu"
+											},
+											"mimeType": "image/svg+xml",
+											"size": 80
+										},
+										"aspectRatio": {
+											"width": 100,
+											"height": 100
+										}
+									},
+									"presentation": {
+										"$type": "page.atmo.presentation#image",
+										"invertInDark": true
+									},
+									"placement": {
+										"$type": "page.atmo.placement#gridCell",
+										"default": {
+											"x": 0,
+											"y": 0,
+											"width": 4,
+											"height": 4
+										},
+										"wide": {
+											"x": 0,
+											"y": 0,
+											"width": 2,
+											"height": 2
+										}
+									}
+								},
+								{
+									"id": "3image",
+									"kind": "leaf",
+									"content": {
+										"$type": "page.atmo.content#link",
+										"uri": "https://example.com/photo.png"
+									},
+									"presentation": {
+										"$type": "page.atmo.presentation#image"
+									},
+									"placement": {
+										"$type": "page.atmo.placement#gridCell",
+										"default": {
+											"x": 0,
+											"y": 0,
+											"width": 4,
+											"height": 4
+										},
+										"wide": {
+											"x": 0,
+											"y": 0,
+											"width": 2,
+											"height": 2
+										}
+									}
+								},
+								{
+									"id": "3post",
+									"kind": "leaf",
+									"content": {
+										"$type": "page.atmo.content#recordRef",
+										"uri": "at://bob.test/app.bsky.feed.post/3k"
+									},
+									"placement": {
+										"$type": "page.atmo.placement#gridCell",
+										"default": {
+											"x": 0,
+											"y": 0,
+											"width": 4,
+											"height": 4
+										},
+										"wide": {
+											"x": 0,
+											"y": 0,
+											"width": 2,
+											"height": 2
+										}
+									}
+								},
+								{
+									"id": "3svg",
+									"kind": "leaf",
+									"content": {
+										"$type": "page.atmo.content#text",
+										"text": "Image"
+									},
+									"placement": {
+										"$type": "page.atmo.placement#gridCell",
+										"default": {
+											"x": 0,
+											"y": 0,
+											"width": 4,
+											"height": 4
+										},
+										"wide": {
+											"x": 0,
+											"y": 0,
+											"width": 2,
+											"height": 2
+										}
+									}
+								},
+								{
+									"id": "3video",
+									"kind": "leaf",
+									"content": {
+										"$type": "page.atmo.content#link",
+										"uri": "https://bsky.app/profile/did:plc:alice",
+										"title": "Video on Bluesky"
+									},
+									"placement": {
+										"$type": "page.atmo.placement#gridCell",
+										"default": {
+											"x": 0,
+											"y": 0,
+											"width": 4,
+											"height": 4
+										},
+										"wide": {
+											"x": 0,
+											"y": 0,
+											"width": 2,
+											"height": 2
+										}
+									}
+								}
+							]
+						}
+					]
+				},
+				"legacyPage": "blento.self"
+			}
+		],
+		"todo": [
+			{
+				"kind": "uploadDrawing",
+				"page": "blento.self",
+				"node": "3draw",
+				"field": "content.image",
+				"cid": "bafkreihet537c4m5f4zt47flgnte6t4vp3byvn7fjpcu3prk7lbwk6axhu",
+				"svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 100 100\" fill=\"#000\"></svg>"
+			},
+			{
+				"kind": "uploadImage",
+				"page": "blento.self",
+				"node": "3image",
+				"field": "content.image",
+				"url": "https://example.com/photo.png"
+			},
+			{
+				"kind": "resolveHandle",
+				"page": "blento.self",
+				"node": "3post",
+				"field": "content.uri",
+				"uri": "at://bob.test/app.bsky.feed.post/3k"
+			},
+			{
+				"kind": "reuploadBlob",
+				"page": "blento.self",
+				"node": "3svg",
+				"field": "content",
+				"cid": "bafkreictm4x5rlsoadfado6khrjlrrvhua6zoz4eye5uxv2vdzubtunqim",
+				"mimeType": "application/xml"
+			},
+			{
+				"kind": "copyVideo",
+				"page": "blento.self",
+				"node": "3video",
+				"did": "did:plc:alice",
+				"cid": "bafkreicnqqm7dfz4cbkmr73dyhrm3r33m6aubu476n3tdhv7ene3nsypwe",
+				"mimeType": "video/mp4"
+			},
+			{
+				"kind": "reuploadIcon",
+				"page": "",
+				"node": "",
+				"cid": "bafkreictm4x5rlsoadfado6khrjlrrvhua6zoz4eye5uxv2vdzubtunqim",
+				"mimeType": "application/xml"
+			}
+		],
+		"notes": [],
+		"unmapped": []
+	},
+	"{\"did\":\"did:plc:alice\",\"publications\":[{\"uri\":\"at://did:plc:alice/site.standard.publication/blento.self\",\"value\":{\"icon\":{\"$type\":\"blob\",\"ref\":{\"$link\":\"bafkreictm4x5rlsoadfado6khrjlrrvhua6zoz4eye5uxv2vdzubtunqim\"},\"mimeType\":\"application/xml\",\"size\":85}}}]}": {
+		"site": {
+			"uri": "at://did:plc:alice/page.atmo.site/self",
+			"value": {
+				"$type": "page.atmo.site",
+				"home": "at://did:plc:alice/page.atmo.page/3mbevihsxbyu3",
+				"theme": {
+					"preset": "classic-1",
+					"scheme": "auto",
+					"accent": {
+						"r": 246,
+						"g": 51,
+						"b": 154,
+						"name": "pink"
+					},
+					"base": {
+						"r": 121,
+						"g": 113,
+						"b": 107,
+						"name": "stone"
+					},
+					"bodyFont": {
+						"generic": "sans"
+					},
+					"headingFont": {
+						"generic": "sans"
+					},
+					"cardRadius": "xl",
+					"buttonRadius": "xl",
+					"surface": "flat",
+					"density": "normal"
+				}
+			}
+		},
+		"pages": [
+			{
+				"uri": "at://did:plc:alice/page.atmo.page/3mbevihsxbyu3",
+				"value": {
+					"$type": "page.atmo.page",
+					"site": "at://did:plc:alice/page.atmo.site/self",
+					"path": "/",
+					"preset": "bento",
+					"sections": [
+						{
+							"id": "profile",
+							"kind": "leaf",
+							"preset": "profile",
+							"content": {
+								"$type": "page.atmo.content#profile"
+							},
+							"presentation": {
+								"$type": "page.atmo.presentation#profile",
+								"position": "side"
+							}
+						},
+						{
+							"id": "grid",
+							"kind": "container",
+							"preset": "grid",
+							"layout": {
+								"$type": "page.atmo.layout#grid",
+								"default": {
+									"columns": 8
+								},
+								"wide": {
+									"columns": 8
+								},
+								"rows": "square"
+							},
+							"children": []
+						}
+					]
+				},
+				"legacyPage": "blento.self"
+			}
+		],
+		"todo": [
+			{
+				"kind": "reuploadIcon",
+				"page": "",
+				"node": "",
+				"cid": "bafkreictm4x5rlsoadfado6khrjlrrvhua6zoz4eye5uxv2vdzubtunqim",
+				"mimeType": "application/xml"
+			}
+		],
+		"notes": [],
+		"unmapped": []
+	},
+	"{\"did\":\"did:plc:alice\",\"cards\":[{\"uri\":\"at://did:plc:alice/app.blento.card/3text\",\"value\":{\"cardType\":\"text\",\"cardData\":{\"text\":\"Hello\"},\"x\":0,\"y\":0,\"w\":2,\"h\":2,\"mobileX\":0,\"mobileY\":0,\"mobileW\":4,\"mobileH\":4,\"version\":2,\"page\":\"blento.self\"}},{\"uri\":\"at://did:plc:alice/app.blento.card/3image\",\"value\":{\"cardType\":\"image\",\"cardData\":{\"image\":\"https://example.com/photo.png\"},\"x\":2,\"y\":0,\"w\":2,\"h\":2,\"mobileX\":0,\"mobileY\":0,\"mobileW\":4,\"mobileH\":4,\"version\":2,\"page\":\"blento.self\"}},{\"uri\":\"at://did:plc:alice/app.blento.card/3draw\",\"value\":{\"cardType\":\"draw\",\"cardData\":{\"strokesJson\":\"[]\"},\"x\":4,\"y\":0,\"w\":2,\"h\":2,\"mobileX\":0,\"mobileY\":0,\"mobileW\":4,\"mobileH\":4,\"version\":2,\"page\":\"blento.self\"}}],\"pages\":[{\"uri\":\"at://did:plc:alice/app.blento.page/blento.self\",\"value\":{\"name\":\"Alice\",\"preferences\":{\"accentColor\":\"teal\"}}}]}": {
+		"site": {
+			"uri": "at://did:plc:alice/page.atmo.site/self",
+			"value": {
+				"$type": "page.atmo.site",
+				"home": "at://did:plc:alice/page.atmo.page/3mbevihsxbyu3",
+				"name": "Alice",
+				"theme": {
+					"preset": "classic-1",
+					"scheme": "auto",
+					"accent": {
+						"r": 0,
+						"g": 187,
+						"b": 167,
+						"name": "teal"
+					},
+					"base": {
+						"r": 121,
+						"g": 113,
+						"b": 107,
+						"name": "stone"
+					},
+					"bodyFont": {
+						"generic": "sans"
+					},
+					"headingFont": {
+						"generic": "sans"
+					},
+					"cardRadius": "xl",
+					"buttonRadius": "xl",
+					"surface": "flat",
+					"density": "normal"
+				}
+			}
+		},
+		"pages": [
+			{
+				"uri": "at://did:plc:alice/page.atmo.page/3mbevihsxbyu3",
+				"value": {
+					"$type": "page.atmo.page",
+					"site": "at://did:plc:alice/page.atmo.site/self",
+					"path": "/",
+					"preset": "bento",
+					"sections": [
+						{
+							"id": "profile",
+							"kind": "leaf",
+							"preset": "profile",
+							"content": {
+								"$type": "page.atmo.content#profile"
+							},
+							"presentation": {
+								"$type": "page.atmo.presentation#profile",
+								"position": "side"
+							}
+						},
+						{
+							"id": "grid",
+							"kind": "container",
+							"preset": "grid",
+							"layout": {
+								"$type": "page.atmo.layout#grid",
+								"default": {
+									"columns": 8
+								},
+								"wide": {
+									"columns": 8
+								},
+								"rows": "square"
+							},
+							"children": [
+								{
+									"id": "3text",
+									"kind": "leaf",
+									"content": {
+										"$type": "page.atmo.content#text",
+										"text": "Hello",
+										"format": "markdown"
+									},
+									"placement": {
+										"$type": "page.atmo.placement#gridCell",
+										"default": {
+											"x": 0,
+											"y": 0,
+											"width": 4,
+											"height": 4
+										},
+										"wide": {
+											"x": 0,
+											"y": 0,
+											"width": 2,
+											"height": 2
+										}
+									}
+								},
+								{
+									"id": "3image",
+									"kind": "leaf",
+									"content": {
+										"$type": "page.atmo.content#link",
+										"uri": "https://example.com/photo.png"
+									},
+									"presentation": {
+										"$type": "page.atmo.presentation#image"
+									},
+									"placement": {
+										"$type": "page.atmo.placement#gridCell",
+										"default": {
+											"x": 0,
+											"y": 0,
+											"width": 4,
+											"height": 4
+										},
+										"wide": {
+											"x": 2,
+											"y": 0,
+											"width": 2,
+											"height": 2
+										}
+									}
+								},
+								{
+									"id": "3draw",
+									"kind": "leaf",
+									"content": {
+										"$type": "page.atmo.content#image",
+										"image": {
+											"$type": "blob",
+											"ref": {
+												"$link": "bafkreihet537c4m5f4zt47flgnte6t4vp3byvn7fjpcu3prk7lbwk6axhu"
+											},
+											"mimeType": "image/svg+xml",
+											"size": 80
+										},
+										"aspectRatio": {
+											"width": 100,
+											"height": 100
+										}
+									},
+									"presentation": {
+										"$type": "page.atmo.presentation#image",
+										"invertInDark": true
+									},
+									"placement": {
+										"$type": "page.atmo.placement#gridCell",
+										"default": {
+											"x": 0,
+											"y": 0,
+											"width": 4,
+											"height": 4
+										},
+										"wide": {
+											"x": 4,
+											"y": 0,
+											"width": 2,
+											"height": 2
+										}
+									}
+								}
+							]
+						}
+					]
+				},
+				"legacyPage": "blento.self"
+			}
+		],
+		"todo": [
+			{
+				"kind": "uploadImage",
+				"page": "blento.self",
+				"node": "3image",
+				"field": "content.image",
+				"url": "https://example.com/photo.png"
+			},
+			{
+				"kind": "uploadDrawing",
+				"page": "blento.self",
+				"node": "3draw",
+				"field": "content.image",
+				"cid": "bafkreihet537c4m5f4zt47flgnte6t4vp3byvn7fjpcu3prk7lbwk6axhu",
+				"svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 100 100\" fill=\"#000\"></svg>"
+			}
+		],
+		"notes": [],
+		"unmapped": []
+	},
+	"{\"did\":\"did:plc:alice\",\"cards\":[{\"uri\":\"at://did:plc:alice/app.blento.card/3a\",\"value\":{\"cardType\":\"text\",\"cardData\":{\"text\":\"Home\"},\"x\":0,\"y\":0,\"w\":2,\"h\":2,\"mobileX\":0,\"mobileY\":0,\"mobileW\":4,\"mobileH\":4,\"version\":2,\"page\":\"blento.self\"}},{\"uri\":\"at://did:plc:alice/app.blento.card/3b\",\"value\":{\"cardType\":\"text\",\"cardData\":{\"text\":\"More\"},\"x\":0,\"y\":0,\"w\":2,\"h\":2,\"mobileX\":0,\"mobileY\":0,\"mobileW\":4,\"mobileH\":4,\"version\":2,\"page\":\"blento.more\"}}],\"pages\":[{\"uri\":\"at://did:plc:alice/app.blento.page/blento.self\",\"value\":{\"name\":\"Alice\",\"preferences\":{\"accentColor\":\"teal\"}}},{\"uri\":\"at://did:plc:alice/app.blento.page/blento.more\",\"value\":{\"name\":\"More\"}}]}": {
+		"site": {
+			"uri": "at://did:plc:alice/page.atmo.site/self",
+			"value": {
+				"$type": "page.atmo.site",
+				"home": "at://did:plc:alice/page.atmo.page/3mbevihsxbyu3",
+				"name": "Alice",
+				"theme": {
+					"preset": "classic-1",
+					"scheme": "auto",
+					"accent": {
+						"r": 0,
+						"g": 187,
+						"b": 167,
+						"name": "teal"
+					},
+					"base": {
+						"r": 121,
+						"g": 113,
+						"b": 107,
+						"name": "stone"
+					},
+					"bodyFont": {
+						"generic": "sans"
+					},
+					"headingFont": {
+						"generic": "sans"
+					},
+					"cardRadius": "xl",
+					"buttonRadius": "xl",
+					"surface": "flat",
+					"density": "normal"
+				}
+			}
+		},
+		"pages": [
+			{
+				"uri": "at://did:plc:alice/page.atmo.page/3mbevihsxbyu3",
+				"value": {
+					"$type": "page.atmo.page",
+					"site": "at://did:plc:alice/page.atmo.site/self",
+					"path": "/",
+					"preset": "bento",
+					"sections": [
+						{
+							"id": "profile",
+							"kind": "leaf",
+							"preset": "profile",
+							"content": {
+								"$type": "page.atmo.content#profile"
+							},
+							"presentation": {
+								"$type": "page.atmo.presentation#profile",
+								"position": "side"
+							}
+						},
+						{
+							"id": "grid",
+							"kind": "container",
+							"preset": "grid",
+							"layout": {
+								"$type": "page.atmo.layout#grid",
+								"default": {
+									"columns": 8
+								},
+								"wide": {
+									"columns": 8
+								},
+								"rows": "square"
+							},
+							"children": [
+								{
+									"id": "3a",
+									"kind": "leaf",
+									"content": {
+										"$type": "page.atmo.content#text",
+										"text": "Home",
+										"format": "markdown"
+									},
+									"placement": {
+										"$type": "page.atmo.placement#gridCell",
+										"default": {
+											"x": 0,
+											"y": 0,
+											"width": 4,
+											"height": 4
+										},
+										"wide": {
+											"x": 0,
+											"y": 0,
+											"width": 2,
+											"height": 2
+										}
+									}
+								}
+							]
+						}
+					]
+				},
+				"legacyPage": "blento.self"
+			},
+			{
+				"uri": "at://did:plc:alice/page.atmo.page/3mbecxeb2o7xu",
+				"value": {
+					"$type": "page.atmo.page",
+					"site": "at://did:plc:alice/page.atmo.site/self",
+					"path": "/more",
+					"title": "More",
+					"preset": "bento",
+					"sections": [
+						{
+							"id": "profile",
+							"kind": "leaf",
+							"preset": "profile",
+							"content": {
+								"$type": "page.atmo.content#profile"
+							},
+							"presentation": {
+								"$type": "page.atmo.presentation#profile",
+								"position": "side"
+							}
+						},
+						{
+							"id": "grid",
+							"kind": "container",
+							"preset": "grid",
+							"layout": {
+								"$type": "page.atmo.layout#grid",
+								"default": {
+									"columns": 8
+								},
+								"wide": {
+									"columns": 8
+								},
+								"rows": "square"
+							},
+							"children": [
+								{
+									"id": "3b",
+									"kind": "leaf",
+									"content": {
+										"$type": "page.atmo.content#text",
+										"text": "More",
+										"format": "markdown"
+									},
+									"placement": {
+										"$type": "page.atmo.placement#gridCell",
+										"default": {
+											"x": 0,
+											"y": 0,
+											"width": 4,
+											"height": 4
+										},
+										"wide": {
+											"x": 0,
+											"y": 0,
+											"width": 2,
+											"height": 2
+										}
+									}
+								}
+							]
+						}
+					]
+				},
+				"legacyPage": "blento.more"
+			}
+		],
+		"todo": [],
+		"notes": [],
+		"unmapped": []
+	},
+	"{\"did\":\"did:plc:alice\",\"cards\":[{\"uri\":\"at://did:plc:alice/app.blento.card/3a\",\"value\":{\"cardType\":\"text\",\"cardData\":{\"text\":\"Home\"},\"x\":0,\"y\":0,\"w\":2,\"h\":2,\"mobileX\":0,\"mobileY\":0,\"mobileW\":4,\"mobileH\":4,\"version\":2,\"page\":\"blento.self\"}},{\"uri\":\"at://did:plc:alice/app.blento.card/3b\",\"value\":{\"cardType\":\"text\",\"cardData\":{\"text\":\"More\"},\"x\":0,\"y\":0,\"w\":2,\"h\":2,\"mobileX\":0,\"mobileY\":0,\"mobileW\":4,\"mobileH\":4,\"version\":2,\"page\":\"blento.more\"}}],\"pages\":[{\"uri\":\"at://did:plc:alice/app.blento.page/blento.self\",\"value\":{\"name\":\"Alice\",\"preferences\":{\"accentColor\":\"teal\"}}}]}": {
+		"site": {
+			"uri": "at://did:plc:alice/page.atmo.site/self",
+			"value": {
+				"$type": "page.atmo.site",
+				"home": "at://did:plc:alice/page.atmo.page/3mbevihsxbyu3",
+				"name": "Alice",
+				"theme": {
+					"preset": "classic-1",
+					"scheme": "auto",
+					"accent": {
+						"r": 0,
+						"g": 187,
+						"b": 167,
+						"name": "teal"
+					},
+					"base": {
+						"r": 121,
+						"g": 113,
+						"b": 107,
+						"name": "stone"
+					},
+					"bodyFont": {
+						"generic": "sans"
+					},
+					"headingFont": {
+						"generic": "sans"
+					},
+					"cardRadius": "xl",
+					"buttonRadius": "xl",
+					"surface": "flat",
+					"density": "normal"
+				}
+			}
+		},
+		"pages": [
+			{
+				"uri": "at://did:plc:alice/page.atmo.page/3mbevihsxbyu3",
+				"value": {
+					"$type": "page.atmo.page",
+					"site": "at://did:plc:alice/page.atmo.site/self",
+					"path": "/",
+					"preset": "bento",
+					"sections": [
+						{
+							"id": "profile",
+							"kind": "leaf",
+							"preset": "profile",
+							"content": {
+								"$type": "page.atmo.content#profile"
+							},
+							"presentation": {
+								"$type": "page.atmo.presentation#profile",
+								"position": "side"
+							}
+						},
+						{
+							"id": "grid",
+							"kind": "container",
+							"preset": "grid",
+							"layout": {
+								"$type": "page.atmo.layout#grid",
+								"default": {
+									"columns": 8
+								},
+								"wide": {
+									"columns": 8
+								},
+								"rows": "square"
+							},
+							"children": [
+								{
+									"id": "3a",
+									"kind": "leaf",
+									"content": {
+										"$type": "page.atmo.content#text",
+										"text": "Home",
+										"format": "markdown"
+									},
+									"placement": {
+										"$type": "page.atmo.placement#gridCell",
+										"default": {
+											"x": 0,
+											"y": 0,
+											"width": 4,
+											"height": 4
+										},
+										"wide": {
+											"x": 0,
+											"y": 0,
+											"width": 2,
+											"height": 2
+										}
+									}
+								}
+							]
+						}
+					]
+				},
+				"legacyPage": "blento.self"
+			},
+			{
+				"uri": "at://did:plc:alice/page.atmo.page/3mbecxeb2o7xu",
+				"value": {
+					"$type": "page.atmo.page",
+					"site": "at://did:plc:alice/page.atmo.site/self",
+					"path": "/more",
+					"preset": "bento",
+					"sections": [
+						{
+							"id": "profile",
+							"kind": "leaf",
+							"preset": "profile",
+							"content": {
+								"$type": "page.atmo.content#profile"
+							},
+							"presentation": {
+								"$type": "page.atmo.presentation#profile",
+								"position": "side"
+							}
+						},
+						{
+							"id": "grid",
+							"kind": "container",
+							"preset": "grid",
+							"layout": {
+								"$type": "page.atmo.layout#grid",
+								"default": {
+									"columns": 8
+								},
+								"wide": {
+									"columns": 8
+								},
+								"rows": "square"
+							},
+							"children": [
+								{
+									"id": "3b",
+									"kind": "leaf",
+									"content": {
+										"$type": "page.atmo.content#text",
+										"text": "More",
+										"format": "markdown"
+									},
+									"placement": {
+										"$type": "page.atmo.placement#gridCell",
+										"default": {
+											"x": 0,
+											"y": 0,
+											"width": 4,
+											"height": 4
+										},
+										"wide": {
+											"x": 0,
+											"y": 0,
+											"width": 2,
+											"height": 2
+										}
+									}
+								}
+							]
+						}
+					]
+				},
+				"legacyPage": "blento.more"
+			}
+		],
+		"todo": [],
+		"notes": [
+			{
+				"page": "blento.more",
+				"message": "cards on a page without a page record"
+			}
+		],
+		"unmapped": []
+	},
+	"{\"did\":\"did:plc:alice\",\"cards\":[{\"uri\":\"at://did:plc:alice/app.blento.card/3text\",\"value\":{\"cardType\":\"text\",\"cardData\":{\"text\":\"Hello\"},\"x\":0,\"y\":0,\"w\":2,\"h\":2,\"mobileX\":0,\"mobileY\":0,\"mobileW\":4,\"mobileH\":4,\"version\":2,\"page\":\"blento.self\"}}]}": {
+		"site": {
+			"uri": "at://did:plc:alice/page.atmo.site/self",
+			"value": {
+				"$type": "page.atmo.site",
+				"home": "at://did:plc:alice/page.atmo.page/3mbevihsxbyu3",
+				"theme": {
+					"preset": "classic-1",
+					"scheme": "auto",
+					"accent": {
+						"r": 246,
+						"g": 51,
+						"b": 154,
+						"name": "pink"
+					},
+					"base": {
+						"r": 121,
+						"g": 113,
+						"b": 107,
+						"name": "stone"
+					},
+					"bodyFont": {
+						"generic": "sans"
+					},
+					"headingFont": {
+						"generic": "sans"
+					},
+					"cardRadius": "xl",
+					"buttonRadius": "xl",
+					"surface": "flat",
+					"density": "normal"
+				}
+			}
+		},
+		"pages": [
+			{
+				"uri": "at://did:plc:alice/page.atmo.page/3mbevihsxbyu3",
+				"value": {
+					"$type": "page.atmo.page",
+					"site": "at://did:plc:alice/page.atmo.site/self",
+					"path": "/",
+					"preset": "bento",
+					"sections": [
+						{
+							"id": "profile",
+							"kind": "leaf",
+							"preset": "profile",
+							"content": {
+								"$type": "page.atmo.content#profile"
+							},
+							"presentation": {
+								"$type": "page.atmo.presentation#profile",
+								"position": "side"
+							}
+						},
+						{
+							"id": "grid",
+							"kind": "container",
+							"preset": "grid",
+							"layout": {
+								"$type": "page.atmo.layout#grid",
+								"default": {
+									"columns": 8
+								},
+								"wide": {
+									"columns": 8
+								},
+								"rows": "square"
+							},
+							"children": [
+								{
+									"id": "3text",
+									"kind": "leaf",
+									"content": {
+										"$type": "page.atmo.content#text",
+										"text": "Hello",
+										"format": "markdown"
+									},
+									"placement": {
+										"$type": "page.atmo.placement#gridCell",
+										"default": {
+											"x": 0,
+											"y": 0,
+											"width": 4,
+											"height": 4
+										},
+										"wide": {
+											"x": 0,
+											"y": 0,
+											"width": 2,
+											"height": 2
+										}
+									}
+								}
+							]
+						}
+					]
+				},
+				"legacyPage": "blento.self"
+			}
+		],
+		"todo": [],
+		"notes": [],
+		"unmapped": []
+	}
+}

@@ -13,8 +13,9 @@ import type { DepRecorder, ResolveContext } from './sources.js';
  *
  * Writes name their `repo` explicitly. Before any write the core checks
  * `doc.did === viewer.did === repo`; hosts pass `repo` through to the PDS and never substitute
- * the session DID. A refusal the person should see is thrown as a `PageSaveError` (E2): an
- * `Error` whose `name` is `'PageSaveError'`, its `message` shown as is.
+ * the session DID. A refusal the person should see is thrown as a `PageSaveError`
+ * (`page-editor/core`): an `Error` whose `name` is `'PageSaveError'`, its `message` shown as is.
+ * A failed swap is an error with `status: 409` or an `InvalidSwap` error name.
  */
 export interface PageRepo {
 	/** Null only for `RecordNotFound`; every other failure throws. */
@@ -39,13 +40,22 @@ export interface PageRepo {
 		record: Record<string, unknown>;
 		swapRecord: string | null;
 	}): Promise<{ uri: string; cid: string }>;
-	/** A record that is already gone is not an error. */
+	/**
+	 * A record that is already gone is not an error. The core always passes `swapRecord` (the CID
+	 * it read), so a page changed elsewhere meanwhile is not deleted; a failed swap throws.
+	 * Absent: a save with a stored page to delete is refused before anything is written.
+	 */
 	deleteRecord?(opts: {
 		repo: string;
 		collection: string;
 		rkey: string;
 		swapRecord?: string;
 	}): Promise<void>;
+	/**
+	 * A PDS's `uploadBlob` takes no repository: the blob goes to the session's. The host refuses
+	 * (throws) when `repo` is not the session's DID, rather than upload into another account.
+	 * Absent: images stay links and drawings cannot be saved.
+	 */
 	uploadBlob?(opts: { repo: string; bytes: Blob; mimeType: string }): Promise<BlobRef>;
 }
 

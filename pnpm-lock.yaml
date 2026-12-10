@@ -53,6 +53,9 @@ importers:
       '@internationalized/date':
         specifier: ^3.12.4
         version: 3.12.4
+      '@noble/hashes':
+        specifier: ^1.8.2
+        version: 1.8.2
       '@number-flow/svelte':
         specifier: ^0.4.2
         version: 0.4.2(svelte@5.60.2(@typescript-eslint/types@8.75.0))
@@ -654,6 +657,10 @@ packages:
 
   '@mary-ext/ds-queue@0.1.0':
     resolution: {integrity: sha512-7CIK/NZrACIzPq2x8SyRFMe7glujx4v1foQfJV6/WOvfosMcn/XOX+ZzrGo3+vjIGE5aEmQpFjWO3lktnOu+xQ==}
+
+  '@noble/hashes@1.8.2':
+    resolution: {integrity: sha512-VikVyIydzTgljeRv24Tm3dC6OlUzV9maz6WNtXgNsXXqSWsLggZ5SiVRjnIOuPIscCxpV/8PszvRW2mpsVgKBA==}
+    engines: {node: ^14.21.3 || >=16}
 
   '@noble/secp256k1@3.3.0':
     resolution: {integrity: sha512-CK4x4wbZ69I1EoRMb4gtKlRXUwcRliCyuXfdwv93zcj8a9Ghn0JO+Ro8DB8GF+b4wh8wQE7rD6/BMqSxg15VWQ==}
@@ -3253,6 +3260,8 @@ snapshots:
       pbf: 5.2.1
 
   '@mary-ext/ds-queue@0.1.0': {}
+
+  '@noble/hashes@1.8.2': {}
 
   '@noble/secp256k1@3.3.0': {}
 

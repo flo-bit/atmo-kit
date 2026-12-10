@@ -1,0 +1,69 @@
+# Page editor core
+
+`@atmo-dev/kit/page-editor/core`: the headless page.atmo editor. Plain TypeScript, no runes, no
+DOM at module top; runs in the browser, in Workers and in Node.
+
+## Saving
+
+```ts
+import { saveDocument } from '@atmo-dev/kit/page-editor/core';
+
+const { result, saved } = await saveDocument(host, doc);
+if (result.error?.kind === 'conflict') {
+	// Reload, or Overwrite: saveDocument(host, doc, { swapTo: { 'page.atmo.page/<rkey>': cidJustRead } })
+}
+```
+
+`saveDocument(host, doc, options?)` never throws for a refused or failed save. It works on a copy
+of `doc` and returns it as `saved` (CIDs updated, tasks done). In order:
+
+1. **Gates**, before anything is written: the host has `repo.putRecord` (`readOnly`), `canWrite()`
+   says yes (`canWrite`; a rejection counts as no), the viewer is signed in and is `doc.did`
+   (`owner`), and a site that is not stored yet is refused over legacy `app.blento.*` records
+   unless the host has `legacy` (`legacy`). The legacy check reads `app.blento.page` and
+   `app.blento.card` with `limit: 1`; `doc.origin` alone is not trusted.
+2. **Tasks** in `TASK_ORDER`: handles, image uploads, re-typed blobs, the site icon, drawings,
+   videos. An unusable source simplifies the node and is listed in `result.simplified`; a failure
+   the page cannot do without stops the save before any write.
+3. **Checks** of every record it will write: `recordIssues` (lexicon, budget, link schemes, SVG,
+   same repository) with `host.forbiddenRecords`, the home page, paths and the menu.
+4. **Writes**: changed pages with `swapRecord`, then `site/self`, then deleted pages (with
+   `swapRecord`). Every write names `repo: doc.did`, checked against the viewer before each call.
+5. `host.afterSave(result)` when something was written. Its errors are logged only.
+
+`result.error.kind`: `blocked` (a gate, with `reason`), `invalid` (with `problems`), `task`,
+`conflict` (`pages`, `site`), `write`. `result.pending`: the document changed while the save ran.
+
+| Host member            | Without it                                         |
+| ---------------------- | -------------------------------------------------- |
+| `repo.putRecord`       | Read-only: every save is `blocked: readOnly`       |
+| `repo.deleteRecord`    | Deleting a stored page stops the save              |
+| `repo.uploadBlob`      | Images stay links; a drawing stops the save        |
+| `images.fetchExternal` | `http(s)` images stay links                        |
+| `images.copyOwnBlob`   | Re-typed blobs and videos are skipped as `missing` |
+| `images.prepare`       | Images are uploaded as they are                    |
+| `canWrite`             | Always allowed                                     |
+| `legacy`               | Legacy sites are refused                           |
+| `afterSave`            | Nothing after a save                               |
+
+`data:image/*` and `blob:` image URLs are read by the core; they never reach a hook.
+
+Hosts throw `PageSaveError` for a refusal the person should see; a `409` or `InvalidSwap` error is a
+conflict.
+
+`saveSite(doc, io, options?)` is the pipeline without the host (a `SaveIO`, as `FakeRepo`
+implements); `markStored(doc)` once after reading a document, so only changed records are written.
+
+## For host endpoints
+
+| Export                                                      | What                                                                                                                    |
+| ----------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| `parseSafeUrl(url)`                                         | Throws unless `https:`/`http:`, no credentials, no private, local or IPv6-literal host. Fetch with `redirect: 'manual'` |
+| `readLimited(response, limit, signal?)`, `readLimitedBytes` | The body, at most `limit` bytes, before `signal` aborts                                                                 |
+| `prepareCopy(bytes, as)`                                    | What `copyOwnBlob` uploads for an own blob: the type from the bytes, SVGs checked and re-keyed                          |
+| `blobCid(bytes)`                                            | The CID a PDS gives these bytes                                                                                         |
+
+## Tests
+
+`FakeRepo` is an in-memory repository with `swapRecord` and PDS blob semantics. `repo.host()` is a
+`PageHost` over it, signed in as the owner, with no optional hook set.
