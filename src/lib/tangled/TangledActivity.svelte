@@ -115,11 +115,11 @@
 								)}
 							</p>
 							{#if busiest.length}
-								<ul class="mt-1.5 max-w-xl space-y-1">
+								<ul
+									class="mt-1.5 grid max-w-xl grid-cols-[minmax(0,10rem)_1fr_auto] gap-x-3 gap-y-1 text-xs"
+								>
 									{#each busiest as entry (entry.repo.url)}
-										<li
-											class="grid grid-cols-[minmax(0,10rem)_1fr_auto] items-center gap-3 text-xs"
-										>
+										<li class="col-span-3 grid grid-cols-subgrid items-center">
 											<a
 												href={entry.repo.url}
 												target="_blank"
@@ -135,7 +135,7 @@
 													style:width="{(entry.commits / most) * 100}%"
 												></span>
 											</span>
-											<span class={cn('tabular-nums', muted)}
+											<span class={cn('text-right tabular-nums', muted)}
 												>{plural(entry.commits, 'commit')}</span
 											>
 										</li>
