@@ -32,7 +32,7 @@
 			{@const fill = fillFor(star)}
 			<span class={cn('relative block shrink-0', size)}>
 				{@render starIcon(
-					'absolute inset-0 size-full stroke-base-300 text-base-300 dark:stroke-base-500 dark:text-base-600'
+					'absolute inset-0 size-full stroke-base-500 text-base-300 dark:stroke-base-500 dark:text-base-600'
 				)}
 
 				{#if fill > 0}

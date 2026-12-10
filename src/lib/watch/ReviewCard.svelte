@@ -21,9 +21,15 @@
 		compact?: boolean;
 		/** Show text marked as spoilers without a click. */
 		revealSpoilers?: boolean;
-		/** Makes the card open the full review; a spoiler's cover opens it too. */
+		/**
+		 * Opens the full review: the date becomes a button for it, a click anywhere on the card
+		 * that is not on a link opens it too, and so does a spoiler's cover.
+		 */
 		onopen?: () => void;
-		/** Liking. Without it the card shows how many likes there are, and nothing to press. */
+		/**
+		 * Liking. Without it the card shows how many likes there are, and nothing to press; so
+		 * it does for a signed-out viewer without `onsignin`.
+		 */
 		likes?: ReviewLikes;
 		/** A signed-out viewer pressed like. */
 		onsignin?: () => void;
@@ -37,6 +43,7 @@
 
 <script lang="ts">
 	import { EyeOff, Heart, MessageCircle, Repeat } from '@sketchyicons/svelte';
+	import { tick } from 'svelte';
 	import Avatar from '../components/Avatar.svelte';
 	import Icon from '../components/Icon.svelte';
 	import { cn } from '../utils.js';
@@ -73,6 +80,10 @@
 	let hasSpoilerText = $derived(review.containsSpoilers && Boolean(text));
 	let spoilerRevealed = $state(false);
 	let spoilerHidden = $derived(hasSpoilerText && !revealSpoilers && !spoilerRevealed);
+	let textElement = $state<HTMLElement>();
+	const uid = $props.id();
+	// Pressing like must do something: like, or ask a signed-out viewer to sign in.
+	let canLike = $derived(Boolean(likes && (viewerDid || onsignin)));
 	let liking = $state(false);
 	let interactionError = $state('');
 	// Assigned optimistically while liking; they follow the review and the viewer again
@@ -87,27 +98,23 @@
 	const countClass =
 		'-m-1.5 inline-flex min-h-7 min-w-7 items-center justify-center gap-1 rounded-md p-1.5';
 
+	/** A click on the card opens it; links, buttons and selected text keep their own behavior. */
 	function openReview(event: MouseEvent) {
-		if (!onopen) return;
+		if (!onopen || event.defaultPrevented || window.getSelection()?.toString()) return;
 		const target = event.target;
 		if (target instanceof Element && target.closest('a, button, input, textarea, select')) return;
 		onopen();
 	}
 
-	function handleOpenKeydown(event: KeyboardEvent) {
-		if (!onopen || event.target !== event.currentTarget || !['Enter', ' '].includes(event.key)) {
-			return;
-		}
-		event.preventDefault();
-		onopen();
-	}
-
-	function handleSpoilerClick() {
+	async function handleSpoilerClick() {
 		if (onopen) {
 			onopen();
 			return;
 		}
 		spoilerRevealed = true;
+		// The cover was focused and is gone: keep the keyboard where the text now is.
+		await tick();
+		textElement?.focus();
 	}
 
 	async function toggleLike() {
@@ -171,19 +178,15 @@
 	</a>
 {/snippet}
 
-<!-- With `onopen` the card is a button (focusable, Enter and Space open it); otherwise an article. -->
-<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+<!-- With `onopen`, a click on the card is a pointer convenience only: the date is the button. -->
+<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
 <article
 	onclick={openReview}
-	onkeydown={handleOpenKeydown}
-	role={onopen ? 'button' : undefined}
-	tabindex={onopen ? 0 : undefined}
-	aria-label={onopen ? `Read the full review by ${handle}` : undefined}
 	class={cn(
 		'flex gap-3 sm:gap-4',
 		compact ? 'p-4' : showItem ? 'p-3 sm:p-4' : 'py-3 sm:py-4',
 		onopen &&
-			'cursor-pointer transition-colors hover:border-base-300 hover:bg-base-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-base-900/70 dark:hover:border-white/20 dark:hover:bg-black/35 dark:focus-visible:outline-white/70',
+			'cursor-pointer transition-colors hover:border-base-300 hover:bg-base-100 dark:hover:border-white/20 dark:hover:bg-black/35',
 		className
 	)}
 >
@@ -244,11 +247,30 @@
 						</span>
 					</span>
 				</a>
-				{#if createdAtLabel}
+				{#if createdAtLabel || onopen}
 					<span class="mt-1 flex items-center gap-1.5 text-xs text-base-600 dark:text-base-500">
-						<time datetime={review.createdAt} title={createdAtTitle ?? undefined}>
-							{createdAtLabel}
-						</time>
+						{#snippet date()}
+							{#if createdAtLabel}
+								<time datetime={review.createdAt} title={createdAtTitle ?? undefined}>
+									{createdAtLabel}
+								</time>
+							{/if}
+						{/snippet}
+						{#if onopen}
+							<button
+								type="button"
+								onclick={onopen}
+								class={cn(
+									'rounded-sm transition-colors hover:text-base-800 hover:underline dark:hover:text-base-300',
+									focusRing
+								)}
+							>
+								{#if createdAtLabel}<span class="sr-only">Read the full review,</span>
+									{@render date()}{:else}Read the full review{/if}
+							</button>
+						{:else}
+							{@render date()}
+						{/if}
 						{#if review.isRevisit}
 							<Icon img={Repeat} class="size-3" strokeWidth={1.8} aria-hidden="true" />
 							<span class="sr-only">rewatch</span>
@@ -275,8 +297,10 @@
 				)}
 			>
 				<p
+					bind:this={textElement}
+					tabindex="-1"
 					class={cn(
-						'text-sm leading-6 break-words whitespace-pre-wrap text-base-800 dark:text-base-100',
+						'text-sm leading-6 break-words whitespace-pre-wrap text-base-800 outline-none dark:text-base-100',
 						compact && 'line-clamp-6',
 						spoilerHidden && 'pointer-events-none line-clamp-4 opacity-35 blur-sm select-none'
 					)}
@@ -289,6 +313,8 @@
 					<button
 						type="button"
 						onclick={handleSpoilerClick}
+						aria-labelledby={`${uid}-spoiler-action`}
+						aria-describedby={`${uid}-spoiler-warning`}
 						class={cn(
 							'absolute inset-0 flex size-full flex-col items-center justify-center gap-0.5 rounded-lg bg-base-50/65 px-4 text-center backdrop-blur-[2px] transition-colors hover:bg-base-50/55 dark:bg-base-950/65 dark:hover:bg-base-950/55',
 							focusRing
@@ -300,11 +326,14 @@
 							strokeWidth={1.5}
 							aria-hidden="true"
 						/>
-						<span class="text-xs font-semibold text-base-900 dark:text-white">
+						<span
+							id={`${uid}-spoiler-warning`}
+							class="text-xs font-semibold text-base-900 dark:text-white"
+						>
 							This review may contain spoilers
 						</span>
-						<span class="text-xs text-base-600 dark:text-base-400">
-							{onopen ? 'Click to open review' : 'Click to show review'}
+						<span id={`${uid}-spoiler-action`} class="text-xs text-base-600 dark:text-base-400">
+							{onopen ? 'Read the full review' : 'Show review'}
 						</span>
 					</button>
 				{/if}
@@ -316,7 +345,7 @@
 					compact ? 'mt-auto pt-3' : 'mt-3'
 				)}
 			>
-				{#if likes}
+				{#if canLike}
 					<button
 						type="button"
 						onclick={toggleLike}

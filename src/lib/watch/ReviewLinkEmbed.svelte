@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { EyeOff } from '@sketchyicons/svelte';
+	import { tick } from 'svelte';
 	import Avatar from '../components/Avatar.svelte';
 	import Icon from '../components/Icon.svelte';
 	import type { LinkEmbedProps } from '../embeds/types.js';
@@ -15,7 +16,9 @@
 	let { url, ref, data, fallback }: LinkEmbedProps<ReviewLinkEmbedRef, ReviewCardModel> = $props();
 
 	let found = $state.raw<{ url: string; review: ReviewCardModel | null }>();
-	let review = $derived(data !== undefined ? data : found?.url === url ? found.review : null);
+	let loaded = $derived(data !== undefined ? data : found?.url === url ? found.review : null);
+	// The title is the link's name: without one, the link stays a link.
+	let review = $derived(loaded?.media.title.trim() ? loaded : null);
 	$effect(() => {
 		if (data !== undefined) return;
 		const link = url;
@@ -33,8 +36,16 @@
 	let text = $derived(review?.text.trim() ?? '');
 	let revealed = $state(false);
 	let spoilerHidden = $derived(!!review?.containsSpoilers && !!text && !revealed);
+	let textElement = $state<HTMLElement>();
 	let handle = $derived(review ? handleLabel(review.author.handle) : '');
 	let image = $derived(posterUrl(review?.media.poster, 'w185'));
+
+	async function reveal() {
+		revealed = true;
+		// The button was focused and is gone: keep the keyboard where the text now is.
+		await tick();
+		textElement?.focus();
+	}
 </script>
 
 {#if review}
@@ -71,8 +82,10 @@
 			{#if text}
 				<div class={cn('relative mt-1.5', spoilerHidden && 'overflow-hidden rounded-md')}>
 					<p
+						bind:this={textElement}
+						tabindex="-1"
 						class={cn(
-							'line-clamp-3 text-[13px] leading-snug break-words text-base-800 dark:text-base-200',
+							'line-clamp-3 text-[13px] leading-snug break-words text-base-800 outline-none dark:text-base-200',
 							spoilerHidden && 'line-clamp-2 opacity-35 blur-sm select-none'
 						)}
 						aria-hidden={spoilerHidden}
@@ -82,11 +95,11 @@
 					{#if spoilerHidden}
 						<button
 							type="button"
-							onclick={() => (revealed = true)}
+							onclick={reveal}
 							class="absolute inset-0 z-10 flex cursor-pointer items-center justify-center gap-1.5 rounded-md bg-base-50/65 text-xs font-semibold text-base-900 backdrop-blur-[2px] transition-colors hover:bg-base-50/55 focus-visible:outline-2 focus-visible:outline-accent-700 dark:bg-base-950/65 dark:text-white dark:hover:bg-base-950/55 dark:focus-visible:outline-accent-300"
 						>
 							<Icon img={EyeOff} class="size-3.5" strokeWidth={1.5} aria-hidden="true" />
-							This review may contain spoilers
+							Show spoilers
 						</button>
 					{/if}
 				</div>

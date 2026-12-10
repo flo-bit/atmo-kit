@@ -23,7 +23,8 @@
 </script>
 
 <div class={cn('mt-6 grid grid-cols-3 gap-4 sm:grid-cols-3 lg:grid-cols-5', className)}>
-	{#each items as item (mediaKey(item))}
+	<!-- A list can hold a title twice. -->
+	{#each items as item, index (`${mediaKey(item)}:${index}`)}
 		<PosterCard {item} showTitle={false} {nofollow} {links} {actions} />
 	{/each}
 </div>

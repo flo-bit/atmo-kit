@@ -77,13 +77,16 @@ and `list`; `watchLinks('')` gives atmo.watch's own paths, for use inside atmo.w
 ```
 
 - `Rating`, `RatingInput` (bindable `value`) and `RatingSummary` (the spread of ratings, and
-  friends' average) show ratings.
+  friends' average) show ratings. `RatingInput`'s `onchange` fires for every step, as each arrow
+  key picks a value: while saving one, set `busy`, not `disabled`, which takes the keyboard off
+  the stars.
 - `PosterCard` is a poster that leads to its title, with optional stars over it; `PosterGrid`
   lays them out. `PosterPlaceholder` stands in for a missing poster.
-- `ReviewCard`: text marked as spoilers stays covered until it is clicked (`onopen` opens the
-  full review instead). Without `likes` it shows only how many likes there are. The heart shows
-  at once and goes back when a call rejects; a signed-out viewer (no `viewerDid`) gets
-  `onsignin`.
+- `ReviewCard`: text marked as spoilers stays covered until it is pressed. `onopen` makes the
+  date a button that opens the full review; a click elsewhere on the card and the spoiler cover
+  open it too. Without `likes`, and for a signed-out viewer (no `viewerDid`) without `onsignin`,
+  it shows only how many likes there are. The heart shows at once and goes back when a call
+  rejects; a signed-out viewer gets `onsignin`.
 - `ListCard` shows a list as a strip of its first posters.
 - `actions` on `PosterCard` and `PosterGrid`, and `posterActions` on `ReviewCard`, wrap the
   poster in the app's own controls: render the snippet they pass.

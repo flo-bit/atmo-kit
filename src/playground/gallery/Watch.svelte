@@ -38,6 +38,7 @@
 			liked[review.uri] = null;
 		}
 	};
+	const onopen = () => (status = 'The app would open the full review here.');
 	const shown = (review: ReviewCardModel): ReviewCardModel =>
 		review.uri in liked
 			? {
@@ -105,14 +106,16 @@
 		/>
 	{:else if name === 'ReviewCard'}
 		{#if compact}
-			<ReviewCard review={reviews[0]} {links} class="p-0 sm:p-0" />
+			<ReviewCard review={reviews[0]} {links} {onopen} class="p-0 sm:p-0" />
 		{:else}
 			<div class="divide-y divide-base-200 dark:divide-base-800">
-				{#each reviews as review (review.uri)}
+				{#each reviews as review, index (review.uri)}
+					<!-- The first opens the full review, as on a title's page; the others do not. -->
 					<ReviewCard
 						review={shown(review)}
 						{links}
 						{likes}
+						onopen={index === 0 ? onopen : undefined}
 						viewerDid={signedIn ? 'did:plc:viewer' : null}
 						onsignin={() => (status = 'The app would open its sign-in here.')}
 					/>
