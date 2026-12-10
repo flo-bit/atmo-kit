@@ -25,6 +25,8 @@ needed. See [colors and dark mode](docs/colors.md).
 Import components from `@atmo-dev/kit`; event components use `@atmo-dev/kit/events`,
 the mini-app player `@atmo-dev/kit/tiles`, and atmo.watch's reviews, ratings and posters
 `@atmo-dev/kit/watch` (see [films and shows](docs/watch.md)).
+Tangled repositories, issues, commits and code have their own entry,
+`@atmo-dev/kit/tangled` ([guide](docs/tangled.md)).
 
 See the [component overview](docs/components.md) and [guides](docs/README.md)
 for available components, examples, and integration details.
