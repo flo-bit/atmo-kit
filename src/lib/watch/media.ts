@@ -19,11 +19,11 @@ export function mediaIdentityOf(record: {
 }): MediaIdentity | undefined {
 	const creativeWorkType = supportedCreativeWorkType(record.creativeWorkType);
 	const raw = record.identifiers?.tmdbId;
-	if (!creativeWorkType || (typeof raw !== 'string' && typeof raw !== 'number')) return undefined;
-	const tmdbId = Number(raw);
-	return String(raw).trim() !== '' && Number.isSafeInteger(tmdbId) && tmdbId > 0
-		? { creativeWorkType, tmdbId }
-		: undefined;
+	// Digits only, as in `parseTmdbId`: no `0x1F`, `1e3` or spaces.
+	const digits = typeof raw === 'number' ? String(raw) : raw;
+	if (!creativeWorkType || typeof digits !== 'string' || !/^\d+$/.test(digits)) return undefined;
+	const tmdbId = Number(digits);
+	return Number.isSafeInteger(tmdbId) && tmdbId > 0 ? { creativeWorkType, tmdbId } : undefined;
 }
 
 /** `movie` → `movie`, `tv` → `tv_show`: the first segment of a title's path. */

@@ -17,7 +17,7 @@ export type { ReviewCardProps, ReviewLikes } from './watch/ReviewCard.svelte';
 export { default as ListCard } from './watch/ListCard.svelte';
 export type { ListCardProps } from './watch/ListCard.svelte';
 export {
-	reviewLinkEmbed,
+	watchReviewLinkEmbed,
 	type ReviewLinkEmbedOptions,
 	type ReviewLinkEmbedRef
 } from './watch/link-embed.js';

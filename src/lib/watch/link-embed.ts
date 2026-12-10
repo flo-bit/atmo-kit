@@ -1,6 +1,6 @@
 import type { LinkEmbed, LinkEmbedLoadOptions } from '../embeds/types.js';
 import { parseReviewLink, parseReviewUri, WATCH_ORIGIN, type ReviewRef } from './links.js';
-import { loadWatchReview } from './reviews.js';
+import { loadAtmoWatchReview } from './reviews.js';
 import type { ReviewCardModel } from './types.js';
 
 export type ReviewLinkEmbedRef = ReviewRef & {
@@ -13,8 +13,11 @@ export type ReviewLinkEmbedOptions = {
 	/** Where the card leads. Defaults to the review on atmo.watch. */
 	href?: (review: ReviewRef) => string;
 	/**
-	 * Reads the review. Defaults to `loadWatchReview`: the author's PDS, and their name and
-	 * picture from the AppView. Resolve to null when there is none to show.
+	 * Reads the review. Defaults to `loadAtmoWatchReview`: atmo.watch's public index, with the
+	 * AppView's moderation. Resolve to null when there is none to show. Viewers' browsers call it
+	 * as soon as a card is shown, so it must never contact servers the review's author controls,
+	 * such as their PDS: those could log everyone who saw the link. `loadWatchReview` reads the
+	 * PDS, for the app's own server.
 	 */
 	load?: ReviewLinkEmbedRef['load'];
 	/** Where atmo.watch is. Defaults to `https://atmo.watch`. */
@@ -31,7 +34,7 @@ const load = () => import('./ReviewLinkEmbed.svelte');
  * and the author, and leads to the review on atmo.watch. Until it has loaded, and when there is
  * nothing to show, the link stays an ordinary link.
  */
-export function reviewLinkEmbed(
+export function watchReviewLinkEmbed(
 	options: ReviewLinkEmbedOptions = {}
 ): LinkEmbed<ReviewLinkEmbedRef, ReviewCardModel> {
 	const origins = options.origins ?? [WATCH_ORIGIN];
@@ -40,7 +43,7 @@ export function reviewLinkEmbed(
 		review && {
 			...review,
 			href: options.href?.(review) ?? `${home}/profile/${review.actor}/review/${review.rkey}`,
-			load: options.load ?? loadWatchReview
+			load: options.load ?? loadAtmoWatchReview
 		};
 	return {
 		id: 'watch-review',

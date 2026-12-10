@@ -11,14 +11,19 @@ export function normalizeRating(value: unknown): number {
 	return Math.max(0, Math.min(MAX_RATING, Math.round(value)));
 }
 
+/** Between 0 and 10; anything that is not a number is 0. */
+const clamp = (rating: number) =>
+	Number.isFinite(rating) ? Math.max(0, Math.min(MAX_RATING, rating)) : 0;
+
 /** Stars out of 5, in halves: 7 → 3.5. */
 export function ratingStars(rating: number): number {
-	return Math.max(0, Math.min(MAX_RATING, rating)) / 2;
+	return clamp(rating) / 2;
 }
 
 /** For screen readers: `8 out of 10, 4 out of 5 stars`. */
 export function ratingLabel(rating: number): string {
-	return `${rating} out of 10, ${ratingStars(rating)} out of 5 stars`;
+	const value = clamp(rating);
+	return `${value} out of 10, ${value / 2} out of 5 stars`;
 }
 
 /** The rating as text: 7 → `★★★½`; empty for no rating. */

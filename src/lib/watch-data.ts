@@ -48,10 +48,10 @@ export {
 	logoUrl,
 	posterBlobUrl,
 	posterUrl,
-	profileUrl,
 	recordPoster,
 	stillUrl,
 	tmdbImageUrl,
+	tmdbProfileUrl,
 	type BackdropSize,
 	type LogoSize,
 	type PosterSize,
@@ -72,6 +72,7 @@ export {
 	type WatchLinks
 } from './watch/links.js';
 export {
+	loadAtmoWatchReview,
 	loadWatchReview,
 	reviewFromRecord,
 	type LoadReviewOptions,

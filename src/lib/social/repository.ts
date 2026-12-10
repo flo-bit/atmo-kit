@@ -8,6 +8,35 @@ export type RepositoryReadOptions = { fetch?: typeof fetch; signal?: AbortSignal
 
 const MAX_BYTES = 1_000_000;
 
+/** How long a loader that reads from other servers may take by default, in milliseconds. */
+export const READ_TIMEOUT = 3000;
+
+/**
+ * Runs `read` with a signal that aborts when `options.signal` does, or after `timeout`
+ * milliseconds (`READ_TIMEOUT` by default): a server that answers slowly, or trickles its
+ * bytes, cannot hold the caller. Requests still open when `read` settles are aborted.
+ */
+export async function withTimeout<T>(
+	options: { signal?: AbortSignal; timeout?: number },
+	read: (signal: AbortSignal) => Promise<T>
+): Promise<T> {
+	const controller = new AbortController();
+	const timer = setTimeout(
+		() => controller.abort(new DOMException('Timed out', 'TimeoutError')),
+		options.timeout ?? READ_TIMEOUT
+	);
+	const stop = () => controller.abort(options.signal?.reason);
+	if (options.signal?.aborted) stop();
+	options.signal?.addEventListener('abort', stop, { once: true });
+	try {
+		return await read(controller.signal);
+	} finally {
+		clearTimeout(timer);
+		options.signal?.removeEventListener('abort', stop);
+		controller.abort();
+	}
+}
+
 // Names that never lead to a public server.
 const LOCAL =
 	/(?:^|\.)(?:localhost|local|internal|localdomain|home\.arpa|arpa|test|invalid|example|onion|lan|intranet|corp|private)$/;

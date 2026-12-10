@@ -1,6 +1,6 @@
 import { appviewUrl, cdnUrl } from '../events/atproto-helpers.js';
 import { safeHttpUrl } from '../urls.js';
-import { didDocumentUrl, pdsOf, readJson } from '../social/repository.js';
+import { didDocumentUrl, pdsOf, readJson, withTimeout } from '../social/repository.js';
 import { TILE_COLLECTION, type TilePointer } from './pointer.js';
 
 /** What a tile's card shows when no post supplies the words: the app's, or the record's own. */
@@ -88,20 +88,7 @@ export async function loadTileCard(
 	pointer: TilePointer,
 	options: TileCardOptions = {}
 ): Promise<TileCard | null> {
-	const controller = new AbortController();
-	const timer = setTimeout(
-		() => controller.abort(new DOMException('Timed out', 'TimeoutError')),
-		options.timeout ?? 3000
-	);
-	const stop = () => controller.abort(options.signal?.reason);
-	if (options.signal?.aborted) stop();
-	options.signal?.addEventListener('abort', stop, { once: true });
-	try {
-		return await readTileCard(pointer, { ...options, signal: controller.signal });
-	} finally {
-		clearTimeout(timer);
-		options.signal?.removeEventListener('abort', stop);
-	}
+	return withTimeout(options, (signal) => readTileCard(pointer, { ...options, signal }));
 }
 
 async function readTileCard(

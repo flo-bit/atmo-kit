@@ -56,7 +56,10 @@ test('watch data helpers work on the server through the published export', () =>
 	assert.equal(review?.media.tmdbId, 603);
 });
 
-test('the watch data entry never pulls in Svelte, components or styles', () => {
+// The only packages `watch-data` may reach. Anything else (Svelte, icons, bits-ui…) needs a reason.
+const PACKAGES = new Set(['@atcute/lexicons/syntax']);
+
+test('the watch data entry never pulls in Svelte, components, styles or other packages', () => {
 	const visited = new Set();
 	function visit(url) {
 		if (visited.has(url.href)) return;
@@ -64,12 +67,13 @@ test('the watch data entry never pulls in Svelte, components or styles', () => {
 		const source = readFileSync(url, 'utf8');
 		for (const match of source.matchAll(/(?:from\s*|import\s*\(?\s*)['"]([^'"]+)['"]/g)) {
 			const specifier = match[1];
-			assert.doesNotMatch(
-				specifier,
-				/\.svelte(?:\.js)?$|\.css$|^(?:svelte|hls\.js|maplibre-gl|svelte-maplibre-gl)(?:\/|$)/,
-				`${url.pathname} imports ${specifier}`
-			);
-			if (specifier.startsWith('.') && specifier.endsWith('.js')) visit(new URL(specifier, url));
+			if (!specifier.startsWith('.')) {
+				assert.ok(PACKAGES.has(specifier), `${url.pathname} imports ${specifier}`);
+				continue;
+			}
+			assert.match(specifier, /\.js$/, `${url.pathname} imports ${specifier}`);
+			assert.doesNotMatch(specifier, /\.svelte\.js$/, `${url.pathname} imports ${specifier}`);
+			visit(new URL(specifier, url));
 		}
 	}
 	visit(new URL('../dist/watch-data.js', import.meta.url));

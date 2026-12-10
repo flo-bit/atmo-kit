@@ -4,7 +4,7 @@ import { render } from 'vitest-browser-svelte';
 import '../routes/layout.css';
 import LinkEmbed from '../lib/components/LinkEmbed.svelte';
 import type { MediaSummary, ReviewCardModel } from '../lib/watch-data.js';
-import { reviewLinkEmbed, watchLinks, type ReviewLikes } from '../lib/watch.js';
+import { watchLinks, watchReviewLinkEmbed, type ReviewLikes } from '../lib/watch.js';
 import PosterCard from '../lib/watch/PosterCard.svelte';
 import ReviewCard from '../lib/watch/ReviewCard.svelte';
 import WatchActionsFixture from './WatchActionsFixture.svelte';
@@ -245,7 +245,7 @@ describe('review link embed', () => {
 
 	it('shows the review as a card that leads to it, spoilers covered', async () => {
 		const load = vi.fn(async () => shown);
-		render(LinkEmbed, { url, embeds: [reviewLinkEmbed({ load })] });
+		render(LinkEmbed, { url, embeds: [watchReviewLinkEmbed({ load })] });
 		const link = page.getByRole('link', { name: /Film/ });
 		await expect.element(link).toHaveAttribute('href', url);
 		await expect.element(link).toHaveAttribute('target', '_blank');
@@ -266,7 +266,7 @@ describe('review link embed', () => {
 		let answer: (value: ReviewCardModel | null) => void = () => {};
 		render(LinkEmbed, {
 			url,
-			embeds: [reviewLinkEmbed({ load: () => new Promise((resolve) => (answer = resolve)) })]
+			embeds: [watchReviewLinkEmbed({ load: () => new Promise((resolve) => (answer = resolve)) })]
 		});
 		const link = page.getByRole('link', { name: url });
 		await expect.element(link).toBeVisible();
@@ -278,7 +278,7 @@ describe('review link embed', () => {
 	it('stays a link when reading fails', async () => {
 		render(LinkEmbed, {
 			url,
-			embeds: [reviewLinkEmbed({ load: async () => Promise.reject(new Error('down')) })]
+			embeds: [watchReviewLinkEmbed({ load: async () => Promise.reject(new Error('down')) })]
 		});
 		await expect.element(page.getByRole('link', { name: url })).toBeVisible();
 	});

@@ -23,20 +23,28 @@ const review = reviewFromRecord({ uri, did, value }, { handle }); // undefined f
 - `reviewFromRecord(record, author?)` makes a `ReviewCardModel`. The title is empty when the
   record does not name it: Popfeed's own records may hold only the TMDB id, and the app looks
   the title up. The poster is the record's `poster` blob from the CDN (`configureAtproto({ cdn })`),
-  else its `posterUrl`.
+  else its `posterUrl` when that is on `image.tmdb.org`; any other host is left out, so that
+  viewers never load a picture from a server the author picked.
 - Ratings are whole numbers from 1 to 10, shown as half stars; 0 is a review without a rating.
   `ratingStars`, `ratingLabel` and `starText` show them; `normalizeRating` reads one from a record.
 - Lists: `isWatchlist`, `isWatchedList`, `defaultWatchedListName`, `isFavoritesList` and
   `pickFavoritesList` (the newest of several), `FAVORITE_SLOTS`. `planFavorites` and
   `mergeItemOrder` plan the writes that change the favourite four; the app writes them.
-- Images: `posterUrl(image, size)`, `backdropUrl`, `stillUrl`, `profileUrl` and `logoUrl` give
+- Images: `posterUrl(image, size)`, `backdropUrl`, `stillUrl`, `tmdbProfileUrl` and `logoUrl` give
   `image.tmdb.org` URLs for a TMDB path, or a picture's own URL. `recordPoster(did, value)` and
   `posterBlobUrl(did, blob)` read a record's picture.
 - `mediaKey`, `slugify`, `mediaCanonicalPath`, `parseTmdbId`, `parseMediaRouteKind`,
   `toMediaRouteKind` and `yearOf` are atmo.watch's title paths and keys.
-- `loadWatchReview({ actor, rkey }, { fetch })` reads a review from its author's PDS, with
-  their name and picture from the AppView. It resolves to null for a missing review, one that is
-  not about a film or show, one without a title, and an author with a moderation label.
+- `loadAtmoWatchReview({ actor, rkey }, { fetch })` reads a review from atmo.watch's public
+  index, with like and comment counts. It works in the browser: it contacts only atmo.watch and
+  the AppView.
+- `loadWatchReview({ actor, rkey }, { fetch })` reads a review from its author's PDS. That is a
+  server the author controls, and for a `did:web` their own domain: call it on the app's server.
+- Both resolve to null for a missing review, one that is not about a film or show, one without
+  a title, and one that labels itself. Moderation fails closed: a review shows only when the
+  AppView (`configureAtproto({ appview })`) knows its author by the same DID and gives them no
+  moderation label, so a suspended account's review does not show. They throw when that could
+  not be found out, and after `timeout` (3000 ms by default).
 
 ## Links
 
@@ -84,15 +92,19 @@ and `list`; `watchLinks('')` gives atmo.watch's own paths, for use inside atmo.w
 
 ```ts
 import { defaultLinkEmbeds, setLinkEmbeds } from '@atmo-dev/kit';
-import { reviewLinkEmbed } from '@atmo-dev/kit/watch';
+import { watchReviewLinkEmbed } from '@atmo-dev/kit/watch';
 
-setLinkEmbeds({ embeds: [reviewLinkEmbed(), ...defaultLinkEmbeds] });
+setLinkEmbeds({ embeds: [watchReviewLinkEmbed(), ...defaultLinkEmbeds] });
 ```
 
-`reviewLinkEmbed()` shows links to a review on atmo.watch or Popfeed, and a line that is a
+`watchReviewLinkEmbed()` shows links to a review on atmo.watch or Popfeed, and a line that is a
 review's at-URI, as a card: poster, title, year, stars, the start of the text with spoilers
-covered, and the author. It leads to the review on atmo.watch (`href` changes that). It reads
-the review with `loadWatchReview` in the viewer's browser, so the author's PDS sees the request;
-pass `load` to read it from the app's own server or index instead. The record holds the title,
-poster and rating, so nothing is asked of TMDB. While loading, and when there is nothing to
-show, the link stays a link.
+covered, and the author. It leads to the review on atmo.watch (`href` changes that).
+
+Every viewer's browser reads the review as soon as the card is shown (in a chat, the moment the
+message arrives). So by default it reads atmo.watch's public index with `loadAtmoWatchReview`,
+and never a server the review's author controls: those could log the address of everyone who
+saw the link. The record holds the title, rating and poster, and the poster comes from the
+image CDN or TMDB's image server. Pass `load` to read from the app's own index or server
+instead, such as an endpoint that calls `loadWatchReview`, with a cache. While loading, and when
+there is nothing to show, the link stays a link.

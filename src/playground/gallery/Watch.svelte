@@ -9,7 +9,7 @@
 		RatingInput,
 		RatingSummary,
 		ReviewCard,
-		reviewLinkEmbed,
+		watchReviewLinkEmbed,
 		type ReviewCardModel,
 		type ReviewLikes
 	} from '#lib/watch.js';
@@ -47,9 +47,9 @@
 				}
 			: review;
 
-	// A review linked in a post: the card reads the fixture instead of the author's PDS.
+	// A review linked in a post: the card reads the fixture instead of atmo.watch.
 	const embeds = [
-		reviewLinkEmbed({
+		watchReviewLinkEmbed({
 			href: () => '/components/ReviewCard',
 			load: async () => reviews[1]
 		})

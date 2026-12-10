@@ -1,3 +1,4 @@
+import { isDid } from '@atcute/lexicons/syntax';
 import { cdnUrl } from '../events/atproto-helpers.js';
 import { safeHttpUrl } from '../urls.js';
 import type { MediaImage } from './types.js';
@@ -34,7 +35,8 @@ export function stillUrl(image: MediaImage | null | undefined, size: StillSize =
 	return imageUrl(image, size);
 }
 
-export function profileUrl(path: string | null | undefined, size: ProfileSize = 'h632') {
+/** A person's picture on TMDB, from its path. */
+export function tmdbProfileUrl(path: string | null | undefined, size: ProfileSize = 'h632') {
 	return path ? tmdbImageUrl(path, size) : undefined;
 }
 
@@ -42,11 +44,14 @@ export function logoUrl(path: string | null | undefined, size: LogoSize = 'w92')
 	return path ? tmdbImageUrl(path, size) : undefined;
 }
 
-/** The CID of a blob as records and indexes give it: `ref.$link`, a legacy `cid`, or JSON. */
-function blobCid(value: unknown): string | undefined {
+/**
+ * The CID of a blob as records and indexes give it: `ref.$link`, a legacy `cid`, or JSON, at
+ * most two `original`s deep (as deep as indexes nest them).
+ */
+function blobCid(value: unknown, depth = 0): string | undefined {
 	if (typeof value === 'string') {
 		try {
-			return blobCid(JSON.parse(value));
+			value = JSON.parse(value);
 		} catch {
 			return undefined;
 		}
@@ -55,12 +60,12 @@ function blobCid(value: unknown): string | undefined {
 	const blob = value as { ref?: { $link?: unknown }; cid?: unknown; original?: unknown };
 	if (typeof blob.ref?.$link === 'string') return blob.ref.$link;
 	if (typeof blob.cid === 'string') return blob.cid;
-	return blobCid(blob.original);
+	return depth < 2 ? blobCid(blob.original, depth + 1) : undefined;
 }
 
 /**
  * A poster blob of `did`'s record on Bluesky's image CDN (see `configureAtproto({ cdn })`), as
- * WebP. Undefined when the blob has no CID.
+ * WebP. Undefined when `did` is not a DID or the blob has no CID.
  */
 export function posterBlobUrl(
 	did: string,
@@ -68,19 +73,26 @@ export function posterBlobUrl(
 	preset: 'feed_thumbnail' | 'feed_fullsize' | 'avatar' | 'banner' = 'feed_thumbnail'
 ): string | undefined {
 	const cid = blobCid(blob);
-	if (!cid || !/^[a-z0-9]+$/i.test(cid)) return undefined;
+	if (!isDid(did) || !cid || !/^[a-z0-9]+$/i.test(cid)) return undefined;
 	return `${cdnUrl()}/img/${preset}/plain/${did}/${cid}@webp`;
 }
 
+/** A URL on TMDB's image server, which is where Popfeed's and atmo.watch's `posterUrl`s lead. */
+function tmdbImage(value: unknown): string | undefined {
+	const url = safeHttpUrl(value);
+	return url?.startsWith('https://image.tmdb.org/') ? url : undefined;
+}
+
 /**
- * A record's poster: its `poster` blob from the CDN, else its `posterUrl` (HTTP(S) only), else
- * null. `did` is the record's author.
+ * A record's poster: its `poster` blob from the CDN, else its `posterUrl` when that is on TMDB's
+ * image server, else null. Any other `posterUrl` is left out: viewers' browsers would load it
+ * from a server the author picked. `did` is the record's author.
  */
 export function recordPoster(
 	did: string,
 	value: { poster?: unknown; posterUrl?: unknown }
 ): MediaImage | null {
 	const url =
-		(value.poster ? posterBlobUrl(did, value.poster) : undefined) ?? safeHttpUrl(value.posterUrl);
+		(value.poster ? posterBlobUrl(did, value.poster) : undefined) ?? tmdbImage(value.posterUrl);
 	return url ? { source: 'remote', url } : null;
 }
