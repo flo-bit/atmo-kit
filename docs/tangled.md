@@ -39,29 +39,65 @@ const { repos, cursor } = await getRepos(did, { limit: 20 }, { fetch });
 const { months } = await getActivity(did, { months: 6 }, { fetch });
 ```
 
-Reads take a handle or DID and go to Tangled's API (`api.tangled.org`), the repository's knot
-for commits and files, and the author's PDS for snippet text, with the caller's `fetch` and
-`signal`; there are no built-in timeouts. Handles resolve on the AppView set with
-`configureAtproto`, and owner pictures come from its image CDN. A read resolves to `null` when
-there is nothing to show and throws `TangledError` when a server failed.
+Reads take a handle or DID and the caller's `fetch` and `signal`. A read resolves to `null`
+when there is nothing to show, and throws `TangledError` when a server failed and after its
+`timeout` (3000 ms by default, for the whole read). Handles resolve on the AppView set with
+`configureAtproto`, and owner pictures come from its image CDN.
 
 - `getRepo(owner, name)` and `getRepos(actor)`: description, language, stars, forks, open
   issues and pull requests where Tangled has them, and `source` for a fork (another Tangled
-  repository, or a git URL elsewhere). One request each, after the handle.
+  repository, or an address elsewhere). A page of `getRepos` can be shorter than `limit`, as
+  private repositories are left out: read on while there is a `cursor`.
 - `getIssue(owner, name, number)`: an issue or pull request (`kind`), with `state` `open`,
-  `closed`, `completed` (an issue closed as done) or `merged`, author and comment count.
-- `getCommit(owner, name, hash)` and `getFile(owner, name, ref, path, lines?)`, from the knot.
-  Files show at most 400 lines; binary files and files over 1 MB show nothing.
+  `closed`, `completed` (an issue closed as done), `merged` or `unknown`, author and comment
+  count.
+- `getCommit(owner, name, hash)` and `getFile(owner, name, ref, path, lines?)`.
 - `getSnippet(actor, rkey)` reads both record forms: the current `org.tangled.snippet.string`
-  (text in a blob) and the older `sh.tangled.string` (text inline). The current form wins.
-  Tangled's API also shows older snippets in the current form, but their blob is not on the
-  PDS; then the older record is read.
+  (text in a blob) and the older `sh.tangled.string` (text inline), which Tangled's API lists
+  in the current form.
 - `getActivity(actor, { months })`: per UTC month, commits and the busiest repositories,
   repositories created or forked, issues and pull requests opened.
 - `readTangledLink(link)` reads whatever a parsed link shows.
 
-In the browser, handle and repository lookups are shared between embeds for five minutes; on
-the server every call fetches.
+Files and snippets keep at most 400 lines and 64 KB (`MAX_CODE_LINES`, `MAX_CODE_BYTES`) and
+cut lines over 1000 characters, ending them in `…`; `truncated` says when they did. Binary
+files and files over 1 MB show nothing.
+
+In the browser, handle, repository and profile lookups are shared between embeds for five
+minutes; on the server every call fetches.
+
+### Moderation
+
+A read shows nothing (`null`, or an empty list) unless the AppView knows the accounts it shows
+(a repository's owner, an issue's author, a snippet's author) and gives them no moderation
+label. Taken-down accounts are missing from the AppView, so they show nothing either. When the
+AppView cannot say, the read throws. A fork's source keeps only its DID when its owner is
+hidden. Snippets show only when Tangled's API lists them, so whatever Tangled takes down is
+not shown.
+
+### Where reads go
+
+Everything goes to Tangled's API (`api.tangled.org`) and the AppView, except:
+
+- a commit linked by a short hash: only the repository's knot finds it (a full hash goes
+  through the API);
+- a snippet's text: it is on the author's PDS, found through their DID document (on
+  `plc.directory`, or the author's own host for a `did:web`).
+
+Whoever runs a knot or PDS sees who reads from it. So reads contact only those Tangled and
+Bluesky run, unless `hosts` says otherwise: knots on `*.tangled.sh`, PDSes on
+`*.host.bsky.network` and `tngl.sh` (`isTangledHost`). A read that needs another throws
+`TangledHostError`; read it again with `hosts: 'any'` (any public HTTPS host) after a click or
+on the app's server, or pass a function of the origin. Nothing but Tangled's API and the
+AppView is contacted for a snippet before the API has listed it.
+
+File text comes through `org.tangled.temp.git.getBlob`, as tangled.org's own raw links do, and
+full-hash commits through `org.tangled.temp.git.listCommits`. Their namespace is `temp`:
+Tangled may still change them.
+
+On a server, the same caution applies as for [mini-apps](tiles.md): knots, PDSes and `did:web`
+hosts are named in links and records, and only public HTTPS host names are contacted, but a
+public name can still resolve to a private address.
 
 ## Link embeds
 
@@ -70,7 +106,10 @@ import { defaultLinkEmbeds, setLinkEmbeds } from '@atmo-dev/kit';
 import { tangledLinkEmbeds } from '@atmo-dev/kit/tangled';
 
 setLinkEmbeds(() => ({
-	embeds: [...tangledLinkEmbeds({ write, viewer: session?.did }), ...defaultLinkEmbeds]
+	embeds: [
+		...tangledLinkEmbeds(session ? { write, viewer: session.did } : {}),
+		...defaultLinkEmbeds
+	]
 }));
 ```
 
@@ -79,16 +118,30 @@ Repositories, issues, pull requests, commits, lines of a file and snippets becom
 `tangled-snippet`). Each component loads with the first such link and reads when it is shown;
 until then, and when there is nothing to show, the link stays as written. With `clickToLoad`
 they wait for their Load button. `compact` (a chat) shows fewer lines of code and no
-repository description. Their `data` loads them ahead with `loadLinkEmbedData`.
+repository description. Their `data` loads them ahead with `loadLinkEmbedData`; on the server
+it reads from any public host.
 
-Code is highlighted like article code blocks, by file name, once the grammar has loaded.
+A link that needs a knot or PDS `hosts` leaves out (default `'tangled'`) shows a Load button of
+its own and reads after the click. In chats, where anyone can post a link, consider
+`clickToLoad` for the cards that read the most and show the linked text:
+
+```ts
+const reads = new Set(['tangled-commit', 'tangled-file', 'tangled-snippet']);
+setLinkEmbeds(() => ({ embeds, clickToLoad: (embed) => reads.has(embed.id) }));
+```
+
+Code is highlighted like article code blocks, by file name, once the grammar has loaded; code
+over 32,000 characters stays plain. A file cut short says which lines it shows.
 
 ## Stars
 
-With `write`, repository cards get a Star button. The writer is the app's, like
-Streamplace's: `create(collection, record)` resolves with the new record's URI, `delete(uri)`
-removes one, and both reject when nobody is signed in. Pass `viewer` (the signed-in DID) so
-the button finds an earlier star. A star shows at once and is taken back when the write fails.
+With both `write` and `viewer` (the signed-in DID), repository cards get a Star button; leave
+both out while nobody is signed in. The writer is the app's, like Streamplace's:
+`create(collection, record)` resolves with the new record's URI, and `delete(uri)` removes one.
+The button looks up the viewer's star first and stays disabled until it knows; when the lookup
+fails, a click looks again before it writes, so a repository is never starred twice. Every
+button on the page shares what it knows about a star. A star shows at once and is taken back,
+with a message, when the write fails.
 
 ```ts
 import { starRecord, starRepo, unstarRepo, getStar } from '@atmo-dev/kit/tangled-data';
@@ -107,7 +160,7 @@ Pass a function to `setLinkEmbeds` so that the embeds follow sign-in.
 <script lang="ts">
 	import { TangledActivity, TangledRepoList } from '@atmo-dev/kit/tangled';
 
-	// `repos` from getRepos(did), `months` from getActivity(did), e.g. in a load.
+	// `repos` from getRepos(did), `months` from getActivity(did) (a TangledActivityResult).
 	let { repos, months, write, viewer } = $props();
 </script>
 
@@ -116,7 +169,7 @@ Pass a function to `setLinkEmbeds` so that the embeds follow sign-in.
 ```
 
 - `TangledRepoCard`: owner picture and handle (`owner={false}` leaves them out), description,
-  language, counts, fork source, Star button.
+  language, counts, fork source, Star button (with `write` and `viewer`).
 - `TangledIssueCard`, `TangledCommitCard`: what the embeds show.
 - `TangledCode`: highlighted code with a copy button; `start` numbers the lines, `maxLines`
   folds the rest behind a button.
