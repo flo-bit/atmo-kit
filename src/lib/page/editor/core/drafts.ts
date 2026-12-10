@@ -1,0 +1,430 @@
+/**
+ * Drafts and conflicts (spec §4.3, E4e).
+ *
+ * - **Drafts** survive a reload, per device, through `host.drafts`. One draft per page (and one
+ *   for the site record), keyed by `did` and record key, holding the **base CID** the edits
+ *   started from and the **commands** that made them, plus the resulting value for display.
+ * - **Opening:** a draft whose base CID still matches the stored record is applied (its commands
+ *   replayed, or its value restored). A draft whose base no longer matches is **stale**: the page
+ *   opens as stored, and the draft is offered for "Reapply your changes".
+ * - **A failed swap** (conflict) offers two choices, no per-node merge:
+ *   - **Reload:** the edits are kept as per-page drafts; the site is read again; each page with a
+ *     draft offers Reapply, which replays the page's commands onto the new version. A command whose
+ *     target is gone is dropped and listed.
+ *   - **Overwrite:** saves again with `swapRecord` set to the CIDs just read.
+ *
+ * Commands are what is stored, not a merge: a reapplied draft is the same edits on the new
+ * version, and anything it can't find is reported, never guessed.
+ */
+import type { DraftStore, PageHost } from '../../types/host.js';
+import type { PageDocument, SiteRecord, PageRecordValue } from '../../types/records.js';
+import type { SaveResult } from '../../types/save.js';
+import { applyCommand } from './commands.js';
+import type { CorePageEditor } from './editor.js';
+import type { CommandCall, CommandName } from './types.js';
+
+type Data = Record<string, unknown>;
+
+const SITE = 'page.atmo.site';
+const PAGE = 'page.atmo.page';
+const VERSION = 1;
+
+/** What one record's draft holds. */
+export interface RecordDraft {
+	v: typeof VERSION;
+	did: string;
+	/** `page.atmo.page` record key, or `self` for the site record. */
+	rkey: string;
+	collection: typeof SITE | typeof PAGE;
+	/** The CID the edits started from; null for a record that was not stored yet. */
+	base: string | null;
+	/** The commands that made the edits, in order. Replayed by Reapply. */
+	calls: CommandCall[];
+	/** The record as the edits left it (a page that is new has nothing to replay onto). */
+	value: Data;
+	/** ISO time of the last edit. */
+	at: string;
+}
+
+/** The key a draft is stored under. */
+export const draftKey = (did: string, collection: string, rkey: string) =>
+	`page.atmo.draft:${did}:${collection === SITE ? 'site' : 'page'}:${rkey}`;
+
+/** The draft index: which drafts exist for a site (the store has no listing). */
+const indexKey = (did: string) => `page.atmo.draft:${did}:index`;
+
+/** The record(s) a command touches, for filing it with the right draft. */
+export function recordsOf(call: CommandCall): { collection: string; rkey: string }[] {
+	const args = call.args as Data;
+	switch (call.name as CommandName) {
+		case 'setHome':
+		case 'setNavigation':
+		case 'setSite':
+			return [{ collection: SITE, rkey: 'self' }];
+		case 'setTheme':
+			return [
+				typeof args.page === 'string'
+					? { collection: PAGE, rkey: args.page }
+					: { collection: SITE, rkey: 'self' }
+			];
+		case 'addPage':
+		case 'removePage':
+		case 'restorePage':
+		case 'setPage':
+			return [{ collection: PAGE, rkey: String(args.rkey) }];
+		case 'moveNode':
+			return [
+				{ collection: PAGE, rkey: String(args.page) },
+				...(typeof args.toPage === 'string' && args.toPage !== args.page
+					? [{ collection: PAGE, rkey: args.toPage }]
+					: [])
+			];
+		default:
+			return [{ collection: PAGE, rkey: String(args.page) }];
+	}
+}
+
+/**
+ * Keeps per-record drafts in `host.drafts` while the person edits, and clears them when a save
+ * stores the records. Pass `track` as `createPageEditor`'s `onCommand`.
+ */
+export interface DraftKeeper {
+	/** Records a command that applied (`createPageEditor({ onCommand: keeper.track })`). */
+	track(call: CommandCall, doc: PageDocument): void;
+	/** Writes pending drafts to the store; resolves when written. */
+	flush(): Promise<void>;
+	/** After a save: drops drafts of records now stored (base = the saved CID, value unchanged). */
+	saved(doc: PageDocument): Promise<void>;
+	/** Every draft of this site in the store. */
+	list(): Promise<RecordDraft[]>;
+	/** Forgets one draft (after Reapply, or when the person discards it). */
+	discard(collection: string, rkey: string): Promise<void>;
+	/** New bases after a reload: drafts made from here on start from these CIDs. */
+	rebase(doc: PageDocument): void;
+}
+
+/** A `DraftStore` in memory: drafts survive a Reload in this editor, not a page reload. */
+export function memoryDraftStore(): DraftStore {
+	const data = new Map<string, unknown>();
+	return {
+		get: async (key) => structuredClone(data.get(key)),
+		set: async (key, value) => void data.set(key, structuredClone(value)),
+		delete: async (key) => void data.delete(key)
+	};
+}
+
+export function createDraftKeeper(
+	given: DraftStore | undefined,
+	start: PageDocument,
+	opts: { now?: () => string } = {}
+): DraftKeeper {
+	// Without `host.drafts`, drafts are kept in memory so a Reload after a conflict keeps the edits.
+	const store: DraftStore = given ?? memoryDraftStore();
+	const now = opts.now ?? (() => new Date().toISOString());
+	const did = start.did;
+	/** Base CIDs as loaded; a record's base never changes while its draft is open. */
+	const bases = new Map<string, string | null>();
+	const keyOf = (collection: string, rkey: string) => `${collection}/${rkey}`;
+	const baseOf = (doc: PageDocument, collection: string, rkey: string): string | null => {
+		const key = keyOf(collection, rkey);
+		if (!bases.has(key)) {
+			bases.set(
+				key,
+				collection === SITE ? doc.site.cid : (doc.pages.find((p) => p.rkey === rkey)?.cid ?? null)
+			);
+		}
+		return bases.get(key)!;
+	};
+	for (const page of start.pages) baseOf(start, PAGE, page.rkey);
+	baseOf(start, SITE, 'self');
+
+	const pending = new Map<string, RecordDraft>();
+	let writing: Promise<void> = Promise.resolve();
+	let scheduled = false;
+	const setBases = (doc: PageDocument) => {
+		bases.clear();
+		for (const page of doc.pages) bases.set(keyOf(PAGE, page.rkey), page.cid);
+		bases.set(keyOf(SITE, 'self'), doc.site.cid);
+	};
+
+	const read = async <T>(key: string): Promise<T | undefined> => {
+		try {
+			return (await store?.get(key)) as T | undefined;
+		} catch {
+			return undefined;
+		}
+	};
+
+	async function writeIndex(add: string[], remove: string[]) {
+		if (!store) return;
+		const index = new Set((await read<string[]>(indexKey(did))) ?? []);
+		for (const key of add) index.add(key);
+		for (const key of remove) index.delete(key);
+		await store.set(indexKey(did), [...index]);
+	}
+
+	const keeper: DraftKeeper = {
+		rebase(doc) {
+			setBases(doc);
+			pending.clear();
+		},
+		track(call, doc) {
+			for (const { collection, rkey } of recordsOf(call)) {
+				const key = draftKey(did, collection, rkey);
+				const existing = pending.get(key);
+				const value =
+					collection === SITE
+						? (doc.site.value as unknown as Data)
+						: (doc.pages.find((page) => page.rkey === rkey)?.value as unknown as Data);
+				pending.set(key, {
+					v: VERSION,
+					did,
+					rkey,
+					collection: collection as RecordDraft['collection'],
+					base: baseOf(doc, collection, rkey),
+					calls: [...(existing?.calls ?? []), structuredClone(call)],
+					value: structuredClone(value ?? null) as Data,
+					at: now()
+				});
+			}
+			// Written soon after, once per burst of commands.
+			if (store && !scheduled) {
+				scheduled = true;
+				queueMicrotask(() => {
+					scheduled = false;
+					void keeper.flush();
+				});
+			}
+		},
+		async flush() {
+			if (!store || !pending.size) return writing;
+			const batch = [...pending.entries()];
+			writing = writing.then(async () => {
+				for (const [key, draft] of batch) {
+					const stored = await read<RecordDraft>(key);
+					// Continue a draft from an earlier session on the same base.
+					const calls =
+						stored && stored.base === draft.base && stored !== draft
+							? mergeCalls(stored.calls, draft.calls)
+							: draft.calls;
+					await store.set(key, { ...draft, calls });
+				}
+				await writeIndex(
+					batch.map(([key]) => key),
+					[]
+				);
+			});
+			pending.clear();
+			return writing;
+		},
+		async saved(doc) {
+			await writing;
+			const drop: string[] = [];
+			for (const key of (await read<string[]>(indexKey(did))) ?? []) {
+				const draft = await read<RecordDraft>(key);
+				if (!draft) {
+					drop.push(key);
+					continue;
+				}
+				const record =
+					draft.collection === SITE ? doc.site : doc.pages.find((page) => page.rkey === draft.rkey);
+				const gone = draft.collection === PAGE && !record;
+				if (gone || (record && sameBody(record.value, draft.value))) {
+					await store?.delete(key);
+					drop.push(key);
+				}
+			}
+			// New bases from here on.
+			setBases(doc);
+			pending.clear();
+			await writeIndex([], drop);
+		},
+		async list() {
+			await writing;
+			const out: RecordDraft[] = [];
+			for (const key of (await read<string[]>(indexKey(did))) ?? []) {
+				const draft = await read<RecordDraft>(key);
+				if (draft?.v === VERSION && draft.did === did) out.push(draft);
+			}
+			return out;
+		},
+		async discard(collection, rkey) {
+			await writing;
+			const key = draftKey(did, collection, rkey);
+			pending.delete(key);
+			await store?.delete(key);
+			await writeIndex([], [key]);
+		}
+	};
+	return keeper;
+}
+
+/** Same record body, `updatedAt` aside (the save stamps it). */
+function sameBody(a: unknown, b: unknown): boolean {
+	const strip = (value: unknown) => {
+		const { updatedAt: _u, ...rest } = (value ?? {}) as Data;
+		void _u;
+		return JSON.stringify(rest);
+	};
+	return strip(a) === strip(b);
+}
+
+/** Calls of two sessions on the same base, the later appended. */
+const mergeCalls = (earlier: CommandCall[], later: CommandCall[]) =>
+	later.length >= earlier.length &&
+	JSON.stringify(later.slice(0, earlier.length)) === JSON.stringify(earlier)
+		? later
+		: [...earlier, ...later];
+
+// ---------------------------------------------------------------------------------------------
+// Opening with drafts
+
+export interface DraftState {
+	/** The document with every current draft applied. */
+	doc: PageDocument;
+	/** Drafts applied: their base matched the stored record. */
+	applied: RecordDraft[];
+	/** Drafts whose base no longer matches: offered as "Reapply your changes". */
+	stale: RecordDraft[];
+}
+
+/**
+ * The stored document with its drafts: a draft on the current base is replayed (so it undoes like
+ * fresh edits would not; its result equals its stored value), a stale one is left for Reapply.
+ */
+export function openWithDrafts(doc: PageDocument, drafts: readonly RecordDraft[]): DraftState {
+	let current = doc;
+	const applied: RecordDraft[] = [];
+	const stale: RecordDraft[] = [];
+	for (const draft of drafts) {
+		if (draft.did !== doc.did) continue;
+		const record =
+			draft.collection === SITE ? doc.site : doc.pages.find((page) => page.rkey === draft.rkey);
+		const cid = record ? record.cid : null;
+		if (cid !== draft.base) {
+			stale.push(draft);
+			continue;
+		}
+		const { doc: next, dropped } = replay(current, draft.calls, draft);
+		if (dropped.length) {
+			stale.push(draft);
+			continue;
+		}
+		current = next;
+		applied.push(draft);
+	}
+	return { doc: current, applied, stale };
+}
+
+/** Replays a draft's calls; calls that no longer apply are dropped and listed. */
+export function replay(
+	doc: PageDocument,
+	calls: readonly CommandCall[],
+	draft?: Pick<RecordDraft, 'collection' | 'rkey'>
+): { doc: PageDocument; applied: CommandCall[]; dropped: { call: CommandCall; reason: string }[] } {
+	let current = doc;
+	const applied: CommandCall[] = [];
+	const dropped: { call: CommandCall; reason: string }[] = [];
+	for (const call of calls) {
+		// A call filed with several records (a move across pages) runs once, with the first.
+		if (draft) {
+			const first = recordsOf(call)[0];
+			if (first.collection !== draft.collection || first.rkey !== draft.rkey) continue;
+		}
+		const outcome = applyCommand(current, call.name, call.args as never);
+		if ('error' in outcome) {
+			dropped.push({ call, reason: outcome.error.message });
+			continue;
+		}
+		current = outcome.doc;
+		applied.push(call);
+	}
+	return { doc: current, applied, dropped };
+}
+
+// ---------------------------------------------------------------------------------------------
+// Conflicts
+
+/** What Reapply did on one page: the commands that went in and the ones whose target was gone. */
+export interface ReapplyResult {
+	applied: CommandCall[];
+	dropped: { call: CommandCall; reason: string }[];
+}
+
+/**
+ * Reapplies a stale draft onto the editor's current document, as one undo step, then forgets the
+ * draft. Commands whose target is gone are dropped and listed (spec §4.3 risk 8: a merge in
+ * disguise, so it reports instead of guessing).
+ */
+export async function reapplyDraft(
+	editor: CorePageEditor,
+	keeper: DraftKeeper,
+	draft: RecordDraft
+): Promise<ReapplyResult> {
+	const { applied, dropped } = replay(editor.get().doc, draft.calls, draft);
+	if (applied.length) editor.runAll(applied);
+	await keeper.discard(draft.collection, draft.rkey);
+	return { applied, dropped };
+}
+
+/** The CIDs to swap on for Overwrite: what the repository holds now, for every record the save writes. */
+export async function currentCids(
+	host: Pick<PageHost, 'repo'>,
+	doc: PageDocument
+): Promise<Record<string, string | null>> {
+	const out: Record<string, string | null> = {};
+	const read = async (collection: string, rkey: string) =>
+		(await host.repo.getRecord(doc.did, collection, rkey))?.cid ?? null;
+	out[`${SITE}/self`] = await read(SITE, 'self');
+	for (const page of doc.pages) out[`${PAGE}/${page.rkey}`] = await read(PAGE, page.rkey);
+	for (const gone of doc.deleted) out[`${PAGE}/${gone.rkey}`] = await read(PAGE, gone.rkey);
+	return out;
+}
+
+/**
+ * **Overwrite:** saves the editor's document over whatever the repository has now: reads the
+ * current CIDs and swaps on them. Replaces the other version; never merges.
+ */
+export async function overwrite(editor: CorePageEditor): Promise<SaveResult> {
+	const swapTo = await currentCids(editor.host, editor.get().doc);
+	return editor.saveWith({ swapTo });
+}
+
+/**
+ * Applies the drafts that are still on their base to the editor's document, through `runAll` (so
+ * they are unsaved edits, and undoable), and returns the stale ones for Reapply.
+ */
+export function applyDrafts(
+	editor: CorePageEditor,
+	drafts: readonly RecordDraft[]
+): { applied: RecordDraft[]; stale: RecordDraft[] } {
+	const { applied, stale } = openWithDrafts(editor.get().doc, drafts);
+	for (const draft of applied) {
+		const own = draft.calls.filter((call) => {
+			const first = recordsOf(call)[0];
+			return first.collection === draft.collection && first.rkey === draft.rkey;
+		});
+		if (own.length) editor.runAll(own);
+	}
+	return { applied, stale };
+}
+
+/**
+ * **Reload:** keeps the edits as per-page drafts, reads the site again (`load`), opens it in the
+ * editor, and applies the drafts that are still on their base. Drafts whose base changed come back
+ * as `stale`, to offer Reapply page by page.
+ */
+export async function reload(
+	editor: CorePageEditor,
+	keeper: DraftKeeper,
+	load: () => Promise<PageDocument>
+): Promise<{ applied: RecordDraft[]; stale: RecordDraft[] }> {
+	await keeper.flush();
+	const drafts = await keeper.list();
+	const fresh = await load();
+	keeper.rebase(fresh);
+	editor.reset(fresh);
+	return applyDrafts(editor, drafts);
+}
+
+export type { SiteRecord, PageRecordValue };

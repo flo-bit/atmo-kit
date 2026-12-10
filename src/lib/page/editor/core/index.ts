@@ -31,6 +31,7 @@ export {
 	CHANGED_ELSEWHERE,
 	hasUnsent,
 	isMigrated,
+	isChanged,
 	markStored,
 	saveSite,
 	type RepoIO,
@@ -138,3 +139,20 @@ export {
 	type LayoutMode
 } from './grid.js';
 export * from './edit/index.js';
+export {
+	applyDrafts,
+	createDraftKeeper,
+	currentCids,
+	draftKey,
+	memoryDraftStore,
+	openWithDrafts,
+	overwrite,
+	reapplyDraft,
+	recordsOf,
+	reload,
+	replay,
+	type DraftKeeper,
+	type DraftState,
+	type ReapplyResult,
+	type RecordDraft
+} from './drafts.js';

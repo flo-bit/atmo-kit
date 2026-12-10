@@ -19,6 +19,16 @@ import { pageOf } from './doc.js';
 import { fixGridFor } from './grid.js';
 import { saveDocument, writeBlock, type SaveDocumentOptions } from './document-save.js';
 import { hasUnsent, isMigrated, markStored } from './save.js';
+import {
+	applyDrafts,
+	createDraftKeeper,
+	overwrite as overwriteWith,
+	reapplyDraft,
+	reload as reloadWith,
+	type DraftKeeper,
+	type ReapplyResult,
+	type RecordDraft
+} from './drafts.js';
 import type {
 	CommandCall,
 	CommandName,
@@ -66,6 +76,24 @@ export interface CorePageEditor extends PageEditor {
 	saveWith(options: SaveDocumentOptions): Promise<SaveResult>;
 	/** Whether the host lets this viewer save (checked on open and before each save). */
 	refreshWritable(): Promise<boolean>;
+	/** Per-page drafts in `host.drafts` (E4e). Without it they are kept in memory: they survive a Reload, not a page reload. */
+	readonly drafts: DraftKeeper;
+	/** After a conflict: save over the other version, swapping on the CIDs the repository has now. */
+	overwrite(): Promise<SaveResult>;
+	/**
+	 * After a conflict: keep the edits as drafts, read the site again with `load`, and apply the
+	 * drafts still on their base. Returns the stale ones, to offer "Reapply your changes".
+	 */
+	reload(
+		load: () => Promise<PageDocument>
+	): Promise<{ applied: RecordDraft[]; stale: RecordDraft[] }>;
+	/** Replays a stale draft onto the current version as one undo step; lists what was dropped. */
+	reapply(draft: RecordDraft): Promise<ReapplyResult>;
+	/**
+	 * On open: applies this site's drafts that are still on their base (as unsaved, undoable edits)
+	 * and returns the stale ones, to offer "Reapply your changes".
+	 */
+	restoreDrafts(): Promise<{ applied: RecordDraft[]; stale: RecordDraft[] }>;
 }
 
 /** The card types of a host registry as the commands need them. */
@@ -108,6 +136,8 @@ export function createPageEditor(
 	let lastSave: SaveResult | undefined;
 	let last: { key?: string; at: number } | null = null;
 	const listeners = new Set<(snapshot: EditorSnapshot) => void>();
+
+	const keeper = createDraftKeeper(host.drafts, initial);
 
 	let snapshot = make();
 	function make(): EditorSnapshot {
@@ -179,6 +209,7 @@ export function createPageEditor(
 			doc = outcome.doc;
 			if (saving) during.push((lastCall = { name, args } as CommandCall));
 			else lastCall = undefined;
+			keeper.track({ name, args } as CommandCall, doc);
 			options.onCommand?.({ name, args } as CommandCall, doc);
 		}
 		return outcome;
@@ -340,6 +371,7 @@ export function createPageEditor(
 							: replayed.doc;
 				base = saved;
 				if (doc !== saved) result.pending = true;
+				if (!result.error) await keeper.saved(saved);
 			}
 			if (result.error?.kind === 'blocked') writable = false;
 			lastSave = result;
@@ -363,6 +395,11 @@ export function createPageEditor(
 			lastSave = undefined;
 			emit();
 		},
+		drafts: keeper,
+		overwrite: () => overwriteWith(editor),
+		reload: (load) => reloadWith(editor, keeper, load),
+		reapply: (draft) => reapplyDraft(editor, keeper, draft),
+		restoreDrafts: async () => applyDrafts(editor, await keeper.list()),
 		freeId(page) {
 			return freeNodeId(pageOf(doc, page)?.value ?? {}, 'node');
 		}

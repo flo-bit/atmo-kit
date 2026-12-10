@@ -185,6 +185,31 @@ Settings are Blento's card vocabulary (`cardData`), so its settings components k
 `write` never sets `id`, `placement` or the look (`label`, `style.surface`, `style.color`): those
 are the core's. `level: 'look'` types (lists, groups, documents, feeds) have no `write`.
 
+## Drafts and conflicts
+
+Unsaved edits are kept per page in `host.drafts` (IndexedDB in a browser), keyed by the site's DID
+and the record key, with the CID they started from and the commands that made them. A save drops
+the drafts of what it stored.
+
+```ts
+const editor = createPageEditor(host, await load());
+const { stale } = await editor.restoreDrafts(); // drafts on their base are applied as unsaved edits
+
+const result = await editor.save();
+if (result.error?.kind === 'conflict') {
+	// Reload: read the site again; drafts on their base come back, the rest are stale.
+	const { stale } = await editor.reload(load);
+	for (const draft of stale) {
+		const { dropped } = await editor.reapply(draft); // "Reapply your changes"; dropped: targets that are gone
+	}
+	// …or Overwrite: save over the other version, swapping on the CIDs read now.
+	await editor.overwrite();
+}
+```
+
+No per-node merge: Reapply replays the page's commands onto the new version and lists those whose
+target is gone. Without `host.drafts`, drafts live in memory: Reload keeps them, a page reload does not.
+
 ## For host endpoints
 
 | Export                                                      | What                                                                                                                    |

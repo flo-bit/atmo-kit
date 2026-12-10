@@ -70,7 +70,9 @@ export const isMigrated = (doc: PageDocument) => doc.site.cid !== null;
 
 /**
  * What a record looked like at a CID: the body without `updatedAt`. A CID names one body, so this
- * holds for every document that has the record at that CID (another tab, an undo snapshot).
+ * holds for every document that has the record at that CID (another tab, an undo snapshot). It is
+ * module-level, so shared by every editor in one JS context (a server too); that never misjudges a
+ * record, since two documents cannot hold different bodies under one CID.
  *
  * Decision (E2): keyed by CID, not by record object as in Blento, so it survives the immutable
  * snapshots of the E4 editor.
@@ -102,6 +104,9 @@ export function markStored(doc: PageDocument): void {
 
 const changed = (record: StoredRecord<unknown>) =>
 	!record.cid || stored.get(record.cid) !== body(record.value);
+
+/** Whether a record differs from what it was at its CID (or has none): the save would write it. */
+export const isChanged = changed;
 
 /**
  * Whether a stored site holds edits the repository does not have: a record that differs from
