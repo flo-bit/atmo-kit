@@ -82,6 +82,10 @@ applyCardEdit(node, { type: open, before: open.read(node), after: next, did, pag
 | `applyCardEdit(node, edit)`          | Writes the difference between two settings into the node; unknown fields stay. Returns the tasks to drop and add    |
 | `readCard(node, ctx)`                | The kind, legacy card type and settings of a node                                                                   |
 
+For a renderer, `@atmo-dev/kit/page-cards/match` has `matchCard(node)` (kind, legacy card type,
+settings and level) and `readCard` without the card types' writes: about 6 KB gzipped, where
+`matchCoreCard` from this entry also pulls in the drawing renderer (about 29 KB).
+
 Settings are Blento's card vocabulary (`cardData`), so its settings components keep working.
 `write` never sets `id`, `placement` or the look (`label`, `style.surface`, `style.color`): those
 are the core's. `level: 'look'` types (lists, groups, documents, feeds) have no `write`.

@@ -25,3 +25,4 @@ export {
 export { drawingBlob, drawingSvg } from './drawing.js';
 export { URL_HANDLERS } from './urls.js';
 export { detectPlatform, platformHex, PLATFORM_HEX } from '../platforms.js';
+export { KIND_LEVELS, matchCard, type CardMatchInfo } from './match.js';

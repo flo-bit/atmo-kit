@@ -161,6 +161,10 @@
 			"types": "./dist/page/sources/index.d.ts",
 			"default": "./dist/page/sources/index.js"
 		},
+		"./page-cards/match": {
+			"types": "./dist/page/cards/pure/match.d.ts",
+			"default": "./dist/page/cards/pure/match.js"
+		},
 		"./page-editor/core": {
 			"types": "./dist/page/editor/core/index.d.ts",
 			"default": "./dist/page/editor/core/index.js"

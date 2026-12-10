@@ -58,6 +58,7 @@ gallery shows every public component and links to individual interactive example
 | `@atmo-dev/kit/page-theme`       | page.atmo themes, font stylesheets in `page-theme/fonts/`; see [Page themes](page-theme.md)                 |
 | `@atmo-dev/kit/page`             | page.atmo format: lexicons, types, validation, record checks, builders, routing; see [Page format](page.md) |
 | `@atmo-dev/kit/page-sources`     | page.atmo sources: resolve inputs and lists, cache, deps, `fetchJson`; see [Page sources](page-sources.md)  |
+| `@atmo-dev/kit/page-cards/match` | page.atmo card matching for renderers: `matchCard`, `readCard`; no writes or drawing code                   |
 | `@atmo-dev/kit/page-editor/core` | Headless page editor: save pipeline, host gates, pure card halves; see [Page editor core](page-editor.md)   |
 | `@atmo-dev/kit/page.css`         | Tailwind sources for page code; import after `theme.css` in apps that show pages                            |
 | `@atmo-dev/kit/theme.css`        | Theme, fonts, Tailwind sources (without page code)                                                          |
