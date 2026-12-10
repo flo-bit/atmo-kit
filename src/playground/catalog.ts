@@ -10,7 +10,8 @@ export type CatalogGroup = {
 		| '@atmo-dev/kit/articles'
 		| '@atmo-dev/kit/groups'
 		| '@atmo-dev/kit/streamplace'
-		| '@atmo-dev/kit/tiles';
+		| '@atmo-dev/kit/tiles'
+		| '@atmo-dev/kit/watch';
 	guide?: string;
 	example?: {
 		href: '/' | '/examples' | '/navigation' | '/login' | '/legal' | '/data';
@@ -32,6 +33,10 @@ function article(name: string, description: string) {
 
 function group(name: string, description: string) {
 	return component(name, description, `groups/${name}.svelte`);
+}
+
+function watch(name: string, description: string) {
+	return component(name, description, `watch/${name}.svelte`);
 }
 
 export const catalog: CatalogGroup[] = [
@@ -368,6 +373,22 @@ export const catalog: CatalogGroup[] = [
 				'A DASL web tile: its card, and the tile running in place or over the page.',
 				'tiles/TilePlayer.svelte'
 			)
+		]
+	},
+	{
+		id: 'watch',
+		title: 'Films and shows',
+		entry: '@atmo-dev/kit/watch',
+		guide: 'watch.md',
+		components: [
+			watch('Rating', 'A 1–10 rating as half stars.'),
+			watch('RatingInput', 'Picking a rating in half stars.'),
+			watch('RatingSummary', 'The average rating with its spread, and friends’ average.'),
+			watch('PosterPlaceholder', 'Title and year where a poster is missing.'),
+			watch('PosterCard', 'A poster leading to its title, with optional stars and actions.'),
+			watch('PosterGrid', 'Posters in a grid.'),
+			watch('ReviewCard', 'A review: poster, author, stars, text, spoilers and likes.'),
+			watch('ListCard', 'A list as a strip of posters with its name and size.')
 		]
 	}
 ];

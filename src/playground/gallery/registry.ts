@@ -144,6 +144,19 @@ export const demoGroups: DemoGroup[] = [
 	{
 		names: ['TilePlayer'],
 		load: () => import('./Tiles.svelte')
+	},
+	{
+		names: [
+			'Rating',
+			'RatingInput',
+			'RatingSummary',
+			'PosterPlaceholder',
+			'PosterCard',
+			'PosterGrid',
+			'ReviewCard',
+			'ListCard'
+		],
+		load: () => import('./Watch.svelte')
 	}
 ];
 
