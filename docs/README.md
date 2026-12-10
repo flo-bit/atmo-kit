@@ -22,6 +22,7 @@ gallery shows every public component and links to individual interactive example
 | [Safe URLs](urls.md)                           | Link validation and security boundaries                   |
 | [Notifications](notifications.md)              | Notification list, per-category settings, push toggle     |
 | [Legal pages](legal.md)                        | Documents, footer links, draft authoring and review       |
+| [Page format](page.md)                         | page.atmo records: validation, checks, builders, routing  |
 | [Page themes](page-theme.md)                   | page.atmo themes: presets, ramps, fonts, CSS variables    |
 | [Data label](data-label.md)                    | What an app saves, where, and who can see it              |
 | [Reporting](reporting.md)                      | Report form, submission callback, email fallback          |
@@ -29,34 +30,34 @@ gallery shows every public component and links to individual interactive example
 
 ## Entry points
 
-| Import                           | Contents                                                                                            |
-| -------------------------------- | --------------------------------------------------------------------------------------------------- |
-| `@atmo-dev/kit`                  | General Svelte components and shared helpers                                                        |
-| `@atmo-dev/kit/events`           | Event components and event-data exports; not in the main entry                                      |
-| `@atmo-dev/kit/events-data`      | Event types, adapter contracts, dates, URLs, and configuration; no UI imports                       |
-| `@atmo-dev/kit/events/card`      | `EventCard` and event link embeds alone; needs no optional peers                                    |
-| `@atmo-dev/kit/events/editor`    | Record construction, including browser-oriented thumbnail code                                      |
-| `@atmo-dev/kit/articles`         | Article components, plus everything in `articles-data`                                              |
-| `@atmo-dev/kit/articles-data`    | Publication and article records, Markdown helpers; no UI imports                                    |
-| `@atmo-dev/kit/groups`           | Group components, plus everything in `groups-data`                                                  |
-| `@atmo-dev/kit/groups-data`      | Group, member, role, join policy and tab types and helpers; no UI imports                           |
-| `@atmo-dev/kit/at-tags`          | Framework-free record metadata helpers                                                              |
-| `@atmo-dev/kit/urls`             | Dependency-free navigation URL validation                                                           |
-| `@atmo-dev/kit/richtext`         | Framework-free rich-text parsing and plain-text conversion                                          |
-| `@atmo-dev/kit/social`           | Post/profile conversion, preferred-client helpers, embed providers                                  |
-| `@atmo-dev/kit/media`            | Provider-neutral photo types                                                                        |
-| `@atmo-dev/kit/grain`            | Grain contracts, URL parsing, optional XRPC client                                                  |
-| `@atmo-dev/kit/semble`           | Semble contracts, URL parsing, optional API client                                                  |
-| `@atmo-dev/kit/streamplace`      | Streamplace data, live `Channel` store, player, chat and cards; see [Streamplace](streamplace.md)   |
-| `@atmo-dev/kit/streamplace-data` | Streamplace types, API reads and chat helpers; no UI imports                                        |
-| `@atmo-dev/kit/tiles`            | `TilePlayer` for DASL web tiles; loads `@dasl/tile-loader` on first play; see [Mini-apps](tiles.md) |
-| `@atmo-dev/kit/tiles-data`       | Tile pointers, sizing rules, run cap, browser support; no UI imports                                |
-| `@atmo-dev/kit/legal`            | Framework-free legal document and data-label types, drafts, diagnostics                             |
-| `@atmo-dev/kit/page-theme`       | page.atmo themes, font stylesheets in `page-theme/fonts/`; see [Page themes](page-theme.md)         |
-| `@atmo-dev/kit/page`             | page.atmo types: records, `PageHost`, `CardType`, `SaveResult`; no runtime code yet                 |
-| `@atmo-dev/kit/page-editor/core` | Headless page editor types: commands, selection, history, editor object; no runtime code yet        |
-| `@atmo-dev/kit/page.css`         | Tailwind sources for page code; import after `theme.css` in apps that show pages                    |
-| `@atmo-dev/kit/theme.css`        | Theme, fonts, Tailwind sources (without page code)                                                  |
+| Import                           | Contents                                                                                                    |
+| -------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| `@atmo-dev/kit`                  | General Svelte components and shared helpers                                                                |
+| `@atmo-dev/kit/events`           | Event components and event-data exports; not in the main entry                                              |
+| `@atmo-dev/kit/events-data`      | Event types, adapter contracts, dates, URLs, and configuration; no UI imports                               |
+| `@atmo-dev/kit/events/card`      | `EventCard` and event link embeds alone; needs no optional peers                                            |
+| `@atmo-dev/kit/events/editor`    | Record construction, including browser-oriented thumbnail code                                              |
+| `@atmo-dev/kit/articles`         | Article components, plus everything in `articles-data`                                                      |
+| `@atmo-dev/kit/articles-data`    | Publication and article records, Markdown helpers; no UI imports                                            |
+| `@atmo-dev/kit/groups`           | Group components, plus everything in `groups-data`                                                          |
+| `@atmo-dev/kit/groups-data`      | Group, member, role, join policy and tab types and helpers; no UI imports                                   |
+| `@atmo-dev/kit/at-tags`          | Framework-free record metadata helpers                                                                      |
+| `@atmo-dev/kit/urls`             | Dependency-free navigation URL validation                                                                   |
+| `@atmo-dev/kit/richtext`         | Framework-free rich-text parsing and plain-text conversion                                                  |
+| `@atmo-dev/kit/social`           | Post/profile conversion, preferred-client helpers, embed providers                                          |
+| `@atmo-dev/kit/media`            | Provider-neutral photo types                                                                                |
+| `@atmo-dev/kit/grain`            | Grain contracts, URL parsing, optional XRPC client                                                          |
+| `@atmo-dev/kit/semble`           | Semble contracts, URL parsing, optional API client                                                          |
+| `@atmo-dev/kit/streamplace`      | Streamplace data, live `Channel` store, player, chat and cards; see [Streamplace](streamplace.md)           |
+| `@atmo-dev/kit/streamplace-data` | Streamplace types, API reads and chat helpers; no UI imports                                                |
+| `@atmo-dev/kit/tiles`            | `TilePlayer` for DASL web tiles; loads `@dasl/tile-loader` on first play; see [Mini-apps](tiles.md)         |
+| `@atmo-dev/kit/tiles-data`       | Tile pointers, sizing rules, run cap, browser support; no UI imports                                        |
+| `@atmo-dev/kit/legal`            | Framework-free legal document and data-label types, drafts, diagnostics                                     |
+| `@atmo-dev/kit/page-theme`       | page.atmo themes, font stylesheets in `page-theme/fonts/`; see [Page themes](page-theme.md)                 |
+| `@atmo-dev/kit/page`             | page.atmo format: lexicons, types, validation, record checks, builders, routing; see [Page format](page.md) |
+| `@atmo-dev/kit/page-editor/core` | Headless page editor types: commands, selection, history, editor object; no runtime code yet                |
+| `@atmo-dev/kit/page.css`         | Tailwind sources for page code; import after `theme.css` in apps that show pages                            |
+| `@atmo-dev/kit/theme.css`        | Theme, fonts, Tailwind sources (without page code)                                                          |
 
 The preferred-client schema is published at
 `@atmo-dev/kit/lexicons/social.atmo.actor.preferredClient.json`.

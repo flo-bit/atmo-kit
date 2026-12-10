@@ -29,6 +29,7 @@
 		"test:package:built": "node --test scripts/test-*-package.mjs",
 		"changeset": "changeset",
 		"vendor:markdown": "node scripts/vendor-markdown.mjs",
+		"page:lexicons": "lex-cli generate && prettier --write src/lib/page/generated",
 		"page:palettes": "node scripts/generate-page-palettes.mjs && prettier --write src/lib/page/theme/palettes.ts",
 		"version-packages": "changeset version && pnpm install --lockfile-only --no-frozen-lockfile --ignore-scripts",
 		"release": "pnpm prepack && changeset publish"
@@ -137,6 +138,7 @@
 			"default": "./dist/social.js"
 		},
 		"./lexicons/social.atmo.actor.preferredClient.json": "./dist/lexicons/social.atmo.actor.preferredClient.json",
+		"./lexicons/page.atmo.*.json": "./dist/lexicons/page.atmo.*.json",
 		"./legal": {
 			"types": "./dist/legal.d.ts",
 			"default": "./dist/legal.js"
@@ -151,6 +153,7 @@
 			"types": "./dist/page/index.d.ts",
 			"default": "./dist/page/index.js"
 		},
+		"./page/fixtures/*": "./dist/page/fixtures/*",
 		"./page-editor/core": {
 			"types": "./dist/page/editor/core/index.d.ts",
 			"default": "./dist/page/editor/core/index.js"
@@ -172,6 +175,7 @@
 		}
 	},
 	"devDependencies": {
+		"@atcute/lex-cli": "^3.4.0",
 		"@axe-core/playwright": "^4.14.1",
 		"@changesets/cli": "^2.31.1",
 		"@eslint/js": "^10.0.1",

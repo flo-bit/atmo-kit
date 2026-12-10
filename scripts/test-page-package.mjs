@@ -57,6 +57,24 @@ test('the pure page entries load in plain Node', async () => {
 	assert.equal(typeof themeAttributes(theme), 'object');
 	assert.deepEqual(nodeColorVars('not a colour'), {});
 	assert.equal(fonts.geist.stylesheet, '@atmo-dev/kit/page-theme/fonts/geist.css');
+
+	const page = await import('@atmo-dev/kit/page');
+	const bundle = JSON.parse(
+		readFileSync(require.resolve('@atmo-dev/kit/page/fixtures/multipage/bundle.json'), 'utf8')
+	);
+	const records = bundle.records.filter((record) => record.value.$type.startsWith('page.atmo.'));
+	assert.ok(records.length >= 2);
+	for (const record of records) assert.deepEqual(page.validateRecord(record.value), [], record.uri);
+	const pages = records.filter((record) => record.value.$type === page.PAGE);
+	const home = records.find((record) => record.value.$type === page.SITE).value.home;
+	assert.equal(page.route(pages, home, '/blog')?.page.value.path, '/blog');
+	assert.equal(page.isValidRecordKey(page.SITE, 'self'), true);
+	assert.equal(page.isSafeUri('javascript:alert(1)'), false);
+	assert.deepEqual(page.toColor('#000000'), { r: 0, g: 0, b: 0 });
+	const lexicon = JSON.parse(
+		readFileSync(require.resolve('@atmo-dev/kit/lexicons/page.atmo.page.json'), 'utf8')
+	);
+	assert.ok(lexicon.defs.main.record.properties.preset.knownValues.includes('list'));
 });
 
 test('the pure page entries import no Svelte, editor, Node or DOM at module top', () => {
