@@ -112,3 +112,28 @@ export {
 	type PasteOptions,
 	type PasteTarget
 } from './clipboard.js';
+export {
+	cellOf,
+	cellsOf,
+	compactItems,
+	editedOnOf,
+	findValidPosition,
+	fixAllCollisions,
+	fixCollisions,
+	fixGridFor,
+	GRID_COLUMNS,
+	hasOverlaps,
+	isEditableGrid,
+	itemOf,
+	leadOf,
+	mirrorItemSize,
+	mirrorLayout,
+	overlaps,
+	sanitizeBounds,
+	setItemCell,
+	setPositionOfNewItem,
+	shouldMirror,
+	withCells,
+	type GridItem,
+	type LayoutMode
+} from './grid.js';

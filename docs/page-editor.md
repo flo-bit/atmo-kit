@@ -52,6 +52,23 @@ repository become `uploadImage` tasks when the host can fetch external images, e
 dropped and the node keeps its link. A dropped image file becomes an image card from its `blob:`
 URL, which the save reads in the browser. `removeSelection` gives the commands for Delete.
 
+## Grid layout
+
+Grids whose rows are square and whose columns are 8 in both arrangements (`isEditableGrid`) are
+arranged as Blento arranges them. `setCell` in the editor pushes other cells out of the way and
+compacts upwards; while the narrow arrangement is the mirror of the wide one (or the other way
+round), the other follows. Which one leads is read from the layout (`leadOf`), never stored.
+
+| Export                                                                               | What                                                                                      |
+| ------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------- |
+| `fixGridFor()`                                                                       | The editor's default `fixGrid`; pass `fixGrid: null` to `createPageEditor` to turn it off |
+| `cellsOf(grid)`, `withCells(grid, items)`                                            | A grid's cells as items (`x/y/w/h` wide, `mobile*` narrow) and back                       |
+| `fixCollisions`, `fixAllCollisions`, `compactItems`, `sanitizeBounds`, `hasOverlaps` | Collision handling on items                                                               |
+| `mirrorLayout`, `mirrorItemSize`, `editedOnOf`, `leadOf`, `shouldMirror`             | Arrangements                                                                              |
+| `setPositionOfNewItem`, `findValidPosition`                                          | Where a new card goes                                                                     |
+
+The collision resolution is react-grid-layout's, vendored without React (MIT).
+
 ## Saving
 
 ```ts

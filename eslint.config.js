@@ -16,6 +16,7 @@ export default defineConfig(
 	globalIgnores([
 		'static/playground/video/*.ts',
 		'src/lib/richtext/vendor/markdown-tree.js',
+		'src/lib/page/editor/core/vendor/grid-layout.js',
 		'src/lib/page/generated/**',
 		'src/lib/page/sources/generated/**'
 	]),
