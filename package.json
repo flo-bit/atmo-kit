@@ -93,6 +93,10 @@
 			"types": "./dist/streamplace-data.d.ts",
 			"default": "./dist/streamplace-data.js"
 		},
+		"./tangled-data": {
+			"types": "./dist/tangled-data.d.ts",
+			"default": "./dist/tangled-data.js"
+		},
 		"./tiles": {
 			"types": "./dist/tiles.d.ts",
 			"svelte": "./dist/tiles.js",
