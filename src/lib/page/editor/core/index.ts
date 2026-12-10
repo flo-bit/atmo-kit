@@ -96,3 +96,19 @@ export {
 	type CorePageEditor,
 	type PageEditorOptions
 } from './editor.js';
+export {
+	CLIPBOARD_MIME,
+	copySelection,
+	pasteFile,
+	pasteNodes,
+	pasteUrl,
+	readClipboard,
+	removeSelection,
+	selectAll,
+	selectedNodes,
+	selectNode,
+	typeForUrl,
+	type ClipboardData,
+	type PasteOptions,
+	type PasteTarget
+} from './clipboard.js';
