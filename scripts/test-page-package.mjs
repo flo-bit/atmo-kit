@@ -23,6 +23,7 @@ const PURE_ENTRIES = {
 	'page-theme': '../dist/page/theme/index.js',
 	page: '../dist/page/index.js',
 	'page-sources': '../dist/page/sources/index.js',
+	'page-cards/match': '../dist/page/cards/pure/match.js',
 	'page-editor/core': '../dist/page/editor/core/index.js'
 };
 
@@ -137,6 +138,25 @@ test('the pure page entries load in plain Node', async () => {
 		'at://did:plc:alice/page.atmo.site/self'
 	]);
 	assert.throws(() => core.parseSafeUrl('http://127.0.0.1/'));
+
+	// The pure card halves: a new link card, and it reads back as itself.
+	const link = core.coreCardForNew('link', { href: 'https://example.com/', title: 'Ex' });
+	const made = core.newCardNode(
+		link,
+		{ href: 'https://example.com/', title: 'Ex' },
+		{
+			id: 'n1',
+			page: homeKey,
+			did: 'did:plc:alice'
+		}
+	);
+	assert.deepEqual(made.node.content, {
+		$type: 'page.atmo.content#link',
+		uri: 'https://example.com/',
+		title: 'Ex'
+	});
+	assert.equal(core.matchCoreCard(made.node)?.type, 'link');
+	assert.ok(core.drawingSvg('[]', '').startsWith('<svg'));
 });
 
 test('the pure page entries import no Svelte, editor, Node or DOM at module top', () => {
@@ -211,5 +231,26 @@ test('page classes reach an app only through page.css', async () => {
 		assert.match(withPage, /grid-cols-\\\[17\\\]/, 'page class with page.css');
 	} finally {
 		rmSync(root, { recursive: true, force: true });
+	}
+});
+
+test('render-only card matching pulls in no drawing renderer, hashing or editor code', async () => {
+	const { matchCard } = await import('@atmo-dev/kit/page-cards/match');
+	const node = { id: 'n', kind: 'leaf', content: { $type: 'page.atmo.content#text', text: 'Hi' } };
+	assert.deepEqual(matchCard(node), {
+		kind: 'text',
+		cardType: 'text',
+		settings: { text: 'Hi' },
+		level: 'content'
+	});
+	for (const [href, source] of graph('../dist/page/cards/pure/match.js')) {
+		assert.doesNotMatch(href, /\/(editor|drawing|kinds|cards)\.js$|\/editor\//, href);
+		for (const specifier of specifiers(source)) {
+			assert.doesNotMatch(
+				specifier,
+				/perfect-freehand|@noble\/hashes/,
+				`${href} imports ${specifier}`
+			);
+		}
 	}
 });

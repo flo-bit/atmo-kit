@@ -54,6 +54,42 @@ conflict.
 `saveSite(doc, io, options?)` is the pipeline without the host (a `SaveIO`, as `FakeRepo`
 implements); `markStored(doc)` once after reading a document, so only changed records are written.
 
+## Card types (pure halves)
+
+The core pack's pure card halves: one `CoreCardType` (a `PureCardType`) per card kind of Blento's
+page.atmo editor, without views.
+
+```ts
+import {
+	coreCardForNew,
+	matchCoreCard,
+	newCardNode,
+	applyCardEdit
+} from '@atmo-dev/kit/page-editor/core';
+
+const type = coreCardForNew('link', settings); // the type a new card of this kind is
+const made = newCardNode(type, settings, { id, page: rkey, did }); // { node, tasks } or { error }
+const open = matchCoreCard(node, { did, tasks }); // the type a node is; undefined: cell only
+applyCardEdit(node, { type: open, before: open.read(node), after: next, did, page: rkey });
+```
+
+| Export                               | What                                                                                                                |
+| ------------------------------------ | ------------------------------------------------------------------------------------------------------------------- |
+| `coreCardTypes`                      | Every type, in Blento's order: `type`, `level`, `match`, `read`, `write`, `fields`, `create`, `size`, `csp`, `meta` |
+| `matchCoreCard(node, ctx?)`          | The type a node reads as. Pass the save's pending `tasks` when a reading depends on them                            |
+| `coreCardForNew(cardType, settings)` | The type a new card of a legacy card type is (a Germ link is `germ`)                                                |
+| `newCardNode(type, settings, opts)`  | The whole node for a new card, and its tasks                                                                        |
+| `applyCardEdit(node, edit)`          | Writes the difference between two settings into the node; unknown fields stay. Returns the tasks to drop and add    |
+| `readCard(node, ctx)`                | The kind, legacy card type and settings of a node                                                                   |
+
+For a renderer, `@atmo-dev/kit/page-cards/match` has `matchCard(node)` (kind, legacy card type,
+settings and level) and `readCard` without the card types' writes: about 6 KB gzipped, where
+`matchCoreCard` from this entry also pulls in the drawing renderer (about 29 KB).
+
+Settings are Blento's card vocabulary (`cardData`), so its settings components keep working.
+`write` never sets `id`, `placement` or the look (`label`, `style.surface`, `style.color`): those
+are the core's. `level: 'look'` types (lists, groups, documents, feeds) have no `write`.
+
 ## For host endpoints
 
 | Export                                                      | What                                                                                                                    |
