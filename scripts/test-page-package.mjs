@@ -137,6 +137,25 @@ test('the pure page entries load in plain Node', async () => {
 		'at://did:plc:alice/page.atmo.site/self'
 	]);
 	assert.throws(() => core.parseSafeUrl('http://127.0.0.1/'));
+
+	// The pure card halves: a new link card, and it reads back as itself.
+	const link = core.coreCardForNew('link', { href: 'https://example.com/', title: 'Ex' });
+	const made = core.newCardNode(
+		link,
+		{ href: 'https://example.com/', title: 'Ex' },
+		{
+			id: 'n1',
+			page: homeKey,
+			did: 'did:plc:alice'
+		}
+	);
+	assert.deepEqual(made.node.content, {
+		$type: 'page.atmo.content#link',
+		uri: 'https://example.com/',
+		title: 'Ex'
+	});
+	assert.equal(core.matchCoreCard(made.node)?.type, 'link');
+	assert.ok(core.drawingSvg('[]', '').startsWith('<svg'));
 });
 
 test('the pure page entries import no Svelte, editor, Node or DOM at module top', () => {

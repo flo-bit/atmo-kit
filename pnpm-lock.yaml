@@ -143,6 +143,9 @@ importers:
       lowlight:
         specifier: ^3.3.0
         version: 3.3.0
+      perfect-freehand:
+        specifier: ^1.2.3
+        version: 1.2.3
       svelte-boring-avatars:
         specifier: ^1.2.6
         version: 1.2.6
@@ -2143,6 +2146,9 @@ packages:
   pbf@5.2.1:
     resolution: {integrity: sha512-5s6y6g3akGMF98eemb+3QZAWTCUHyox40TJOwcY4M1w40RvoXrfbRUVmY02RlRiEPyE6KVaM0xxfF4+4vjSJTQ==}
     hasBin: true
+
+  perfect-freehand@1.2.3:
+    resolution: {integrity: sha512-bHZSfqDHGNlPpgH2yxXgPHlQSPpEbo+qg7li0M78J9vNAi2yjwLeA4x79BEQhX44lEWpCLSFCeRZwpw0niiXPA==}
 
   picocolors@1.1.1:
     resolution: {integrity: sha512-xceH2snhtb5M9liqDsmEw56le376mTZkEX/jEb/RxNFyegNul7eNslCXP9FDj/Lcu0X8KEyMceP2ntpaHrDEVA==}
@@ -4811,6 +4817,8 @@ snapshots:
   pbf@5.2.1:
     dependencies:
       protocol-buffers-schema: 3.6.1
+
+  perfect-freehand@1.2.3: {}
 
   picocolors@1.1.1: {}
 

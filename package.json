@@ -288,6 +288,7 @@
 		"hls.js": "^1.7.5",
 		"i18n-iso-countries": "^7.14.0",
 		"lowlight": "^3.3.0",
+		"perfect-freehand": "^1.2.3",
 		"svelte-boring-avatars": "^1.2.6",
 		"tailwind-merge": "^3.7.3",
 		"valibot": "^1.6.0"
