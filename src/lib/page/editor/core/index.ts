@@ -137,3 +137,4 @@ export {
 	type GridItem,
 	type LayoutMode
 } from './grid.js';
+export * from './edit/index.js';

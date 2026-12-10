@@ -239,6 +239,11 @@ const setStyle = (doc: PageDocument, args: Commands['setStyle']): CommandOutcome
 	}
 	if (Object.keys(style).length) node.style = style as PageNode['style'];
 	else delete node.style;
+	if (args.label !== undefined && !at.parent && args.label !== null) {
+		// Decision (E4d, Florian): sections have no headings; a heading is a Heading card. A
+		// stored section label is kept as it is (removing it with `null` is allowed).
+		return fail('invalid', 'Sections have no headings. Add a Heading card instead.');
+	}
 	if (args.label !== undefined) {
 		if (args.label === null || args.label === '') delete node.label;
 		else node.label = Array.from(args.label).slice(0, 300).join('');

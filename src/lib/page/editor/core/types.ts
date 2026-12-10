@@ -121,10 +121,15 @@ export interface Commands {
 		/** The page's `StoredPage.key`, when it had one. */
 		key?: string;
 	};
+	/**
+	 * Fields of a page record other than `sections` (`theme` has `setTheme`).
+	 *
+	 * Decision (E4d): `preset` added, for `startSite` and new pages' kinds.
+	 */
 	setPage: {
 		rkey: string;
 		patch: Patch<
-			Pick<PageRecordValue, 'title' | 'description' | 'path' | 'icon' | 'openGraphImage'>
+			Pick<PageRecordValue, 'title' | 'description' | 'path' | 'icon' | 'openGraphImage' | 'preset'>
 		>;
 	};
 	setHome: { rkey: string };
