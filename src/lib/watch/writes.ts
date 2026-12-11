@@ -58,8 +58,81 @@ function newList(name: string, listType: string, now: number): PopfeedList {
 	};
 }
 
+// Allowlist what the builders can transfer or safely replace. Unknown record fields may
+// be another client's user data, so they rule out automatic removal or conversion.
+const mediaKeys = [
+	'$type',
+	'creativeWorkType',
+	'identifiers',
+	'title',
+	'genres',
+	'poster',
+	'posterUrl',
+	'backdrop',
+	'backdropUrl',
+	'releaseDate',
+	'mainCredit',
+	'mainCreditRole'
+];
+const reviewKeys = new Set([
+	...mediaKeys,
+	'createdAt',
+	'rating',
+	'text',
+	'tags',
+	'facets',
+	'containsSpoilers',
+	'isRevisit'
+]);
+const itemKeys = new Set([
+	...mediaKeys,
+	'listUri',
+	'listType',
+	'addedAt',
+	'completedAt',
+	'status',
+	'description',
+	'watchedEpisodes'
+]);
+
+function bareRating(value: PopfeedReview) {
+	return (
+		!value.text?.trim() &&
+		!value.tags?.length &&
+		!value.facets?.length &&
+		!value.containsSpoilers &&
+		!value.isRevisit &&
+		Object.keys(value).every((key) => reviewKeys.has(key))
+	);
+}
+
+function plainItem(value: PopfeedListItem) {
+	return (
+		!value.description &&
+		!value.watchedEpisodes?.length &&
+		Object.keys(value).every((key) => itemKeys.has(key))
+	);
+}
+
+function watchedType(type: string | undefined, media: MediaIdentity) {
+	return (
+		!type ||
+		type === 'watched' ||
+		type === (media.creativeWorkType === 'movie' ? 'watched_movies' : 'watched_tv_shows')
+	);
+}
+
+function plainWatch(value: PopfeedListItem, media: MediaIdentity) {
+	return (
+		watchedType(value.listType, media) &&
+		(!value.status || value.status === '#finished') &&
+		plainItem(value)
+	);
+}
+
 export type WatchlistPlan =
 	| { kind: 'none' }
+	| { kind: 'conflict'; reason: 'item-data' | 'list-changed' }
 	| { kind: 'remove'; items: Item[] }
 	| { kind: 'add'; list: List }
 	| { kind: 'create'; record: PopfeedList };
@@ -73,7 +146,12 @@ export function planWatchlist(input: Context & Memberships & { selected: boolean
 	const candidates = lists.filter(({ value }) => isWatchlist(value) && value.listType !== other);
 	const uris = new Set(candidates.map((list) => list.uri));
 	const found = items.filter((item) => uris.has(item.value.listUri));
-	if (!input.selected) return found.length ? { kind: 'remove', items: found } : { kind: 'none' };
+	if (!input.selected) {
+		if (found.some(({ value }) => !plainItem(value) || value.completedAt || value.status)) {
+			return { kind: 'conflict', reason: 'item-data' };
+		}
+		return found.length ? { kind: 'remove', items: found } : { kind: 'none' };
+	}
 	if (found.length) return { kind: 'none' };
 	const list =
 		candidates.find(({ value }) => value.listType === type) ??
@@ -91,7 +169,7 @@ export async function resolveWatchlist(
 			load: () => Promise<Memberships>;
 			create: (value: PopfeedList) => Promise<List>;
 		}
-): Promise<Extract<WatchlistPlan, { kind: 'add' | 'none' }>> {
+): Promise<Extract<WatchlistPlan, { kind: 'add' | 'none' | 'conflict' }>> {
 	const check = (snapshot: Memberships) =>
 		planWatchlist({ ...input, lists: snapshot.lists, items: snapshot.items, selected: true });
 	let plan = check(input);
@@ -103,15 +181,17 @@ export async function resolveWatchlist(
 			created.value.listType !== plan.record.listType
 		)
 			throw new Error('Invalid created watchlist');
-		const fresh = await input.load();
-		plan = check(fresh);
-		if (plan.kind === 'create') plan = check({ ...fresh, lists: [created] });
+		// The authoritative read wins, even if the new list disappeared or changed type.
+		plan = check(await input.load());
+		if (plan.kind === 'create') return { kind: 'conflict', reason: 'list-changed' };
 	}
 	if (plan.kind === 'add' || plan.kind === 'none') return plan;
 	throw new Error('Could not resolve watchlist');
 }
 
 export type RatingPlan = {
+	/** Stop without writing. A conversion would discard data or use an unrelated list. */
+	conflict?: 'review-data' | 'item-data' | 'list-type';
 	/** Only a review target is updated in place. */
 	target?: Review | Item;
 	/** Reusable blob, or the URL the app needs to validate and upload instead. */
@@ -138,8 +218,10 @@ type RatingInput = Context &
 function latestEntry({ did, media, rating, reviews }: RatingInput, { lists, items }: Memberships) {
 	const watchedUris = new Set(
 		lists
-			.filter(({ value }) =>
-				isWatchedList({ ...value, name: value.name.trim() }, media.creativeWorkType)
+			.filter(
+				({ value }) =>
+					watchedType(value.listType, media) &&
+					isWatchedList({ ...value, name: value.name.trim() }, media.creativeWorkType)
 			)
 			.map((list) => list.uri)
 	);
@@ -193,8 +275,14 @@ export function planRating(input: RatingInput): RatingPlan {
 		latest?.date ?? (current.slice(0, 10) === today ? current : `${today}T12:00:00.000Z`);
 	const existing = target?.value.$type === REVIEW_COLLECTION ? target.value : undefined;
 	const text = typeof existing?.text === 'string' ? existing.text : '';
-	const plan: RatingPlan = { target, remove: [] };
 	const writesReview = rating > 0 || !!text.trim();
+	if (existing && !writesReview && !bareRating(existing)) {
+		return { conflict: 'review-data', remove: [] };
+	}
+	if (target?.value.$type === LIST_ITEM_COLLECTION && !plainWatch(target.value, media)) {
+		return { conflict: 'item-data', remove: [] };
+	}
+	const plan: RatingPlan = { target, remove: [] };
 	if (
 		writesReview &&
 		media.posterUrl &&
@@ -220,13 +308,20 @@ export function planRating(input: RatingInput): RatingPlan {
 
 	// Unlike the watched toggle, Watch's log writer finds the exact default name.
 	const name = defaultWatchedListName(media.creativeWorkType);
-	const list = lists.find(({ value }) => value.name.trim() === name);
+	const named = lists.filter(({ value }) => value.name.trim() === name);
+	const list = named.find(({ value }) => watchedType(value.listType, media));
+	if (!list && named.length) return { conflict: 'list-type', remove: [] };
 	const inList = list ? items.filter(({ value }) => value.listUri === list.uri) : [];
 	if (!target && inList.length) return plan;
 	plan.watched = {
 		list: list ?? newList(name, 'watched', now),
 		...watchedItemDates(createdAt, target ? 'log' : 'marker', now)
 	};
-	if (target) plan.remove.push(...inList.filter(({ value }) => isWatchedMarker(value)), target);
+	if (target) {
+		const markers = inList.filter(
+			({ value }) => isWatchedMarker(value) && plainWatch(value, media)
+		);
+		plan.remove.push(...markers, target);
+	}
 	return plan;
 }

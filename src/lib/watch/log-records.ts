@@ -9,7 +9,9 @@ import {
 import type { MediaIdentity, MediaImage } from './types.js';
 
 export type LogMedia = MediaIdentity & { posterUrl?: string };
-export type LogMetadata = Pick<PopfeedReview, 'releaseDate' | 'mainCredit' | 'mainCreditRole'> & {
+export type LogMetadata = Pick<PopfeedReview, 'mainCredit' | 'mainCreditRole'> & {
+	/** Popfeed datetime, e.g. 1999-03-31T00:00:00.000Z, not a TMDB calendar date. */
+	releaseDate?: string;
 	title: string;
 	backdrop: MediaImage | null;
 	genres: string[];
@@ -19,12 +21,25 @@ export type LogInput = Required<
 	Pick<PopfeedReview, 'createdAt' | 'rating' | 'text' | 'containsSpoilers' | 'isRevisit'>
 >;
 
-type PreparedMedia = { media: LogMedia; metadata: LogMetadata; poster?: PopfeedBlob };
+type PreparedMedia = {
+	media: LogMedia;
+	metadata: LogMetadata;
+	poster?: PopfeedBlob;
+	/** Full rating target, including when converting between collections. */
+	existing?: PopfeedReview | PopfeedListItem;
+};
 
-function mediaFields({ media, metadata, poster }: PreparedMedia) {
-	const backdrop = backdropUrl(metadata.backdrop, 'original');
+// Only shared media fields cross collections. Never spread a list item into a review or vice versa.
+function mediaFields({ media, metadata, poster, existing }: PreparedMedia) {
+	const backdrop = backdropUrl(metadata.backdrop, 'original') ?? existing?.backdropUrl;
+	const posterUrl = media.posterUrl ?? existing?.posterUrl;
+	const releaseDate = metadata.releaseDate ?? existing?.releaseDate;
+	const mainCredit = metadata.mainCredit ?? existing?.mainCredit;
+	const mainCreditRole = metadata.mainCreditRole ?? existing?.mainCreditRole;
+	poster ??= existing?.poster;
 	return {
 		identifiers: {
+			...existing?.identifiers,
 			tmdbId: String(media.tmdbId),
 			...(metadata.imdbId ? { imdbId: metadata.imdbId } : {})
 		},
@@ -32,29 +47,28 @@ function mediaFields({ media, metadata, poster }: PreparedMedia) {
 		title: metadata.title,
 		genres: metadata.genres,
 		...(poster ? { poster } : {}),
-		...(media.posterUrl ? { posterUrl: media.posterUrl } : {}),
+		...(posterUrl ? { posterUrl } : {}),
+		...(existing?.backdrop ? { backdrop: existing.backdrop } : {}),
 		...(backdrop ? { backdropUrl: backdrop } : {}),
-		...(metadata.releaseDate ? { releaseDate: metadata.releaseDate } : {}),
-		...(metadata.mainCredit ? { mainCredit: metadata.mainCredit } : {}),
-		...(metadata.mainCreditRole ? { mainCreditRole: metadata.mainCreditRole } : {})
+		...(releaseDate ? { releaseDate } : {}),
+		...(mainCredit ? { mainCredit } : {}),
+		...(mainCreditRole ? { mainCreditRole } : {})
 	};
 }
 
 /** Merge into the full PDS value, not a card or projection: other clients' fields survive. */
 export function buildReviewRecord(
 	input: PreparedMedia & {
-		existing?: PopfeedReview;
 		log: LogInput;
 		tags?: string[];
 	}
 ): PopfeedReview {
-	const { existing, log, tags } = input;
-	const fields = mediaFields(input);
+	const { log, tags } = input;
+	const existing = input.existing?.$type === REVIEW_COLLECTION ? input.existing : undefined;
 	return {
 		...existing,
-		...fields,
+		...mediaFields(input),
 		$type: REVIEW_COLLECTION,
-		identifiers: { ...existing?.identifiers, ...fields.identifiers },
 		rating: log.rating,
 		createdAt: log.createdAt,
 		text: log.text,
@@ -87,6 +101,7 @@ export function watchedItemDates(watchedAt: string, kind: 'log' | 'marker', now:
 	return { addedAt, completedAt: watchedAt };
 }
 
+/** Diary classification only. Even a marker may hold notes, progress or other client data. */
 export function isWatchedMarker(value: { addedAt?: unknown; completedAt?: unknown }) {
 	return (
 		typeof value.completedAt !== 'string' ||

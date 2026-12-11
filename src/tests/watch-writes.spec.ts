@@ -29,7 +29,7 @@ const metadata = {
 	backdrop: { source: 'tmdb' as const, path: '/back.jpg' },
 	genres: ['Action'],
 	imdbId: 'tt0133093',
-	releaseDate: '1999-03-31',
+	releaseDate: '1999-03-31T00:00:00.000Z',
 	mainCredit: 'Lana Wachowski',
 	mainCreditRole: 'director' as const
 };
@@ -239,6 +239,127 @@ describe('title-page stars', () => {
 	});
 });
 
+describe('safe diary conversions', () => {
+	const shows = list('s', 'watched', 'Watched Shows');
+	const rated = review('show', { creativeWorkType: 'tv_show' });
+	const tv = { ...input, media: show, lists: [shows], reviews: [rated] };
+	const episode = { seasonNumber: 1, episodeNumber: 2 };
+
+	it('classifies a progress item as a marker without treating it as disposable', () => {
+		const progress = item('p', shows, {
+			creativeWorkType: 'tv_show',
+			status: '#in_progress',
+			startedAt: date,
+			watchedEpisodes: [episode],
+			description: 'Continue here'
+		});
+		const bare = item('bare', shows, {
+			creativeWorkType: 'tv_show',
+			status: '#finished',
+			completedAt: date
+		});
+		expect(isWatchedMarker(progress.value)).toBe(true);
+		const plan = planRating({ ...tv, rating: 0, items: [progress, bare] });
+		expect(plan.watched?.list).toBe(shows);
+		expect(plan.remove).toEqual([bare, rated]);
+	});
+
+	it.each([
+		{ description: 'My note' },
+		{ startedAt: date },
+		{ status: '#in_progress' },
+		{ status: '#abandoned' },
+		{ watchedEpisodes: [episode] },
+		{ position: 0 },
+		{ extension: { progress: 5 } },
+		{ listType: 'favorites' }
+	])('leaves enriched markers alone and blocks promotion of enriched logs: %j', (fields) => {
+		const entry = item('e', shows, { creativeWorkType: 'tv_show', completedAt: date, ...fields });
+		expect(planRating({ ...tv, rating: 0, items: [entry] }).remove).toEqual([rated]);
+		const later = { ...entry, value: { ...entry.value, completedAt: new Date(now).toISOString() } };
+		expect(planRating({ ...tv, items: [later] })).toEqual({ conflict: 'item-data', remove: [] });
+	});
+
+	it('never promotes from or writes into a conflicting typed list with the default name', () => {
+		const unrelated = list('a', 'favorites', 'Watched Shows');
+		const entry = item('e', unrelated, {
+			creativeWorkType: 'tv_show',
+			completedAt: new Date(now).toISOString()
+		});
+		const state = { ...tv, lists: [unrelated], items: [entry] };
+		expect(planRating({ ...state, reviews: [] })).toEqual({ conflict: 'list-type', remove: [] });
+		expect(planRating({ ...state, rating: 0 })).toEqual({ conflict: 'list-type', remove: [] });
+		const compatible = list('z', 'watched_tv_shows', 'Watched Shows');
+		const plan = planRating({ ...state, reviews: [], lists: [unrelated, compatible] });
+		expect(plan.watched?.list).toBe(compatible);
+		expect(plan.remove).toEqual([]);
+	});
+
+	it.each([
+		{ tags: ['imported'], isRevisit: true },
+		{ tags: ['favorite'] },
+		{ isRevisit: true },
+		{ crossPosts: { bluesky: 'at://did:plc:me/app.bsky.feed.post/a' } },
+		{ containsSpoilers: true },
+		{ facets: [{ index: { byteStart: 0, byteEnd: 1 }, features: [] }] },
+		{ otherClient: { note: 'keep' } }
+	])('refuses lossy clears but permits edits in place: %j', (fields) => {
+		const target = review('r', { text: ' ', ...fields });
+		const state = { ...input, reviews: [target], lists: [watched], items: [marker] };
+		expect(planRating({ ...state, rating: 0 })).toEqual({ conflict: 'review-data', remove: [] });
+		expect(planRating(state)).toMatchObject({ target, review: { rating: 7 }, remove: [] });
+	});
+
+	it('carries shared identifiers and artwork both ways without copying collection-specific fields', () => {
+		const shared = {
+			identifiers: { tmdbId: '603', imdbId: 'tt0133093', other: 'extra' },
+			poster,
+			posterUrl,
+			backdrop: poster,
+			backdropUrl: 'https://image.tmdb.org/t/p/original/b.jpg',
+			releaseDate: metadata.releaseDate,
+			mainCredit: metadata.mainCredit,
+			mainCreditRole: metadata.mainCreditRole
+		};
+		const source = review('stars', {
+			...shared,
+			tags: [],
+			facets: [],
+			text: '',
+			containsSpoilers: false,
+			isRevisit: false
+		});
+		const prepared = {
+			media,
+			metadata: { title: metadata.title, genres: metadata.genres, backdrop: null }
+		};
+		const clear = planRating({ ...input, rating: 0, lists: [watched], reviews: [source] });
+		expect(clear.remove).toEqual([source]);
+		const value = buildListItemRecord({
+			...prepared,
+			existing: clear.target?.value,
+			listUri: watched.uri,
+			addedAt: clear.watched!.addedAt,
+			completedAt: clear.watched!.completedAt
+		});
+		expect(value).toMatchObject(shared);
+		expect(value).not.toHaveProperty('rating');
+		expect(value).not.toHaveProperty('tags');
+		const entry = record('unrated', value);
+		const set = planRating({ ...input, lists: [watched], items: [entry] });
+		expect(set.remove).toEqual([entry]);
+		const result = buildReviewRecord({
+			...prepared,
+			existing: set.target?.value,
+			log: set.review!
+		});
+		expect(result).toMatchObject({ ...shared, rating: 7, createdAt: date });
+		expect(result).not.toHaveProperty('listUri');
+		expect(result).not.toHaveProperty('completedAt');
+		expect(result).not.toHaveProperty('status');
+	});
+});
+
 const movieList = list('m', 'movie_watchlist');
 const tvList = list('t', 'tv_show_watchlist');
 const generic = list('g', 'watchlist');
@@ -351,6 +472,32 @@ describe('watchlist writes', () => {
 		expect(repo).toHaveLength(2);
 	});
 
+	it('does not partially remove duplicates when a watchlist item holds notes or progress', () => {
+		const items = [item('a', movieList), item('b', generic, { description: 'watch with friends' })];
+		expect(planWatchlist({ ...input, lists, items, selected: false })).toEqual({
+			kind: 'conflict',
+			reason: 'item-data'
+		});
+	});
+
+	it('uses only fresh compatible records after creation, never a stale list that became favorites', async () => {
+		const run = (listType: string) =>
+			resolveWatchlist({
+				...input,
+				media: show,
+				load: vi
+					.fn()
+					.mockResolvedValueOnce(input)
+					.mockResolvedValueOnce({ lists: [{ ...list('t', listType), cid: 'new' }], items: [] }),
+				create: async () => ({ ...tvList, cid: 'old' })
+			});
+		expect(await run('favorites')).toEqual({ kind: 'conflict', reason: 'list-changed' });
+		expect(await run('watchlist')).toMatchObject({
+			kind: 'add',
+			list: { cid: 'new', value: { listType: 'watchlist' } }
+		});
+	});
+
 	it('distinguishes confirmed absence from failed reads before and after create', async () => {
 		const create = vi.fn(async () => movieList);
 		const load = vi.fn(async () => {
@@ -366,8 +513,8 @@ describe('watchlist writes', () => {
 			})
 		).rejects.toThrow('offline');
 		expect(await resolveWatchlist({ ...input, load: async () => input, create })).toEqual({
-			kind: 'add',
-			list: movieList
+			kind: 'conflict',
+			reason: 'list-changed'
 		});
 		await expect(
 			resolveWatchlist({

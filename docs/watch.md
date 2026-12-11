@@ -55,6 +55,10 @@ milliseconds, and **complete, successful reads**. `lists`, `items` and `reviews`
 (`{ uri, cid, value }`). Items and reviews can be limited to the title. Validate records and
 use full PDS values, not card models. Finish pagination; never turn a failed lookup into `[]`.
 Kit checks the URI owner and collection, record type, list membership and media identity.
+Keep unknown fields when validating: dropping them would hide data from conversion checks.
+`LogMetadata.releaseDate` must be a Popfeed datetime. Convert a TMDB calendar date to UTC
+midnight (`1999-03-31T00:00:00.000Z`) or omit it. Supply the actual title and genres; fresh
+metadata takes precedence over existing fields.
 
 ```ts
 import {
@@ -68,13 +72,16 @@ import {
 
 const context = { did, media, now: Date.now(), lists, items };
 const plan = planRating({ ...context, reviews, rating, today });
-if (plan.review || plan.watched) {
+if (plan.conflict) {
+	app.showConflict(plan.conflict);
+} else if (plan.review || plan.watched) {
+	const existing = plan.target?.value;
 	const metadata = await app.loadMetadata(media); // LogMetadata, including title, genres and backdrop
 	const poster = plan.uploadPosterUrl ? await app.uploadPoster(plan.uploadPosterUrl) : plan.poster;
 	if (plan.review) {
-		const existing = plan.target?.value.$type === REVIEW_COLLECTION ? plan.target.value : undefined;
 		const record = buildReviewRecord({ media, metadata, poster, existing, log: plan.review });
-		if (existing && plan.target) await app.put(plan.target.uri, plan.target.cid, record);
+		if (plan.target && existing?.$type === REVIEW_COLLECTION)
+			await app.put(plan.target.uri, plan.target.cid, record);
 		else await app.create(record);
 	}
 	if (plan.watched) {
@@ -85,6 +92,7 @@ if (plan.review || plan.watched) {
 				media,
 				metadata,
 				poster,
+				existing,
 				addedAt,
 				completedAt,
 				listUri: destination.uri,
@@ -104,9 +112,21 @@ An older rating can become current. `watchedItemDates` and `isWatchedMarker` dis
 marker (equal timestamps or no completion date) from a diary log. The log writer uses the
 name `Watched Movies` or `Watched Shows`, not just any list of type `watched`.
 
+**Safety differences from Watch:** Marker classification is not permission to delete. Kit
+keeps markers with notes, progress or extensions. It refuses to promote enriched logs
+(`item-data`) or convert blank reviews with tags, rewatch flags, cross-posts, facets,
+spoilers or unknown fields (`review-data`). A conflicting typed list with the default
+name is never used; without a compatible destination this yields `list-type`. Stop on
+conflict and show the user what needs resolving; do not silently retry with fewer fields.
+Pass `plan.target?.value` as `existing` to **both** builders. In-place review edits keep
+extensions. Conversions carry shared identifiers, artwork and optional media metadata,
+not collection-specific fields.
+
 ```ts
 const change = planWatchlist({ ...context, selected });
-if (change.kind === 'remove') {
+if (change.kind === 'conflict') {
+	app.showConflict(change.reason);
+} else if (change.kind === 'remove') {
 	for (const item of change.items) await app.remove(item.uri, item.cid);
 } else if (change.kind === 'add' || change.kind === 'create') {
 	const prepared = await app.prepare(media); // { metadata, poster? }
@@ -115,7 +135,9 @@ if (change.kind === 'remove') {
 		load: () => app.reloadListsAndItems(),
 		create: (value) => app.create(value) // returns { uri, cid, value }
 	});
-	if (result.kind === 'add') {
+	if (result.kind === 'conflict') {
+		app.showConflict(result.reason);
+	} else if (result.kind === 'add') {
 		await app.create(
 			buildListItemRecord({
 				media,
@@ -131,8 +153,11 @@ if (change.kind === 'remove') {
 
 Watchlists prefer the matching movie/show type, then `watchlist`, then an untyped name
 containing “watchlist”; oldest key wins within each group. Adding skips existing membership;
-removing deletes all matching owned copies. `resolveWatchlist` is for adds only. It rechecks
-before and after creating a missing list, propagates errors and never writes an item itself.
+removing deletes all matching owned copies unless one carries notes, progress or extra data
+(`item-data`, nothing removed). `resolveWatchlist` is for adds only. It rechecks before and
+after creating a missing list, propagates errors and never writes an item itself. Unlike
+Watch, Kit never falls back to a stale create response: if the authoritative reload shows no
+compatible list, `list-changed` means stop and reconcile the list creation before proceeding.
 This converges when concurrent creates are visible, not a lock or an exactly-once guarantee.
 
 The `app` calls above are placeholders. Apps own OAuth, authorization, input/date and media
