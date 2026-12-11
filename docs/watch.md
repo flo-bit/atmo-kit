@@ -4,10 +4,10 @@ Reviews, ratings, posters and lists from [atmo.watch](https://atmo.watch), store
 records (`social.popfeed.feed.review`, `.list`, `.listItem`). Kit holds no session and no
 TMDB access: apps own sign-in, indexes, title data and writing records.
 
-| Import                     | Contents                                                                  |
-| -------------------------- | ------------------------------------------------------------------------- |
-| `@atmo-dev/kit/watch-data` | Record and view types, ratings, list kinds, images, links. No Svelte      |
-| `@atmo-dev/kit/watch`      | The same, plus stars, posters, review and list cards and the review embed |
+| Import                     | Contents                                                                     |
+| -------------------------- | ---------------------------------------------------------------------------- |
+| `@atmo-dev/kit/watch-data` | Record and view types, write plans, ratings, lists, images, links. No Svelte |
+| `@atmo-dev/kit/watch`      | The same, plus stars, posters, review and list cards and the review embed    |
 
 ## Data
 
@@ -45,6 +45,102 @@ const review = reviewFromRecord({ uri, did, value }, { handle }); // undefined f
   AppView (`configureAtproto({ appview })`) knows its author by the same DID and gives them no
   moderation label, so a suspended account's review does not show. They throw when that could
   not be found out, and after `timeout` (3000 ms by default).
+
+## Planning writes
+
+Watch's server commands and a browser client can use the same `watch-data` functions.
+Pass the signed-in DID, a `LogMedia` (`MediaIdentity` with optional `posterUrl`), `now` in
+milliseconds, and **complete, successful reads**. `lists`, `items` and `reviews` are arrays of
+`WatchRecord<PopfeedList>`, `WatchRecord<PopfeedListItem>` and `WatchRecord<PopfeedReview>`
+(`{ uri, cid, value }`). Items and reviews can be limited to the title. Validate records and
+use full PDS values, not card models. Finish pagination; never turn a failed lookup into `[]`.
+Kit checks the URI owner and collection, record type, list membership and media identity.
+
+```ts
+import {
+	REVIEW_COLLECTION,
+	buildReviewRecord,
+	buildListItemRecord,
+	planRating,
+	planWatchlist,
+	resolveWatchlist
+} from '@atmo-dev/kit/watch-data';
+
+const context = { did, media, now: Date.now(), lists, items };
+const plan = planRating({ ...context, reviews, rating, today });
+if (plan.review || plan.watched) {
+	const metadata = await app.loadMetadata(media); // LogMetadata, including title, genres and backdrop
+	const poster = plan.uploadPosterUrl ? await app.uploadPoster(plan.uploadPosterUrl) : plan.poster;
+	if (plan.review) {
+		const existing = plan.target?.value.$type === REVIEW_COLLECTION ? plan.target.value : undefined;
+		const record = buildReviewRecord({ media, metadata, poster, existing, log: plan.review });
+		if (existing && plan.target) await app.put(plan.target.uri, plan.target.cid, record);
+		else await app.create(record);
+	}
+	if (plan.watched) {
+		const { list, addedAt, completedAt } = plan.watched;
+		const destination = 'uri' in list ? list : await app.create(list);
+		await app.create(
+			buildListItemRecord({
+				media,
+				metadata,
+				poster,
+				addedAt,
+				completedAt,
+				listUri: destination.uri,
+				listType: destination.value.listType
+			})
+		);
+	}
+	for (const entry of plan.remove) await app.remove(entry.uri, entry.cid);
+}
+```
+
+`today` is the viewer's validated local `YYYY-MM-DD`. Stars (integers 1–10) go on the
+newest diary entry, or a new review plus a watched marker if needed. Converting an unrated
+log creates the review before deleting the item. Zero clears only the latest rated entry:
+text stays as a review, otherwise the watch becomes an unrated log and replaces plain markers.
+An older rating can become current. `watchedItemDates` and `isWatchedMarker` distinguish a
+marker (equal timestamps or no completion date) from a diary log. The log writer uses the
+name `Watched Movies` or `Watched Shows`, not just any list of type `watched`.
+
+```ts
+const change = planWatchlist({ ...context, selected });
+if (change.kind === 'remove') {
+	for (const item of change.items) await app.remove(item.uri, item.cid);
+} else if (change.kind === 'add' || change.kind === 'create') {
+	const prepared = await app.prepare(media); // { metadata, poster? }
+	const result = await resolveWatchlist({
+		...context,
+		load: () => app.reloadListsAndItems(),
+		create: (value) => app.create(value) // returns { uri, cid, value }
+	});
+	if (result.kind === 'add') {
+		await app.create(
+			buildListItemRecord({
+				media,
+				...prepared,
+				listUri: result.list.uri,
+				listType: result.list.value.listType,
+				addedAt: new Date().toISOString()
+			})
+		);
+	}
+}
+```
+
+Watchlists prefer the matching movie/show type, then `watchlist`, then an untyped name
+containing “watchlist”; oldest key wins within each group. Adding skips existing membership;
+removing deletes all matching owned copies. `resolveWatchlist` is for adds only. It rechecks
+before and after creating a missing list, propagates errors and never writes an item itself.
+This converges when concurrent creates are visible, not a lock or an exactly-once guarantee.
+
+The `app` calls above are placeholders. Apps own OAuth, authorization, input/date and media
+URL validation, TMDB, blob uploads, record keys, PDS I/O, index notifications, caches and UI.
+Use `swapRecord` with the supplied CID for every update/delete. Verify created URIs and stop
+on failure. Serialize changes per title; on conflicts or uncertain writes reload and reconcile
+what landed before retrying. Don't blindly create replacements again or repeat a clear on the
+next older rating. These plans are not transactions.
 
 ## Links
 
