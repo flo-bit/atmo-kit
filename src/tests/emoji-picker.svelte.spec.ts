@@ -1,15 +1,34 @@
 import { page, userEvent } from 'vitest/browser';
-import { expect, it, vi } from 'vitest';
+import { beforeEach, expect, it, vi } from 'vitest';
+import emojiData from 'emoji-picker-element-data/en/emojibase/data.json?raw';
 import { render } from 'vitest-browser-svelte';
 import EmojiPicker from '../lib/components/EmojiPicker.svelte';
 import '../routes/layout.css';
 
+// Use the full dataset without relying on jsDelivr. Keep the picker's real IndexedDB flow.
+beforeEach(() => {
+	const fetch = window.fetch.bind(window);
+	const spy = vi.spyOn(window, 'fetch').mockImplementation((input, init) => {
+		if (!String(input).startsWith('https://cdn.jsdelivr.net/npm/emoji-picker-element-data@'))
+			return fetch(input, init);
+		return Promise.resolve(
+			new Response(init?.method === 'HEAD' ? null : emojiData, {
+				headers: { 'Content-Type': 'application/json', ETag: '"local"' }
+			})
+		);
+	});
+	return () => spy.mockRestore();
+});
+
 const shadow = () => document.querySelector('emoji-picker')?.shadowRoot ?? null;
 const inside = () => shadow()?.activeElement ?? null;
-// Waits until the grid shows emoji.
 async function loaded() {
+	await customElements.whenDefined('emoji-picker');
+	// The grid and favorites populate from separate async database reads.
 	await expect.poll(() => shadow()?.querySelector('.tabpanel button.emoji') ?? null).not.toBeNull();
-	return shadow()!;
+	const root = shadow()!;
+	await expect.poll(() => root.querySelector('.favorites button.emoji')).not.toBeNull();
+	return root;
 }
 
 it('finds every part of emoji-picker-element it styles or drives', async () => {
@@ -31,7 +50,6 @@ it('finds every part of emoji-picker-element it styles or drives', async () => {
 		'.tabpanel',
 		'.tabpanel .category',
 		'.tabpanel button.emoji',
-		'.favorites button.emoji',
 		'.message'
 	])
 		expect(root.querySelector(selector), selector).not.toBeNull();

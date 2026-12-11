@@ -5,6 +5,8 @@ import RichTextEditor from '../lib/components/RichTextEditor.svelte';
 import type { CodeLanguage } from '../lib/richtext/code-languages.js';
 import { placeCaret } from './editor-helpers.js';
 
+vi.mock(import('../lib/editor/highlight.js'), { spy: true });
+
 const spans = (selector: string) =>
 	Array.from(document.querySelectorAll(`[data-code-block] ${selector}`)).map(
 		(element) => element.textContent
@@ -103,15 +105,21 @@ describe('code highlighting in the article editor', () => {
 		await expect.element(page.getByRole('button', { name: 'Copied' })).toBeVisible();
 	});
 
-	it('highlights a long block, and a keystroke in it stays fast', async () => {
+	it('highlights a long block once per keystroke and reuses untouched spans', async () => {
 		const line = 'const value = compute("text", 42); // comment';
 		const value = `\`\`\`js\n${Array.from({ length: 400 }, () => line).join('\n')}\n\`\`\``;
-		const { editor } = await setup(value);
+		const { editor, text } = await setup(value);
 		await expect.poll(() => spans('.hljs-keyword').length).toBe(400);
-		await editor.click();
-		const start = performance.now();
+		await placeCaret(editor, 'const');
+		// Bound the work, not the time Playwright takes to send a key on a busy runner.
+		const { highlight } = await import('../lib/editor/highlight.js');
+		vi.mocked(highlight).mockClear();
+		const [, ...untouched] = document.querySelectorAll('[data-code-block] .hljs-keyword');
 		await userEvent.keyboard('x');
-		expect(performance.now() - start).toBeLessThan(500);
+		await expect.poll(text).toBe(value.replace('const', 'constx'));
+		expect(highlight).toHaveBeenCalledTimes(1);
+		expect(spans('.hljs-keyword')).toHaveLength(399);
+		expect(untouched.every((span) => span.isConnected)).toBe(true);
 	});
 
 	it('loads only what a block needs, and takes an app’s languages', async () => {

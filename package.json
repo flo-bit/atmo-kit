@@ -223,6 +223,7 @@
 		"@types/node": "^24.19.4",
 		"@vitest/browser-playwright": "^4.1.12",
 		"axe-core": "^4.14.1",
+		"emoji-picker-element-data": "^1.9.0",
 		"eslint": "^10.16.0",
 		"eslint-config-prettier": "^10.2.0",
 		"eslint-plugin-svelte": "^3.24.1",

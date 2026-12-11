@@ -213,6 +213,9 @@ importers:
       axe-core:
         specifier: ^4.14.1
         version: 4.14.1
+      emoji-picker-element-data:
+        specifier: ^1.9.0
+        version: 1.9.0
       eslint:
         specifier: ^10.16.0
         version: 10.16.0(jiti@2.7.0)
@@ -1462,6 +1465,9 @@ packages:
 
   earcut@3.2.4:
     resolution: {integrity: sha512-FHc6yNpnTORB0tM5kmZ03iD2mDuNakDE2lvf4Hw1XkfxtEHIGVi01B/GqUSwx+NcC1WGjidAfpTXzeALtPtfpg==}
+
+  emoji-picker-element-data@1.9.0:
+    resolution: {integrity: sha512-Ak1z+4cCnaQWzsO/LyYcT5Xvylu/gpS2qoIZM1sTrdpFHKlLABJyEEkBXUNnWgB/YO8XZigQUJYWCjb61Kdxgg==}
 
   emoji-picker-element@1.30.0:
     resolution: {integrity: sha512-np3TpZdaUds3k+mb+uPssnqifDjOSo9ZMzFl/xqLif4qPEZXCgtzuz2AmgP1KBmptOAmxUURJnzK/l14qHuF4A==}
@@ -4007,6 +4013,8 @@ snapshots:
       path-type: 4.0.0
 
   earcut@3.2.4: {}
+
+  emoji-picker-element-data@1.9.0: {}
 
   emoji-picker-element@1.30.0: {}
 

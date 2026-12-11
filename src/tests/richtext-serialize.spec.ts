@@ -180,7 +180,7 @@ describe('richTextToMarkdown', () => {
 		).toBe('**Hello!**&#x77;orld');
 	});
 
-	it('reads back random formatted text, however much syntax it contains', () => {
+	describe('reads back random formatted text, however much syntax it contains', () => {
 		const alphabet = [
 			...'ab  \n*_`#-+><[]()!\\&~1.=;|:"\'\t/é😀',
 			'https://x.co/a_b',
@@ -196,9 +196,9 @@ describe('richTextToMarkdown', () => {
 			return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
 		};
 		const styles = ['strong', 'emphasis', 'delete'] as const;
-		const failures: string[] = [];
-		for (let round = 0; round < 3000; round++) {
-			const children = Array.from({ length: 1 + Math.floor(random() * 4) }, (_, index) => {
+		// Generate the same seeded sequence before running any batch, so each can run alone.
+		const cases = Array.from({ length: 3000 }, (_, round) =>
+			Array.from({ length: 1 + Math.floor(random() * 4) }, (_, index) => {
 				let value = '';
 				for (let length = 1 + Math.floor(random() * 10); length > 0; length--)
 					value += alphabet[Math.floor(random() * alphabet.length)];
@@ -209,12 +209,21 @@ describe('richTextToMarkdown', () => {
 				if (kind < 0.6)
 					return { type: 'link' as const, url: `https://example.com/${index}`, children: [text] };
 				return { type: styles[Math.floor(random() * 3)], children: [text] };
+			})
+		);
+		const batchSize = 300;
+		for (let start = 0; start < cases.length; start += batchSize) {
+			const batch = cases.slice(start, start + batchSize);
+			it(`rounds ${start + 1}–${start + batch.length}`, () => {
+				const failures: string[] = [];
+				for (const children of batch) {
+					const document = doc({ type: 'paragraph', children });
+					const markdown = richTextToMarkdown(document);
+					if (!sameRichText(parse(markdown), document))
+						failures.push(`${JSON.stringify(children)} => ${JSON.stringify(markdown)}`);
+				}
+				expect(failures).toEqual([]);
 			});
-			const document = doc({ type: 'paragraph', children });
-			const markdown = richTextToMarkdown(document);
-			if (!sameRichText(parse(markdown), document))
-				failures.push(`${JSON.stringify(children)} => ${JSON.stringify(markdown)}`);
 		}
-		expect(failures).toEqual([]);
 	});
 });
