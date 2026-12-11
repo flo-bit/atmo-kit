@@ -46,6 +46,32 @@ describe('GroupTabSettings', () => {
 		await expect.element(posts).toBeChecked();
 		await userEvent.click(screen.getByRole('checkbox', { name: /Anyone can read/ }));
 		await expect.element(screen.getByRole('checkbox', { name: /Anyone can read/ })).toBeChecked();
+		const forum = screen.getByRole('checkbox', { name: 'Forum' });
+		await userEvent.click(forum);
+		await expect.element(forum).toBeChecked();
+		expect(screen.getByRole('checkbox', { name: /Anyone can read/ }).elements()).toHaveLength(1);
+	});
+
+	it('gives forum and chat only an on/off switch: their categories and channels set who reads', async () => {
+		const onchange = vi.fn();
+		const screen = render(GroupTabSettings, {
+			settings: [
+				{ tab: 'posts', on: true, publicRead: false },
+				{ tab: 'forum', on: true, publicRead: false },
+				{ tab: 'chat', on: true, publicRead: false }
+			],
+			onchange
+		});
+		expect(screen.getByRole('checkbox', { name: /Anyone can read/ }).elements()).toHaveLength(1);
+		await expect
+			.element(screen.getByRole('checkbox', { name: 'Forum' }))
+			.toHaveAccessibleDescription(/Each category sets who reads it/);
+		await expect
+			.element(screen.getByRole('checkbox', { name: 'Chat' }))
+			.toHaveAccessibleDescription(/Each channel sets who reads it/);
+		await expect.element(screen.getByText(/members only/i)).not.toBeInTheDocument();
+		await userEvent.click(screen.getByRole('checkbox', { name: 'Chat' }));
+		expect(onchange).toHaveBeenCalledWith({ tab: 'chat', on: false, publicRead: false });
 	});
 });
 

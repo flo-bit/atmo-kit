@@ -44,7 +44,7 @@ A group is an account of its own on a group host. Two spaces always exist:
 - **meta** (`org.atgrp.meta/self`): `org.atgrp.about` (name, picture, description, website) and `org.atgrp.config` (`joinPolicy`). Often readable by anyone. `GroupSummary` holds what it says.
 - **members** (`org.atgrp.members/self`): roles, memberships, the members' confirmations, rules, and the index of the group's other spaces. Only members read it. So for everyone else, pass no `members` to `GroupMembers` (it says the roster is for members) and no `rules` to `GroupAbout`. `memberCount` is likewise known only to members.
 
-Each kind of content (posts, events, photos, articles) lives in a space of its own. `GroupContentTab` names the ones these components show; `groupTabs(content)` puts them before About and Members.
+Each kind of content (posts, events, photos, articles, forum, chat) lives in a space of its own. `GroupContentTab` names the ones these components show; `groupTabs(content)` puts them before About and Members. Forum and chat hold atmo forum's and atmo chat's `works.atmo.talk.*` records; Kit has no components for them, so the app renders those panels.
 
 ## Components
 
@@ -66,7 +66,7 @@ Each kind of content (posts, events, photos, articles) lives in a space of its o
 Changing a group means writing its records as the group, with a session on the group's own account. The components collect and check the values; the app does the writes in the callbacks and throws an `Error` whose message the form shows.
 
 - `GroupAboutEditor`: name, picture (PNG, JPEG or WebP, up to `maxPictureBytes`), description, website and who can join. `onsave` gets `GroupAboutValues`; `picture` is a `File`, `null` to remove the current one, or undefined to keep it.
-- `GroupTabSettings`: a switch per content tab and, for a tab that is on, whether anyone or only members read it. `onchange` gets the wanted `GroupTabSetting`; pass the new `settings` once the space was made, changed or deleted, and `busy` while it is under way. `membersOnly` names tabs that only members ever read, which get no such choice.
+- `GroupTabSettings`: a switch per content tab and, for a tab that is on, whether anyone or only members read it. `onchange` gets the wanted `GroupTabSetting`; pass the new `settings` once the space was made, changed or deleted, and `busy` while it is under way. `membersOnly` names tabs that only members ever read, which get no such choice. Forum and chat never get it either: each of their categories and channels sets who reads it.
 
 ```svelte
 <GroupAboutEditor {group} onsave={saveAbout} oncancel={() => (editing = false)} />

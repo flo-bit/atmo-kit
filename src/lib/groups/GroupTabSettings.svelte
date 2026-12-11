@@ -14,7 +14,9 @@
 			posts: 'Short posts that stay in the group.',
 			events: 'Events members plan, with RSVPs.',
 			photos: 'Galleries of photos members share.',
-			articles: 'Links to articles members recommend.'
+			articles: 'Links to articles members recommend.',
+			forum: 'Topics and replies in categories. Each category sets who reads it.',
+			chat: 'Channels to talk in. Each channel sets who reads it.'
 		},
 		membersOnly = [],
 		onchange
@@ -27,6 +29,10 @@
 		onchange: (next: GroupTabSetting) => void;
 	} = $props();
 	const uid = $props.id();
+	// Which tabs get an "Anyone can read" box: not those only members ever read, nor forum and
+	// chat, whose categories and channels each set who reads them.
+	const readChoice = (tab: GroupContentTab) =>
+		!membersOnly.includes(tab) && tab !== 'forum' && tab !== 'chat';
 	// A box shows `settings`, not the click: it changes once the app passes the new settings,
 	// and stays as it was when the app turns the change down.
 </script>
@@ -52,7 +58,7 @@
 					>
 				</span>
 			</label>
-			{#if setting.on && !membersOnly.includes(setting.tab)}
+			{#if setting.on && readChoice(setting.tab)}
 				<label class="mt-2 ml-[30px] flex cursor-pointer items-center gap-2.5 text-sm">
 					<Checkbox
 						bind:checked={

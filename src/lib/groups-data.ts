@@ -13,14 +13,16 @@
 export type GroupJoinPolicy = 'open' | 'approval' | 'invite';
 
 /** Content tabs a group can turn on, one space each. About and Members are always there. */
-export type GroupContentTab = 'posts' | 'events' | 'photos' | 'articles';
+export type GroupContentTab = 'posts' | 'events' | 'photos' | 'articles' | 'forum' | 'chat';
 export type GroupTab = GroupContentTab | 'about' | 'members';
 
 export const GROUP_CONTENT_TABS: readonly GroupContentTab[] = [
 	'posts',
 	'events',
 	'photos',
-	'articles'
+	'articles',
+	'forum',
+	'chat'
 ];
 
 export const groupTabLabels: Record<GroupTab, string> = {
@@ -28,6 +30,8 @@ export const groupTabLabels: Record<GroupTab, string> = {
 	events: 'Events',
 	photos: 'Photos',
 	articles: 'Articles',
+	forum: 'Forum',
+	chat: 'Chat',
 	about: 'About',
 	members: 'Members'
 };
@@ -141,7 +145,8 @@ export type GroupAboutValues = {
 export type GroupTabSetting = {
 	tab: GroupContentTab;
 	on: boolean;
-	/** Anyone can read it, not only members. */
+	/** Anyone can read it, not only members. Unused for forum and chat, whose categories and
+	 *  channels each set who reads them. */
 	publicRead: boolean;
 };
 

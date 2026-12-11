@@ -57,7 +57,7 @@
 		{ person: person(1), message: 'I walk there every weekend.', createdAt: '2026-11-30T10:00:00Z' }
 	]);
 	let standing = $state<GroupStanding>({ state: 'none' });
-	const content: GroupContentTab[] = ['posts', 'events', 'photos', 'articles'];
+	const content: GroupContentTab[] = ['posts', 'events', 'photos', 'articles', 'forum', 'chat'];
 	const galleries = [
 		{
 			uri: 'at://demo/social.grain.gallery/one',
@@ -98,7 +98,9 @@
 		{ tab: 'posts', on: true, publicRead: true },
 		{ tab: 'events', on: true, publicRead: false },
 		{ tab: 'photos', on: true, publicRead: false },
-		{ tab: 'articles', on: false, publicRead: false }
+		{ tab: 'articles', on: false, publicRead: false },
+		{ tab: 'forum', on: true, publicRead: false },
+		{ tab: 'chat', on: false, publicRead: false }
 	]);
 	let saved = $state('');
 	let liked = $state(false);
