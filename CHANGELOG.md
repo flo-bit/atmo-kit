@@ -1,5 +1,11 @@
 # @atmo-dev/kit
 
+## 0.43.0
+
+### Minor Changes
+
+- be4f428: Groups: `forum` and `chat` content tabs (`GroupContentTab`, `GROUP_CONTENT_TABS`, `groupTabLabels`, after articles). `GroupTabSettings` only turns them on or off, with no "Anyone can read" choice: each forum category and chat channel sets who reads it.
+
 ## 0.42.0
 
 ### Minor Changes
