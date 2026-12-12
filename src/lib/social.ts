@@ -20,6 +20,7 @@ export type {
 	ExternalEmbedProvider,
 	ExternalEmbedPlayer
 } from './social/external-embeds.js';
+export { blueskyAvatarUrl } from './social/avatar.js';
 export { blueskyPostToPostData, hasModerationLabel, postRecordImages } from './social/posts.js';
 export type { PostData, PostEmbed, PostRecordImage, BlueskyPostView } from './social/posts.js';
 export {

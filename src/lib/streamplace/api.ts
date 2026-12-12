@@ -1,3 +1,4 @@
+import { blueskyAvatarUrl } from '../social/avatar.js';
 import { appviewUrl, cdnUrl } from '../events/atproto-helpers.js';
 import { isLinkedActor } from '../grain/urls.js';
 import type { Activity, BlobRef, LivestreamView, VideoView } from './types.js';
@@ -162,7 +163,8 @@ export const blobImage = (did: string, blob?: BlobRef, preset = 'feed_thumbnail'
 		!/^[a-z0-9_]+$/i.test(preset)
 	)
 		return undefined;
-	return `${cdnUrl()}/img/${preset}/plain/${did}/${cid}@jpeg`;
+	const url = `${cdnUrl()}/img/${preset}/plain/${did}/${cid}@jpeg`;
+	return preset === 'avatar' || preset === 'avatar_thumbnail' ? blueskyAvatarUrl(url) : url;
 };
 
 export const livePlaylist = (user: string, rendition?: string) =>

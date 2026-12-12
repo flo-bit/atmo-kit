@@ -10,6 +10,7 @@
 	import { SvelteMap } from 'svelte/reactivity';
 	import type { AttendeeInfo, AttendeeListLoader } from './contrail.js';
 	import { Avatar } from '../index.js';
+	import { blueskyAvatarUrl } from '../social/avatar.js';
 	import { scale } from 'svelte/transition';
 	import { flip } from 'svelte/animate';
 	import { Modal } from '../index.js';
@@ -138,7 +139,7 @@
 	}
 
 	function thumbnail(url: string | undefined) {
-		return url?.replace('/avatar/', '/avatar_thumbnail/');
+		return url && blueskyAvatarUrl(url, true);
 	}
 
 	export function removeAttendee(
@@ -187,7 +188,7 @@
 								<Avatar
 									src={thumbnail(person.avatar)}
 									name={person.name}
-									class="size-12 border-2"
+									class="size-12 border-2 border-base-100 dark:border-base-800"
 								/>
 							</div>
 						{/each}
@@ -227,7 +228,7 @@
 								<Avatar
 									src={thumbnail(person.avatar)}
 									name={person.name}
-									class="size-12 border-2"
+									class="size-12 border-2 border-base-100 dark:border-base-800"
 								/>
 							</div>
 						{/each}

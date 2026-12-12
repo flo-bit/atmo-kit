@@ -116,6 +116,9 @@ describe('streamplace api helpers', () => {
 			})
 		).toBeUndefined();
 		expect(blobImage('../evil', validBlob)).toBeUndefined();
+		for (const preset of ['avatar', 'avatar_thumbnail']) {
+			expect(blobImage('did:plc:abcdefghijklmnopqrstuvwx', validBlob, preset)).toMatch(/@webp$/);
+		}
 	});
 
 	it('returns null from getLivestream when the response has no record', async () => {

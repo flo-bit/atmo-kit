@@ -1,4 +1,5 @@
 import { isCid, isDid, isRecordKey } from '@atcute/lexicons/syntax';
+import { blueskyAvatarUrl } from '../social/avatar.js';
 import { cdnUrl } from '../events/atproto-helpers.js';
 import { hasModerationLabel } from '../social/posts.js';
 import { safeHttpUrl } from '../urls.js';
@@ -131,7 +132,7 @@ const accountsOf = (repo: TangledRepo) => [
 function avatarOf(did: string, actor: Json): string | undefined {
 	const cid = actor.avatarCid;
 	return typeof cid === 'string' && isCid(cid) && /^[a-z0-9]+$/i.test(cid)
-		? `${cdnUrl()}/img/avatar_thumbnail/plain/${did}/${cid}@jpeg`
+		? blueskyAvatarUrl(`${cdnUrl()}/img/avatar_thumbnail/plain/${did}/${cid}@jpeg`)
 		: undefined;
 }
 

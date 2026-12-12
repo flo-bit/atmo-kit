@@ -65,7 +65,7 @@ describe('repositories', () => {
 			knot: 'knot1.tangled.sh'
 		});
 		expect(repo?.owner.avatar).toMatch(
-			/^https:\/\/cdn\.bsky\.app\/img\/avatar_thumbnail\/plain\/did:plc:wshs7t2adsemcrrd4snkeqli\/bafkrei\w+@jpeg$/
+			/^https:\/\/cdn\.bsky\.app\/img\/avatar_thumbnail\/plain\/did:plc:wshs7t2adsemcrrd4snkeqli\/bafkrei\w+@webp$/
 		);
 		expect(repo?.source).toBeUndefined();
 		// The handle, one request for the record and its counts, and the owner's profile.
