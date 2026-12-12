@@ -1,5 +1,12 @@
 # @atmo-dev/kit
 
+## 0.46.0
+
+### Minor Changes
+
+- e36253b: Add `@atmo-dev/kit/og` for static-shell link previews, public Bluesky post and profile metadata, and optional status unfurls.
+- e36253b: Add a server-only `@atmo-dev/kit/og-render` entry for profile and content preview JPEGs, with optional Worker caching, generation budgets and a pinned Takumi peer.
+
 ## 0.45.0
 
 ### Minor Changes
