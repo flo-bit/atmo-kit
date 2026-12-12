@@ -8,6 +8,23 @@ export type * from './watch/records.js';
 export { LIST_COLLECTION, LIST_ITEM_COLLECTION, REVIEW_COLLECTION } from './watch/records.js';
 export type * from './watch/types.js';
 export {
+	buildListItemRecord,
+	buildReviewRecord,
+	isWatchedMarker,
+	watchedItemDates,
+	type LogInput,
+	type LogMedia,
+	type LogMetadata
+} from './watch/log-records.js';
+export {
+	planRating,
+	planWatchlist,
+	resolveWatchlist,
+	type RatingPlan,
+	type WatchlistPlan,
+	type WatchRecord
+} from './watch/writes.js';
+export {
 	accountHandle,
 	handleLabel,
 	isSupportedCreativeWorkType,

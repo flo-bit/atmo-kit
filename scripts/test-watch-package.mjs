@@ -5,6 +5,11 @@ import test from 'node:test';
 // The actual public, built entry point in plain Node: no Vite, Svelte loader or DOM.
 import {
 	REVIEW_COLLECTION,
+	buildListItemRecord,
+	buildReviewRecord,
+	planRating,
+	planWatchlist,
+	resolveWatchlist,
 	isWatchlist,
 	mediaCanonicalPath,
 	parseReviewLink,
@@ -54,6 +59,20 @@ test('watch data helpers work on the server through the published export', () =>
 		value: { creativeWorkType: 'movie', identifiers: { tmdbId: '603' }, rating: 8, title: 'X' }
 	});
 	assert.equal(review?.media.tmdbId, 603);
+});
+
+test('write plans and builders are available without an app runtime', () => {
+	const media = { creativeWorkType: 'movie', tmdbId: 603 };
+	const metadata = { title: 'The Matrix', genres: [], backdrop: null };
+	const input = { did: 'did:plc:abc', media, lists: [], items: [], now: 0 };
+	const { review } = planRating({ ...input, today: '1970-01-01', reviews: [], rating: 7 });
+	assert.equal(buildReviewRecord({ media, metadata, log: review }).rating, 7);
+	const { record } = planWatchlist({ ...input, selected: true });
+	assert.equal(record.listType, 'movie_watchlist');
+	const listUri = `at://${input.did}/${record.$type}/key`;
+	const item = buildListItemRecord({ media, metadata, listUri, addedAt: record.createdAt });
+	assert.equal(item.identifiers.tmdbId, '603');
+	assert.equal(typeof resolveWatchlist, 'function');
 });
 
 // The only packages `watch-data` may reach. Anything else (Svelte, icons, bits-ui…) needs a reason.
