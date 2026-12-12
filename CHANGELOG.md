@@ -1,5 +1,11 @@
 # @atmo-dev/kit
 
+## 0.44.0
+
+### Minor Changes
+
+- 4fbc1ed: Add browser-safe `planRating`, `planWatchlist`, `resolveWatchlist` and Popfeed record builders to `@atmo-dev/kit/watch-data` for movie and TV ratings and watchlists. Apps supply full records, handle conflicts when conversions would lose data or a list changed, and perform the writes.
+
 ## 0.43.0
 
 ### Minor Changes
