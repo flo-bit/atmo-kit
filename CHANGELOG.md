@@ -1,5 +1,11 @@
 # @atmo-dev/kit
 
+## 0.46.1
+
+### Patch Changes
+
+- b57a8e9: Show avatar images without a default background or border and request WebP for Bluesky avatars to preserve transparency. Missing and failed images keep their styled placeholders.
+
 ## 0.46.0
 
 ### Minor Changes
