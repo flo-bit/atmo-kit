@@ -46,13 +46,17 @@ export type GrainActionAdapter<Profile extends { did: string }> = Omit<
 	localCommentMs: number;
 };
 
-const segmenter = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
+let segmenter: Intl.Segmenter | undefined;
 export function validGrainComment(text: string) {
-	return (
-		!!text.trim() &&
-		new TextEncoder().encode(text).length <= 3000 &&
-		Array.from(segmenter.segment(text)).length <= 300
-	);
+	// Other Grain helpers still work without grapheme segmentation. Never guess the limit.
+	if (
+		typeof Intl.Segmenter !== 'function' ||
+		!text.trim() ||
+		new TextEncoder().encode(text).length > 3000
+	)
+		return false;
+	segmenter ??= new Intl.Segmenter(undefined, { granularity: 'grapheme' });
+	return Array.from(segmenter.segment(text)).length <= 300;
 }
 
 /** Share one per viewer. The adapter checks the session again at dispatch, before doing IO. */

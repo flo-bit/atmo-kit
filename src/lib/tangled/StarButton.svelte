@@ -5,7 +5,7 @@
 	import Icon from '../components/Icon.svelte';
 	import { cn } from '../utils.js';
 	import { formatCount } from './format.js';
-	import { lookUpStar, starState, toggleStar } from './stars.svelte.js';
+	import { lookUpStar, starsFor, starState, toggleStar } from './stars.svelte.js';
 	import type { RecordWriter } from './types.js';
 
 	let {
@@ -27,10 +27,12 @@
 	} = $props();
 
 	const id = $props.id();
-	let star = $derived(starState(viewer, repo));
+	// Read the reactive map outside the derivation that first creates it.
+	let stars = $derived(starsFor(write));
+	let star = $derived(starState(stars, viewer, repo));
 	$effect(() => {
-		const [account, subject, fetch] = [viewer, repo, read];
-		untrack(() => lookUpStar(account, subject, fetch));
+		const [writer, account, subject, fetch] = [write, viewer, repo, read];
+		untrack(() => lookUpStar(writer, account, subject, fetch));
 	});
 	let starred = $derived(typeof star.uri === 'string');
 	let shown = $derived(Math.max(0, (count ?? 0) + star.added));

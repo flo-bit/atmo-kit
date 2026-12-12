@@ -1,11 +1,35 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { ArticleGraph, publicationUri } from '@atmo-dev/kit/articles-data';
-import { GrainActions, validGrainComment, batchGrainSummaries } from '@atmo-dev/kit/grain';
 import { ViewerReviewLikes } from '@atmo-dev/kit/watch-data';
 import { createStarWriter, starRepo } from '@atmo-dev/kit/tangled-data';
 
+test('Grain imports and reads without Intl.Segmenter but cannot post until it is available', async () => {
+	const original = Intl.Segmenter;
+	try {
+		Intl.Segmenter = undefined;
+		const { parseGrainLink, validGrainComment, GrainActions } = await import('@atmo-dev/kit/grain');
+		const did = 'did:plc:abcdefghijklmnopqrstuvwx';
+		const uri = `at://${did}/social.grain.gallery/abc`;
+		assert.equal(parseGrainLink(uri).atUri, uri);
+		assert.equal(validGrainComment('hello'), false);
+		const gallery = new GrainActions(uri, {
+			did,
+			current: () => true,
+			summary: async () => ({ uri }),
+			thread: async () => ({ comments: [] }),
+			create: () => assert.fail('Unexpected write')
+		});
+		await gallery.comments();
+		assert.equal(await gallery.comment('hello'), false);
+	} finally {
+		Intl.Segmenter = original;
+	}
+});
+
 test('viewer actions run through built public data exports without Svelte, a DOM or a network', async () => {
+	const { GrainActions, validGrainComment, batchGrainSummaries } =
+		await import('@atmo-dev/kit/grain');
 	const did = 'did:plc:reader';
 	const io = {
 		did,

@@ -159,8 +159,11 @@ if (change.kind === 'conflict') {
 
 Watchlists prefer the matching movie/show type, then `watchlist`, then an untyped name
 containing “watchlist”; oldest key wins within each group. Adding skips existing membership;
-removing deletes all matching owned copies unless one carries notes, progress or extra data
-(`item-data`, nothing removed). `resolveWatchlist` is for adds only. It rechecks before and
+explicit removal targets all matching owned copies unless one carries notes, progress,
+status, a completion date or unknown top-level fields (`item-data`, nothing removed).
+Unlike automatic watched-marker cleanup, explicit removal does not check for unknown keys
+inside `identifiers`. Inspect those before deleting if your app needs to preserve them.
+`resolveWatchlist` is for adds only. It rechecks before and
 after creating a missing list, propagates errors and never writes an item itself. Unlike
 Watch, Kit never falls back to a stale create response: if the authoritative reload shows no
 compatible list, `list-changed` means stop and reconcile the list creation before proceeding.
