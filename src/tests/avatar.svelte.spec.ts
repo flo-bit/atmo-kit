@@ -9,18 +9,32 @@ import '../routes/layout.css';
 const photo = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"><rect width="64" height="64" fill="pink"/></svg>')}`;
 
 describe('Avatar', () => {
-	for (const src of [undefined, photo]) {
-		it(`shows a visible border ${src ? 'with a photo' : 'around the fallback'}`, async () => {
-			await render(Avatar, { name: 'Test Person', src });
-			const avatar = page.getByRole('img', { name: 'Test Person', exact: true });
-			await expect.element(avatar).toHaveClass('border-base-100');
-			await expect.element(avatar).toHaveClass('dark:border-base-800');
-			const style = getComputedStyle(avatar.element());
+	for (const mode of ['light', 'dark']) {
+		it(`styles only placeholders in ${mode} mode`, async () => {
+			const { container, rerender } = await render(Avatar, { name: 'Test Person' });
+			container.className = `atmo zinc pink ${mode}`;
+			const avatar = page.getByRole('img', { name: 'Test Person', exact: true }).element();
+			const style = getComputedStyle(avatar);
 			expect(style.borderTopWidth).toBe('1px');
-			expect(style.borderTopStyle).toBe('solid');
-			expect(style.borderTopColor).not.toBe('rgba(0, 0, 0, 0)');
+			expect(style.backgroundColor).not.toBe('rgba(0, 0, 0, 0)');
+			const radius = style.borderRadius;
+			for (const src of [photo, photo.replace('pink', 'transparent')]) {
+				await rerender({ src });
+				await avatar.querySelector('img')!.decode();
+				expect(style.borderTopWidth).toBe('0px');
+				expect(style.backgroundColor).toBe('rgba(0, 0, 0, 0)');
+				expect(style.borderRadius).toBe(radius);
+				expect(style.width).toBe('36px');
+			}
 		});
 	}
+
+	it('preserves caller styles on photos', async () => {
+		await render(Avatar, { name: 'Stack', src: photo, class: 'border-2 bg-base-100' });
+		const style = getComputedStyle(page.getByRole('img', { name: 'Stack' }).element());
+		expect(style.borderTopWidth).toBe('2px');
+		expect(style.backgroundColor).not.toBe('rgba(0, 0, 0, 0)');
+	});
 
 	for (const size of [24, 36, 128]) {
 		it(`shows a decorative person icon instead of initials at ${size}px`, async () => {
@@ -55,8 +69,14 @@ describe('Avatar', () => {
 		avatar.element().querySelector('img')!.dispatchEvent(new Event('error'));
 		await expect.poll(() => avatar.element().querySelector('svg')).not.toBeNull();
 		expect(avatar.element().querySelector('img')).toBeNull();
+		const style = getComputedStyle(avatar.element());
+		expect(style.borderTopWidth).toBe('1px');
+		expect(style.backgroundColor).not.toBe('rgba(0, 0, 0, 0)');
 		const replacement = `${photo}#replacement`;
 		await rerender({ src: replacement });
+		await avatar.element().querySelector('img')!.decode();
+		expect(style.borderTopWidth).toBe('0px');
+		expect(style.backgroundColor).toBe('rgba(0, 0, 0, 0)');
 		expect(avatar.element().querySelector('img')?.getAttribute('src')).toBe(replacement);
 		expect(avatar.element().querySelector('svg')).toBeNull();
 	});

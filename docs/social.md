@@ -215,6 +215,12 @@ Replies with a moderation label are left out, with the replies beneath them, bec
 
 `ExternalEmbed` and `PostContent` keep links as cards by default. Pass `embeds` to `ExternalEmbed`, or `linkEmbeds` to `PostContent`, to show links that match a link embed (see above) as that embed instead: `true` for the app's embeds, or a list. Media providers are tried first, and the card stays as the fallback.
 
+### Avatars
+
+`Avatar` displays photos without a default background or border. Missing or failed photos keep the styled icon. For plain Bluesky CDN avatars, it requests WebP instead of JPEG to preserve transparency.
+
+For custom rendering, import `blueskyAvatarUrl` from `@atmo-dev/kit/social`. Pass `blueskyAvatarUrl(src, true)` to request a thumbnail. Explicit WebP and PNG formats are preserved. Other hosts, signed URLs and URLs with query strings pass through unchanged; this helper does not validate image sources.
+
 ### Post composer
 
 `PostComposer` writes one post or a thread, with images, video and captions, GIFs, emoji, link previews, content warnings, languages, reply and quote settings, and drafts. It publishes nothing itself: `onsubmit` receives the content and writes it.
