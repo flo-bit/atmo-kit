@@ -1,5 +1,15 @@
 # @atmo-dev/kit
 
+## 0.45.0
+
+### Minor Changes
+
+- 4e0b92c: Add framework-free viewer adapters for Standard.site subscriptions and recommendations, Grain favorites and comments, Watch review likes and Tangled stars. Apps supply authenticated reads and writes, session guards and moderation.
+
+### Patch Changes
+
+- 4e0b92c: Retag nested Popfeed identifiers when converting ratings and diary logs, and retain watched markers with unknown identifier fields. Count distinct works when removing or replacing the fourth favourite on lists with duplicates.
+
 ## 0.44.0
 
 ### Minor Changes
