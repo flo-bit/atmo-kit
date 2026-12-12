@@ -10,6 +10,7 @@ gallery shows every public component and links to individual interactive example
 | [Menus and emoji](menus.md)                    | Action menus, emoji picker in a popover                   |
 | [Login](login.md)                              | Handles, DIDs, normalization, callback ownership          |
 | [Profiles](profiles.md)                        | Read-only profiles, links, app-owned actions              |
+| [Viewer interactions](interactions.md)         | Subscriptions, recommendations, likes, comments and stars |
 | [Posts and rich text](social.md)               | Comments, Markdown, facets, embeds, custom providers      |
 | [Preferred social client](preferred-client.md) | Client selection, public record, permissions              |
 | [Photos and linked media](media.md)            | Photo grids, lightbox, Grain and Streamplace adapters     |

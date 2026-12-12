@@ -30,4 +30,11 @@ export {
 	resolveDid,
 	type TangledLinkData
 } from './tangled/api.js';
-export { STAR_COLLECTION, starRecord, starRepo, unstarRepo } from './tangled/star.js';
+export {
+	STAR_COLLECTION,
+	starRecord,
+	starRepo,
+	unstarRepo,
+	createStarWriter,
+	type StarAdapter
+} from './tangled/star.js';
