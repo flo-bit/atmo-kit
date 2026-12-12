@@ -126,7 +126,11 @@ describe('title-page stars', () => {
 	it('edits in place preserving time, review text, facets, flags, artwork and extensions', () => {
 		const existing = {
 			...review('r').value,
-			identifiers: { tmdbId: '603', tmdbTvSeriesId: 'x' },
+			identifiers: {
+				$type: `${REVIEW_COLLECTION}#identifiers`,
+				tmdbId: '603',
+				tmdbTvSeriesId: 'x'
+			},
 			text: 'Again!',
 			containsSpoilers: true,
 			isRevisit: true,
@@ -310,54 +314,93 @@ describe('safe diary conversions', () => {
 		expect(planRating(state)).toMatchObject({ target, review: { rating: 7 }, remove: [] });
 	});
 
-	it('carries shared identifiers and artwork both ways without copying collection-specific fields', () => {
-		const shared = {
-			identifiers: { tmdbId: '603', imdbId: 'tt0133093', other: 'extra' },
-			poster,
-			posterUrl,
-			backdrop: poster,
-			backdropUrl: 'https://image.tmdb.org/t/p/original/b.jpg',
-			releaseDate: metadata.releaseDate,
-			mainCredit: metadata.mainCredit,
-			mainCreditRole: metadata.mainCreditRole
+	it('retains markers with unknown identifier keys while clearing plain tagged markers', () => {
+		const identifiers = {
+			$type: `${LIST_ITEM_COLLECTION}#identifiers`,
+			tmdbId: '603',
+			imdbId: 'tt0133093'
 		};
-		const source = review('stars', {
-			...shared,
-			tags: [],
-			facets: [],
-			text: '',
-			containsSpoilers: false,
-			isRevisit: false
+		const plain = item('plain', watched, { identifiers });
+		const extended = { ...identifiers, clientId: 'abc' };
+		const enriched = item('extended', watched, { identifiers: extended });
+		const target = review('stars');
+		const plan = planRating({
+			...input,
+			rating: 0,
+			lists: [watched],
+			items: [plain, enriched],
+			reviews: [target]
 		});
-		const prepared = {
-			media,
-			metadata: { title: metadata.title, genres: metadata.genres, backdrop: null }
-		};
-		const clear = planRating({ ...input, rating: 0, lists: [watched], reviews: [source] });
-		expect(clear.remove).toEqual([source]);
-		const value = buildListItemRecord({
-			...prepared,
-			existing: clear.target?.value,
-			listUri: watched.uri,
-			addedAt: clear.watched!.addedAt,
-			completedAt: clear.watched!.completedAt
-		});
-		expect(value).toMatchObject(shared);
-		expect(value).not.toHaveProperty('rating');
-		expect(value).not.toHaveProperty('tags');
-		const entry = record('unrated', value);
-		const set = planRating({ ...input, lists: [watched], items: [entry] });
-		expect(set.remove).toEqual([entry]);
-		const result = buildReviewRecord({
-			...prepared,
-			existing: set.target?.value,
-			log: set.review!
-		});
-		expect(result).toMatchObject({ ...shared, rating: 7, createdAt: date });
-		expect(result).not.toHaveProperty('listUri');
-		expect(result).not.toHaveProperty('completedAt');
-		expect(result).not.toHaveProperty('status');
+		expect(plan.remove).toEqual([plain, target]);
+		expect(
+			buildListItemRecord({
+				media,
+				metadata,
+				existing: enriched.value,
+				listUri: watched.uri,
+				addedAt: date
+			}).identifiers
+		).toEqual(extended);
 	});
+
+	it.each([true, false])(
+		'round trips shared IDs and artwork without collection-specific fields (tagged: %s)',
+		(tagged) => {
+			const ids = { tmdbId: '603', imdbId: 'tt0133093', other: 'extra', clientId: 'abc' };
+			const identifiers = (collection: string) =>
+				tagged ? { ...ids, $type: `${collection}#identifiers` } : ids;
+			const shared = {
+				poster,
+				posterUrl,
+				backdrop: poster,
+				backdropUrl: 'https://image.tmdb.org/t/p/original/b.jpg',
+				releaseDate: metadata.releaseDate,
+				mainCredit: metadata.mainCredit,
+				mainCreditRole: metadata.mainCreditRole
+			};
+			const source = review('stars', {
+				...shared,
+				identifiers: identifiers(REVIEW_COLLECTION),
+				tags: [],
+				facets: [],
+				text: '',
+				containsSpoilers: false,
+				isRevisit: false
+			});
+			const prepared = {
+				media,
+				metadata: { title: metadata.title, genres: metadata.genres, backdrop: null }
+			};
+			const clear = planRating({ ...input, rating: 0, lists: [watched], reviews: [source] });
+			expect(clear.remove).toEqual([source]);
+			const value = buildListItemRecord({
+				...prepared,
+				existing: clear.target?.value,
+				listUri: watched.uri,
+				addedAt: clear.watched!.addedAt,
+				completedAt: clear.watched!.completedAt
+			});
+			expect(value).toMatchObject(shared);
+			expect(value.identifiers).toEqual(identifiers(LIST_ITEM_COLLECTION));
+			expect(source.value.identifiers).toEqual(identifiers(REVIEW_COLLECTION));
+			expect(value).not.toHaveProperty('rating');
+			expect(value).not.toHaveProperty('tags');
+			const entry = record('unrated', value);
+			const set = planRating({ ...input, lists: [watched], items: [entry] });
+			expect(set.remove).toEqual([entry]);
+			const result = buildReviewRecord({
+				...prepared,
+				existing: set.target?.value,
+				log: set.review!
+			});
+			expect(result).toMatchObject({ ...shared, rating: 7, createdAt: date });
+			expect(result.identifiers).toEqual(identifiers(REVIEW_COLLECTION));
+			expect(value.identifiers).toEqual(identifiers(LIST_ITEM_COLLECTION));
+			expect(result).not.toHaveProperty('listUri');
+			expect(result).not.toHaveProperty('completedAt');
+			expect(result).not.toHaveProperty('status');
+		}
+	);
 });
 
 const movieList = list('m', 'movie_watchlist');

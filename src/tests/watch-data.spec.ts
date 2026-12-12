@@ -182,6 +182,34 @@ describe('favourites', () => {
 		});
 	});
 
+	it('removes or replaces the fourth distinct favourite without losing the tail', () => {
+		const duplicate = { ...item(2), uri: 'at://dup' };
+		const current = [item(1), item(2), duplicate, item(3), item(4), item(5)];
+		const keep = [movie(1), movie(2), movie(3)];
+		const prefix = [item(1).uri, item(2).uri, item(3).uri];
+		const remove = [duplicate.uri, item(4).uri];
+		expect(planFavorites(current, keep)).toEqual({
+			create: [],
+			remove,
+			order: [...prefix, item(5).uri]
+		});
+		expect(planFavorites(current, [...keep, movie(9)])).toEqual({
+			create: [movie(9)],
+			remove,
+			order: [...prefix, null, item(5).uri]
+		});
+	});
+
+	it('removes all copies from a partial four while keeping a show with the same id', () => {
+		const show = { ...item(2), creativeWorkType: 'tv_show' as const, uri: 'at://show' };
+		const current = [item(1), item(2), { ...item(2), uri: 'at://dup' }, show];
+		expect(planFavorites(current, [show, movie(1)])).toEqual({
+			create: [],
+			remove: ['at://dup', item(2).uri],
+			order: [show.uri, item(1).uri]
+		});
+	});
+
 	it('promotes a later item without duplicating it and drops duplicates', () => {
 		const current = [item(1), item(2), { ...item(1), uri: 'at://dup' }, item(3), item(5)];
 		expect(planFavorites(current, [movie(5), movie(5)])).toEqual({

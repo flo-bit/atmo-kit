@@ -30,7 +30,19 @@ type PreparedMedia = {
 };
 
 // Only shared media fields cross collections. Never spread a list item into a review or vice versa.
-function mediaFields({ media, metadata, poster, existing }: PreparedMedia) {
+function mediaFields(
+	{ media, metadata, poster, existing }: PreparedMedia,
+	destination: typeof REVIEW_COLLECTION | typeof LIST_ITEM_COLLECTION
+) {
+	// The optional nested type names its parent collection, unlike the IDs themselves.
+	const identifiers: PopfeedReview['identifiers'] & { $type?: string } = {
+		...existing?.identifiers,
+		tmdbId: String(media.tmdbId),
+		...(metadata.imdbId ? { imdbId: metadata.imdbId } : {})
+	};
+	if (existing && existing.$type !== destination && identifiers.$type) {
+		identifiers.$type = `${destination}#identifiers`;
+	}
 	const backdrop = backdropUrl(metadata.backdrop, 'original') ?? existing?.backdropUrl;
 	const posterUrl = media.posterUrl ?? existing?.posterUrl;
 	const releaseDate = metadata.releaseDate ?? existing?.releaseDate;
@@ -38,11 +50,7 @@ function mediaFields({ media, metadata, poster, existing }: PreparedMedia) {
 	const mainCreditRole = metadata.mainCreditRole ?? existing?.mainCreditRole;
 	poster ??= existing?.poster;
 	return {
-		identifiers: {
-			...existing?.identifiers,
-			tmdbId: String(media.tmdbId),
-			...(metadata.imdbId ? { imdbId: metadata.imdbId } : {})
-		},
+		identifiers,
 		creativeWorkType: media.creativeWorkType,
 		title: metadata.title,
 		genres: metadata.genres,
@@ -67,7 +75,7 @@ export function buildReviewRecord(
 	const existing = input.existing?.$type === REVIEW_COLLECTION ? input.existing : undefined;
 	return {
 		...existing,
-		...mediaFields(input),
+		...mediaFields(input, REVIEW_COLLECTION),
 		$type: REVIEW_COLLECTION,
 		rating: log.rating,
 		createdAt: log.createdAt,
@@ -88,7 +96,7 @@ export function buildListItemRecord(
 		$type: LIST_ITEM_COLLECTION,
 		listUri,
 		...(listType ? { listType } : {}),
-		...mediaFields(input),
+		...mediaFields(input, LIST_ITEM_COLLECTION),
 		addedAt,
 		...(completedAt ? { completedAt, status: '#finished' } : {})
 	};

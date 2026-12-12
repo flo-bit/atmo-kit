@@ -63,7 +63,7 @@ export type FavoritesPlan = {
 
 /**
  * Replace the first favourites of an ordered list with `desired`, keeping
- * existing items for titles that stay, and anything after the first four.
+ * existing items for titles that stay, and titles after the first four distinct works.
  */
 export function planFavorites(current: FavoriteItem[], desired: MediaIdentity[]): FavoritesPlan {
 	const wanted = new Set<string>();
@@ -82,7 +82,7 @@ export function planFavorites(current: FavoriteItem[], desired: MediaIdentity[])
 		else byKey.set(key, item);
 	}
 
-	const shown = new Set(current.slice(0, FAVORITE_SLOTS).map((item) => item.uri));
+	const shown = new Set([...byKey.keys()].slice(0, FAVORITE_SLOTS));
 	const create: MediaIdentity[] = [];
 	const order: Array<string | null> = picks.map((media) => {
 		const existing = byKey.get(mediaKey(media));
@@ -91,10 +91,10 @@ export function planFavorites(current: FavoriteItem[], desired: MediaIdentity[])
 		return null;
 	});
 
-	for (const item of byKey.values()) {
-		if (wanted.has(mediaKey(item))) continue;
+	for (const [key, item] of byKey) {
+		if (wanted.has(key)) continue;
 		// A favourite taken out of the shown four is removed; the rest of a longer list stays.
-		if (shown.has(item.uri)) remove.push(item.uri);
+		if (shown.has(key)) remove.push(item.uri);
 		else order.push(item.uri);
 	}
 
