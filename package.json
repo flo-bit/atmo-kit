@@ -54,6 +54,10 @@
 			"svelte": "./dist/index.js",
 			"default": "./dist/index.js"
 		},
+		"./og": {
+			"types": "./dist/og.d.ts",
+			"default": "./dist/og.js"
+		},
 		"./at-tags": {
 			"types": "./dist/at-tags.d.ts",
 			"default": "./dist/at-tags.js"

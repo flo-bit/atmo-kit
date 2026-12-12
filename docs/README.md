@@ -22,6 +22,7 @@ gallery shows every public component and links to individual interactive example
 | [Mini-apps](tiles.md)                          | DASL web tiles: card, sandboxed player, full screen       |
 | [Films and shows](watch.md)                    | atmo.watch reviews, ratings, posters, lists, review links |
 | [AT Tags](at-tags.md)                          | Record metadata and page ownership                        |
+| [Link previews](og.md)                         | Static HTML, Bluesky previews and status unfurls          |
 | [Safe URLs](urls.md)                           | Link validation and security boundaries                   |
 | [Notifications](notifications.md)              | Notification list, per-category settings, push toggle     |
 | [Legal pages](legal.md)                        | Documents, footer links, draft authoring and review       |
@@ -47,6 +48,7 @@ gallery shows every public component and links to individual interactive example
 | `@atmo-dev/kit/groups`           | Group components, plus everything in `groups-data`                                                          |
 | `@atmo-dev/kit/groups-data`      | Group, member, role, join policy and tab types and helpers; no UI imports                                   |
 | `@atmo-dev/kit/at-tags`          | Framework-free record metadata helpers                                                                      |
+| `@atmo-dev/kit/og`               | Dependency-free Open Graph and Twitter metadata                                                             |
 | `@atmo-dev/kit/urls`             | Dependency-free navigation URL validation                                                                   |
 | `@atmo-dev/kit/richtext`         | Framework-free rich-text parsing and plain-text conversion                                                  |
 | `@atmo-dev/kit/social`           | Post/profile conversion, preferred-client helpers, embed providers                                          |
