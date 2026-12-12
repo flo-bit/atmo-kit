@@ -4,7 +4,7 @@ export interface BlueskySite extends PreviewSite {
 	siteName: string;
 	/** Absolute app links. Defaults to /profile/{did}[/post/{rkey}]. */
 	permalink?: (did: string, rkey?: string) => string;
-	/** Additional app policy, called for authors, posts (including quotes) and profiles. */
+	/** Synchronous policy for authors, posts (including quotes) and profiles. Only true allows display. */
 	visible?: (view: unknown) => boolean;
 }
 
@@ -80,7 +80,7 @@ function actor(input: unknown, site: BlueskySite) {
 		!domain(handle) ||
 		handle.toLowerCase().endsWith('.invalid') ||
 		restricted(a) ||
-		site.visible?.(a) === false
+		(site.visible !== undefined && site.visible(a) !== true)
 	)
 		return;
 	const url = permalink(site, did);
@@ -127,8 +127,11 @@ export function blueskyProfilePreview(profile: unknown, site: BlueskySite, card?
 	);
 }
 
-function media(embed: Json, site: BlueskySite) {
-	if (restricted(embed)) return;
+function media(wrapper: Json, site: BlueskySite) {
+	if (restricted(wrapper)) return;
+	const embed =
+		wrapper.$type === 'app.bsky.embed.recordWithMedia#view' ? object(wrapper.media) : wrapper;
+	if (embed !== wrapper && restricted(embed)) return;
 	const items: (PreviewImage & { thumb?: string })[] = [];
 	function add(src: unknown, alt: unknown, thumbnail?: unknown) {
 		const thumb = mediaUrl(thumbnail, site);
@@ -142,6 +145,16 @@ function media(embed: Json, site: BlueskySite) {
 				const item = object(image);
 				if (restricted(item)) return;
 				add(item.fullsize, item.alt, item.thumb);
+			}
+			break;
+		case 'app.bsky.embed.gallery#view':
+			// Use the record ceiling for public views too. Check even the undisplayed tail.
+			if (!Array.isArray(embed.items) || embed.items.length > 20) return;
+			for (const entry of embed.items) {
+				const item = object(entry);
+				if (restricted(item)) return;
+				if (items.length < 4 && item.$type === 'app.bsky.embed.gallery#viewImage')
+					add(item.fullsize, item.alt, item.thumbnail);
 			}
 			break;
 		case 'app.bsky.embed.video#view':
@@ -165,7 +178,7 @@ function postData(view: Json, site: BlueskySite, quote = false) {
 		restricted(view) ||
 		restricted(record) ||
 		restricted(object(record.embed)) ||
-		site.visible?.(view) === false ||
+		(site.visible !== undefined && site.visible(view) !== true) ||
 		record.$type !== 'app.bsky.feed.post'
 	)
 		return;
@@ -214,9 +227,9 @@ export function publicPost(response: unknown, site: BlueskySite) {
 	const view = object(thread.post);
 	const post = postData(view, site);
 	const embed = object(view.embed);
-	if (!post || restricted(embed)) return;
+	if (!post) return;
 	const combined = embed.$type === 'app.bsky.embed.recordWithMedia#view';
-	const images = media(combined ? object(embed.media) : embed, site);
+	const images = media(embed, site);
 	if (!images) return;
 	const wrapper = combined ? object(embed.record) : embed;
 	const quoted = object(wrapper.record);

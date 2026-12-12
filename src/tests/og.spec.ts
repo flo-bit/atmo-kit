@@ -194,6 +194,96 @@ describe('public Bluesky data', () => {
 	});
 });
 
+describe('public embed and visibility policy', () => {
+	const wrapped = (media: unknown) => ({
+		$type: 'app.bsky.embed.recordWithMedia#view',
+		media,
+		record: quoted()
+	});
+	const gallery = {
+		$type: 'app.bsky.embed.gallery#view',
+		items: Array.from({ length: 20 }, (_, i) => ({
+			$type: 'app.bsky.embed.gallery#viewImage',
+			fullsize: `${cdn}/large/${i}`,
+			thumbnail: `${cdn}/small/${i}`,
+			alt: `Item ${i}`
+		}))
+	};
+	it('omits direct and wrapped restricted quote media without suppressing the main post', () => {
+		const external = {
+			$type: 'app.bsky.embed.external#view',
+			external: { labels: [{ val: '!hide' }], thumb: `${cdn}/link` }
+		};
+		for (const embed of [
+			external,
+			wrapped(external),
+			wrapped({ ...images, sensitive: true }),
+			{ ...wrapped(images), hidden: true }
+		]) {
+			const data = thread({ embed: quoted({ embeds: [embed] }) });
+			const status = blueskyStatus(data, site)!;
+			expect(status.content).toContain('Hi &lt;script&gt;');
+			expect(status.content).not.toContain('blockquote');
+			expect(status.media_attachments).toEqual([]);
+			expect(blueskyPostPreview(data, site)?.image?.url).toBe(author.avatar);
+		}
+		expect(
+			blueskyStatus(thread({ embed: quoted({ embeds: [wrapped(images)] }) }), site)?.content
+		).toContain('Quoted');
+	});
+	it('uses only trusted viewImage URLs and at most four gallery attachments', () => {
+		const items = gallery.items.slice();
+		items[0] = { ...items[0], $type: 'app.bsky.embed.gallery#image' };
+		items[1] = { ...items[1], fullsize: 'https://other.example/file' };
+		for (const embed of [{ ...gallery, items }, wrapped({ ...gallery, items })]) {
+			const data = thread({ embed });
+			expect(blueskyPostPreview(data, site)).toMatchObject({
+				large: true,
+				image: { url: `${cdn}/small/1`, alt: 'Item 1' }
+			});
+			const attachments = blueskyStatus(data, site)!.media_attachments;
+			expect(attachments.map((item) => item.description)).toEqual([
+				'Item 1',
+				'Item 2',
+				'Item 3',
+				'Item 4'
+			]);
+			expect(attachments[1]).toMatchObject({
+				url: `${cdn}/large/2`,
+				preview_url: `${cdn}/small/2`
+			});
+		}
+	});
+	it('rejects oversized galleries and restrictions beyond displayed images, including quotes', () => {
+		for (const items of [
+			[...gallery.items, gallery.items[0]],
+			[...gallery.items.slice(0, 19), { ...gallery.items[19], labels: [{ val: '!warn' }] }]
+		]) {
+			const embed = wrapped({ ...gallery, items });
+			expect(blueskyPostPreview(thread({ embed }), site)).toBeUndefined();
+			expect(blueskyStatus(thread({ embed }), site)).toBeUndefined();
+			expect(
+				blueskyStatus(thread({ embed: quoted({ embeds: [embed] }) }), site)?.content
+			).not.toContain('blockquote');
+		}
+	});
+	it('requires a synchronous true from configured policies, including on posts and quotes', () => {
+		for (const result of [undefined, 1, Promise.resolve(false), Promise.resolve(true)]) {
+			// Simulate a JavaScript policy that violates the TypeScript contract.
+			const visible = (view: unknown) => (view === author ? true : (result as unknown as boolean));
+			expect(blueskyProfilePreview({ ...author }, { ...site, visible })).toBeUndefined();
+			expect(blueskyPostPreview(thread(), { ...site, visible })).toBeUndefined();
+			const data = thread({ embed: quoted() });
+			const status = blueskyStatus(data, {
+				...site,
+				visible: (view) => view === data.thread.post || visible(view)
+			});
+			expect(status?.content).toBe('<p>Hi &lt;script&gt;</p>');
+			expect(blueskyStatus(data, { ...site, visible: () => true })?.content).toContain('Quoted');
+		}
+	});
+});
+
 describe('optional status previews', () => {
 	it('checks thumbnail origins and omits unavailable quotes and invalid timestamps', () => {
 		const media = {
