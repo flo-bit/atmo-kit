@@ -54,6 +54,10 @@
 			"svelte": "./dist/index.js",
 			"default": "./dist/index.js"
 		},
+		"./og": {
+			"types": "./dist/og.d.ts",
+			"default": "./dist/og.js"
+		},
 		"./at-tags": {
 			"types": "./dist/at-tags.d.ts",
 			"default": "./dist/at-tags.js"
@@ -120,6 +124,11 @@
 			"types": "./dist/watch-data.d.ts",
 			"default": "./dist/watch-data.js"
 		},
+		"./og-render": {
+			"types": "./dist/og-render.d.ts",
+			"default": "./dist/og-render.js"
+		},
+		"./og-render/fonts/*.ttf": "./dist/og-render/fonts/*.ttf",
 		"./media": {
 			"types": "./dist/media.d.ts",
 			"default": "./dist/media.js"
@@ -190,12 +199,16 @@
 		"./theme.css": "./dist/theme.css"
 	},
 	"peerDependencies": {
+		"@takumi-rs/wasm": "2.18.2",
 		"maplibre-gl": "^6.16.0",
 		"svelte": ">=5.48.0 <6",
 		"svelte-maplibre-gl": "^2.2.1",
 		"tailwindcss": "^4.0.0"
 	},
 	"peerDependenciesMeta": {
+		"@takumi-rs/wasm": {
+			"optional": true
+		},
 		"maplibre-gl": {
 			"optional": true
 		},
@@ -218,6 +231,7 @@
 		"@tailwindcss/oxide": "^4.3.5",
 		"@tailwindcss/typography": "^0.5.20",
 		"@tailwindcss/vite": "^4.3.5",
+		"@takumi-rs/wasm": "2.18.2",
 		"@types/canvas-confetti": "^1.9.0",
 		"@types/mdast": "^4.0.4",
 		"@types/node": "^24.19.4",

@@ -22,6 +22,7 @@ gallery shows every public component and links to individual interactive example
 | [Mini-apps](tiles.md)                          | DASL web tiles: card, sandboxed player, full screen       |
 | [Films and shows](watch.md)                    | atmo.watch reviews, ratings, posters, lists, review links |
 | [AT Tags](at-tags.md)                          | Record metadata and page ownership                        |
+| [Link previews](og.md)                         | Static HTML, Bluesky previews and status unfurls          |
 | [Safe URLs](urls.md)                           | Link validation and security boundaries                   |
 | [Notifications](notifications.md)              | Notification list, per-category settings, push toggle     |
 | [Legal pages](legal.md)                        | Documents, footer links, draft authoring and review       |
@@ -29,6 +30,7 @@ gallery shows every public component and links to individual interactive example
 | [Page themes](page-theme.md)                   | page.atmo themes: presets, ramps, fonts, CSS variables    |
 | [Page sources](page-sources.md)                | page.atmo data sources: resolve, cache, deps, `fetchJson` |
 | [Page editor core](page-editor.md)             | page.atmo editor: save pipeline, host gates               |
+| [Server preview images](og-render.md)          | JPEG templates, cache and generation limits               |
 | [Data label](data-label.md)                    | What an app saves, where, and who can see it              |
 | [Reporting](reporting.md)                      | Report form, submission callback, email fallback          |
 | [Development](development.md)                  | Local examples, checks, package boundaries                |
@@ -47,6 +49,7 @@ gallery shows every public component and links to individual interactive example
 | `@atmo-dev/kit/groups`           | Group components, plus everything in `groups-data`                                                          |
 | `@atmo-dev/kit/groups-data`      | Group, member, role, join policy and tab types and helpers; no UI imports                                   |
 | `@atmo-dev/kit/at-tags`          | Framework-free record metadata helpers                                                                      |
+| `@atmo-dev/kit/og`               | Dependency-free Open Graph and Twitter metadata                                                             |
 | `@atmo-dev/kit/urls`             | Dependency-free navigation URL validation                                                                   |
 | `@atmo-dev/kit/richtext`         | Framework-free rich-text parsing and plain-text conversion                                                  |
 | `@atmo-dev/kit/social`           | Post/profile conversion, preferred-client helpers, embed providers                                          |
@@ -60,6 +63,7 @@ gallery shows every public component and links to individual interactive example
 | `@atmo-dev/kit/tiles`            | `TilePlayer` for DASL web tiles; loads `@dasl/tile-loader` on first play; see [Mini-apps](tiles.md)         |
 | `@atmo-dev/kit/tiles-data`       | Tile pointers, sizing rules, run cap, browser support; no UI imports                                        |
 | `@atmo-dev/kit/watch`            | Stars, posters, review and list cards, review embed, plus `watch-data`; see [Films and shows](watch.md)     |
+| `@atmo-dev/kit/og-render`        | Server-only preview images with optional Takumi peer; see [Server preview images](og-render.md)             |
 | `@atmo-dev/kit/watch-data`       | Popfeed review and list records, view types, ratings, list kinds, image URLs, links; no UI imports          |
 | `@atmo-dev/kit/legal`            | Framework-free legal document and data-label types, drafts, diagnostics                                     |
 | `@atmo-dev/kit/page-theme`       | page.atmo themes, font stylesheets in `page-theme/fonts/`; see [Page themes](page-theme.md)                 |
