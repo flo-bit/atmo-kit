@@ -188,8 +188,11 @@ are the core's. `level: 'look'` types (lists, groups, documents, feeds) have no 
 ## Drafts and conflicts
 
 Unsaved edits are kept per page in `host.drafts` (IndexedDB in a browser), keyed by the site's DID
-and the record key, with the CID they started from and the commands that made them. A save drops
-the drafts of what it stored.
+and the record key, with the CID they started from and the commands that made them. Transactions
+enter the log on commit, not while dragging. Undo and redo update the log even after it has been
+flushed. A successful save acknowledges the edits it started with, including temporary images
+converted to uploaded blobs. Later edits remain drafts on the newly stored CIDs. Await
+`editor.drafts.flush()` before deliberately tearing down the editor.
 
 ```ts
 const editor = createPageEditor(host, await load());

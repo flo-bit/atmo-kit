@@ -110,6 +110,125 @@ describe('drafts survive a reload', () => {
 		expect(textOf(second.get().doc, HOME, 'a')).toBe('Hello');
 	});
 
+	it('keeps only committed commands, even when the draft flushes during a gesture', async () => {
+		const { repo, load } = await storedSite();
+		const host = repo.host({ drafts: memoryDrafts() });
+		const editor = createPageEditor(host, await load());
+		editor.run('editCard', { page: HOME, node: 'a', settings: { text: 'Keep' } });
+		await editor.drafts.flush();
+		const drag = editor.transaction();
+		drag.run('removeNode', { page: HOME, node: 'a' });
+		await editor.drafts.flush();
+		expect((await editor.drafts.list())[0].calls).toHaveLength(1);
+		drag.cancel();
+		await editor.drafts.flush();
+		const reopened = createPageEditor(host, await load());
+		expect((await reopened.restoreDrafts()).stale).toEqual([]);
+		expect(textOf(reopened.get().doc, HOME, 'a')).toBe('Keep');
+	});
+
+	it('rewinds a flushed deletion, redoes it, and removes a fully undone restored draft', async () => {
+		const { repo, load } = await storedSite();
+		const host = repo.host({ drafts: memoryDrafts() });
+		const editor = createPageEditor(host, await load());
+		editor.run('editCard', { page: HOME, node: 'a', settings: { text: 'Keep' } });
+		editor.run('removeNode', { page: HOME, node: 'a' });
+		await editor.drafts.flush();
+		editor.undo();
+		await editor.drafts.flush();
+		const remaining = await editor.drafts.list();
+		expect(remaining[0].calls.map((c) => c.name)).toEqual(['editCard']);
+		expect(textOf(openWithDrafts(await load(), remaining).doc, HOME, 'a')).toBe('Keep');
+		editor.redo();
+		await editor.drafts.flush();
+		expect(
+			textOf(openWithDrafts(await load(), await editor.drafts.list()).doc, HOME, 'a')
+		).toBeUndefined();
+		const reopened = createPageEditor(host, await load());
+		await reopened.restoreDrafts();
+		await reopened.drafts.flush();
+		reopened.undo();
+		await reopened.drafts.flush();
+		expect(await reopened.drafts.list()).toEqual([]);
+	});
+
+	it('rewinds coalesced edits without losing older commands beyond the undo limit', async () => {
+		const { repo, load } = await storedSite();
+		const editor = createPageEditor(repo.host(), await load(), { historyLimit: 1 });
+		editor.run('setPage', { rkey: HOME, patch: { title: 'Keep' } });
+		for (const value of ['a', 'ab']) {
+			const typing = editor.transaction({ key: 'typing' });
+			typing.run('editCard', { page: HOME, node: 'a', settings: { text: value } });
+			typing.commit();
+			await editor.drafts.flush();
+		}
+		editor.undo();
+		await editor.drafts.flush();
+		expect((await editor.drafts.list())[0].calls.map((c) => c.name)).toEqual(['setPage']);
+	});
+
+	it('undo across a successful save is itself a draft, redo returns to the saved base', async () => {
+		const { repo, load } = await storedSite();
+		const editor = createPageEditor(repo.host(), await load());
+		editor.run('removeNode', { page: HOME, node: 'a' });
+		expect((await editor.save()).error).toBeUndefined();
+		editor.undo();
+		await editor.drafts.flush();
+		expect(textOf(openWithDrafts(await load(), await editor.drafts.list()).doc, HOME, 'a')).toBe(
+			'Hello'
+		);
+		editor.redo();
+		await editor.drafts.flush();
+		expect(await editor.drafts.list()).toEqual([]);
+	});
+
+	it('undo and redo of a cross-page move keep both drafts in sync', async () => {
+		const { repo, load } = await storedSite();
+		const editor = createPageEditor(repo.host(), await load());
+		editor.run('moveNode', { page: HOME, toPage: MORE, node: 'a', index: 0 });
+		await editor.drafts.flush();
+		editor.undo();
+		await editor.drafts.flush();
+		expect(await editor.drafts.list()).toEqual([]);
+		editor.redo();
+		await editor.drafts.flush();
+		const drafts = await editor.drafts.list();
+		expect(drafts).toHaveLength(2);
+		const state = openWithDrafts(await load(), drafts);
+		expect(state.stale).toEqual([]);
+		expect(textOf(state.doc, MORE, 'a')).toBe('Hello');
+	});
+
+	it('does not drop a later revision written by another editor during publication', async () => {
+		const { repo, load } = await storedSite();
+		const host = repo.host({ drafts: memoryDrafts() });
+		const first = createPageEditor(host, await load());
+		const second = createPageEditor(host, await load());
+		first.run('setPage', { rkey: HOME, patch: { title: 'Ready' } });
+		await first.drafts.flush();
+		const put = host.repo.putRecord!;
+		host.repo.putRecord = async (input) => {
+			second.run('setPage', { rkey: HOME, patch: { title: 'Later' } });
+			second.run('setPage', { rkey: MORE, patch: { title: 'Unrelated' } });
+			await second.drafts.flush();
+			return put(input);
+		};
+		expect((await first.save()).error).toBeUndefined();
+		const remaining = await second.drafts.list();
+		expect(remaining.map((d) => d.value.title)).toEqual(['Later', 'Unrelated']);
+	});
+
+	it('retires the last flushed revision even with several synchronous history actions', async () => {
+		const { repo, load } = await storedSite();
+		const editor = createPageEditor(repo.host(), await load());
+		editor.run('setPage', { rkey: HOME, patch: { title: 'First' } });
+		await editor.drafts.flush();
+		editor.run('setPage', { rkey: HOME, patch: { title: 'Second' } });
+		editor.undo();
+		editor.undo();
+		expect(await editor.drafts.list()).toEqual([]);
+	});
+
 	it('a save drops the drafts of what it stored', async () => {
 		const { repo, load } = await storedSite();
 		const drafts = memoryDrafts();

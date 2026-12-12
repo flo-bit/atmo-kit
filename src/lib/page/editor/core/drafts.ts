@@ -42,6 +42,8 @@ export interface RecordDraft {
 	calls: CommandCall[];
 	/** The record as the edits left it (a page that is new has nothing to replay onto). */
 	value: Data;
+	/** Identifies the exact write a save or undo can retire. Older v1 drafts omit it. */
+	revision?: string;
 	/** ISO time of the last edit. */
 	at: string;
 }
@@ -118,6 +120,15 @@ export function createDraftKeeper(
 	start: PageDocument,
 	opts: { now?: () => string } = {}
 ): DraftKeeper {
+	return editorDrafts(given, start, opts);
+}
+
+/** Extra history operations are internal to the editor, not required of host implementations. */
+export function editorDrafts(
+	given: DraftStore | undefined,
+	start: PageDocument,
+	opts: { now?: () => string } = {}
+) {
 	// Without `host.drafts`, drafts are kept in memory so a Reload after a conflict keeps the edits.
 	const store: DraftStore = given ?? memoryDraftStore();
 	const now = opts.now ?? (() => new Date().toISOString());
@@ -138,7 +149,10 @@ export function createDraftKeeper(
 	for (const page of start.pages) baseOf(start, PAGE, page.rkey);
 	baseOf(start, SITE, 'self');
 
-	const pending = new Map<string, RecordDraft>();
+	// Active is the committed command log since the base, independent of both the undo
+	// limit and the timing of IndexedDB writes. Pending contains only changed records.
+	const active = new Map<string, RecordDraft>();
+	const pending = new Map<string, { draft?: RecordDraft; expected?: string; append?: boolean }>();
 	let writing: Promise<void> = Promise.resolve();
 	let scheduled = false;
 	const setBases = (doc: PageDocument) => {
@@ -163,84 +177,158 @@ export function createDraftKeeper(
 		await store.set(indexKey(did), [...index]);
 	}
 
+	function update(
+		doc: PageDocument,
+		collection: string,
+		rkey: string,
+		calls: CommandCall[],
+		expected?: string,
+		append = false
+	) {
+		const key = draftKey(did, collection, rkey);
+		if (!calls.length) {
+			active.delete(key);
+			pending.set(key, { expected });
+		} else {
+			const record = collection === SITE ? doc.site : doc.pages.find((page) => page.rkey === rkey);
+			const draft: RecordDraft = {
+				v: VERSION,
+				did,
+				rkey,
+				collection: collection as RecordDraft['collection'],
+				base: baseOf(doc, collection, rkey),
+				calls,
+				value: (record?.value ?? null) as unknown as Data,
+				revision: crypto.randomUUID(),
+				at: now()
+			};
+			active.set(key, draft);
+			pending.set(key, { draft, expected, append });
+		}
+		if (!scheduled) {
+			scheduled = true;
+			queueMicrotask(() => {
+				scheduled = false;
+				void keeper.flush();
+			});
+		}
+	}
+
+	function record(calls: CommandCall[], doc: PageDocument, opposite: CommandCall[] = []) {
+		// Undo/redo normally retract the opposite step. Across a save the opposite is
+		// already part of the stored base, so the inverse becomes a new edit instead.
+		// Queue any earlier write first, so even two synchronous Undos compare with
+		// the revision immediately preceding each, not a never-written revision.
+		if (opposite.length) void keeper.flush();
+		const touched = new Map<
+			string,
+			{ collection: string; rkey: string; add: CommandCall[]; remove: CommandCall[] }
+		>();
+		for (const [direction, steps] of [
+			['add', calls],
+			['remove', opposite]
+		] as const) {
+			for (const call of steps) {
+				for (const ref of recordsOf(call)) {
+					const key = draftKey(did, ref.collection, ref.rkey);
+					const item = touched.get(key) ?? { ...ref, add: [], remove: [] };
+					item[direction].push(call);
+					touched.set(key, item);
+				}
+			}
+		}
+		for (const [key, { collection, rkey, add, remove }] of touched) {
+			const prior = active.get(key);
+			const log = prior?.calls ?? [];
+			const offset = log.length - remove.length;
+			const retract = remove.length > 0 && remove.every((call, i) => log[offset + i] === call);
+			update(
+				doc,
+				collection,
+				rkey,
+				retract ? log.slice(0, offset) : [...log, ...add],
+				retract ? prior?.revision : undefined
+			);
+		}
+	}
+
+	// A successful save acknowledges a prefix, NOT the post-task record body: a
+	// temporary upload URL becomes a blob, and more edits can arrive during the write.
+	function checkpoint() {
+		const saving = new Map(active);
+		return (saved: PageDocument, current: PageDocument) => {
+			void keeper.flush();
+			setBases(saved);
+			for (const [key, draft] of active) {
+				const prefix = saving.get(key)?.calls.length ?? 0;
+				update(current, draft.collection, draft.rkey, draft.calls.slice(prefix), draft.revision);
+			}
+			return keeper.flush();
+		};
+	}
+
 	const keeper: DraftKeeper = {
 		rebase(doc) {
 			setBases(doc);
 			pending.clear();
+			active.clear();
 		},
 		track(call, doc) {
+			// Standalone callers can append to a draft from a previous session. The
+			// editor instead restores its full history through record() above.
 			for (const { collection, rkey } of recordsOf(call)) {
 				const key = draftKey(did, collection, rkey);
-				const existing = pending.get(key);
-				const value =
-					collection === SITE
-						? (doc.site.value as unknown as Data)
-						: (doc.pages.find((page) => page.rkey === rkey)?.value as unknown as Data);
-				pending.set(key, {
-					v: VERSION,
-					did,
+				update(
+					doc,
+					collection,
 					rkey,
-					collection: collection as RecordDraft['collection'],
-					base: baseOf(doc, collection, rkey),
-					calls: [...(existing?.calls ?? []), structuredClone(call)],
-					value: structuredClone(value ?? null) as Data,
-					at: now()
-				});
-			}
-			// Written soon after, once per burst of commands.
-			if (store && !scheduled) {
-				scheduled = true;
-				queueMicrotask(() => {
-					scheduled = false;
-					void keeper.flush();
-				});
+					[...(pending.get(key)?.draft?.calls ?? []), structuredClone(call)],
+					undefined,
+					true
+				);
 			}
 		},
 		async flush() {
 			if (!store || !pending.size) return writing;
 			const batch = [...pending.entries()];
 			writing = writing.then(async () => {
-				for (const [key, draft] of batch) {
-					const stored = await read<RecordDraft>(key);
-					// Continue a draft from an earlier session on the same base.
+				const add: string[] = [],
+					remove: string[] = [];
+				for (const [key, { draft, expected, append }] of batch) {
+					const stored = expected || append ? await read<RecordDraft>(key) : undefined;
+					if (expected && stored?.revision !== expected) continue;
+					if (!draft) {
+						if (expected) {
+							await store.delete(key);
+							remove.push(key);
+						}
+						continue;
+					}
 					const calls =
-						stored && stored.base === draft.base && stored !== draft
+						append && stored && stored.base === draft.base
 							? mergeCalls(stored.calls, draft.calls)
 							: draft.calls;
 					await store.set(key, { ...draft, calls });
+					add.push(key);
 				}
-				await writeIndex(
-					batch.map(([key]) => key),
-					[]
-				);
+				if (add.length || remove.length) await writeIndex(add, remove);
 			});
 			pending.clear();
 			return writing;
 		},
 		async saved(doc) {
-			await writing;
-			const drop: string[] = [];
-			for (const key of (await read<string[]>(indexKey(did))) ?? []) {
-				const draft = await read<RecordDraft>(key);
-				if (!draft) {
-					drop.push(key);
-					continue;
-				}
+			void keeper.flush();
+			setBases(doc);
+			for (const draft of active.values()) {
 				const record =
 					draft.collection === SITE ? doc.site : doc.pages.find((page) => page.rkey === draft.rkey);
-				const gone = draft.collection === PAGE && !record;
-				if (gone || (record && sameBody(record.value, draft.value))) {
-					await store?.delete(key);
-					drop.push(key);
-				}
+				if (!record || sameBody(record.value, draft.value))
+					update(doc, draft.collection, draft.rkey, [], draft.revision);
 			}
-			// New bases from here on.
-			setBases(doc);
-			pending.clear();
-			await writeIndex([], drop);
+			await keeper.flush();
 		},
 		async list() {
-			await writing;
+			await keeper.flush();
 			const out: RecordDraft[] = [];
 			for (const key of (await read<string[]>(indexKey(did))) ?? []) {
 				const draft = await read<RecordDraft>(key);
@@ -252,11 +340,12 @@ export function createDraftKeeper(
 			await writing;
 			const key = draftKey(did, collection, rkey);
 			pending.delete(key);
+			active.delete(key);
 			await store?.delete(key);
 			await writeIndex([], [key]);
 		}
 	};
-	return keeper;
+	return { ...keeper, record, checkpoint };
 }
 
 /** Same record body, `updatedAt` aside (the save stamps it). */
@@ -362,8 +451,10 @@ export async function reapplyDraft(
 	draft: RecordDraft
 ): Promise<ReapplyResult> {
 	const { applied, dropped } = replay(editor.get().doc, draft.calls, draft);
-	if (applied.length) editor.runAll(applied);
-	await keeper.discard(draft.collection, draft.rkey);
+	if (applied.length) {
+		editor.runAll(applied);
+		await keeper.flush();
+	} else await keeper.discard(draft.collection, draft.rkey);
 	return { applied, dropped };
 }
 
