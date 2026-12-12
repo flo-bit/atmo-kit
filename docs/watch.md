@@ -30,6 +30,10 @@ const review = reviewFromRecord({ uri, did, value }, { handle }); // undefined f
 - Lists: `isWatchlist`, `isWatchedList`, `defaultWatchedListName`, `isFavoritesList` and
   `pickFavoritesList` (the newest of several), `FAVORITE_SLOTS`. `planFavorites` and
   `mergeItemOrder` plan the writes that change the favourite four; the app writes them.
+  Pass all ordered film and show items to `planFavorites`, including duplicates. The first
+  four distinct works are shown. The plan removes duplicate records, keeps later works
+  and reuses their URIs when promoted. Pass all original managed URIs to `mergeItemOrder`.
+  Do not apply this deduplication to ordinary lists.
 - Images: `posterUrl(image, size)`, `backdropUrl`, `stillUrl`, `tmdbProfileUrl` and `logoUrl` give
   `image.tmdb.org` URLs for a TMDB path, or a picture's own URL. `recordPoster(did, value)` and
   `posterBlobUrl(did, blob)` read a record's picture.
@@ -113,14 +117,16 @@ marker (equal timestamps or no completion date) from a diary log. The log writer
 name `Watched Movies` or `Watched Shows`, not just any list of type `watched`.
 
 **Safety differences from Watch:** Marker classification is not permission to delete. Kit
-keeps markers with notes, progress or extensions. It refuses to promote enriched logs
+keeps markers with notes, progress, unknown top-level fields or unknown identifier keys. It refuses to promote enriched logs
 (`item-data`) or convert blank reviews with tags, rewatch flags, cross-posts, facets,
 spoilers or unknown fields (`review-data`). A conflicting typed list with the default
 name is never used; without a compatible destination this yields `list-type`. Stop on
 conflict and show the user what needs resolving; do not silently retry with fewer fields.
 Pass `plan.target?.value` as `existing` to **both** builders. In-place review edits keep
 extensions. Conversions carry shared identifiers, artwork and optional media metadata,
-not collection-specific fields.
+not collection-specific fields. Extra identifiers survive; an optional `identifiers.$type`
+is retagged for the destination collection only on conversion. Validate the built record
+against the destination schema before writing it or removing any originals.
 
 ```ts
 const change = planWatchlist({ ...context, selected });
@@ -153,8 +159,11 @@ if (change.kind === 'conflict') {
 
 Watchlists prefer the matching movie/show type, then `watchlist`, then an untyped name
 containing “watchlist”; oldest key wins within each group. Adding skips existing membership;
-removing deletes all matching owned copies unless one carries notes, progress or extra data
-(`item-data`, nothing removed). `resolveWatchlist` is for adds only. It rechecks before and
+explicit removal targets all matching owned copies unless one carries notes, progress,
+status, a completion date or unknown top-level fields (`item-data`, nothing removed).
+Unlike automatic watched-marker cleanup, explicit removal does not check for unknown keys
+inside `identifiers`. Inspect those before deleting if your app needs to preserve them.
+`resolveWatchlist` is for adds only. It rechecks before and
 after creating a missing list, propagates errors and never writes an item itself. Unlike
 Watch, Kit never falls back to a stale create response: if the authoritative reload shows no
 compatible list, `list-changed` means stop and reconcile the list creation before proceeding.

@@ -74,6 +74,23 @@ const mediaKeys = [
 	'mainCredit',
 	'mainCreditRole'
 ];
+// A discarded marker, unlike the conversion target, contributes no IDs to the new record.
+const markerIdentifierKeys = new Set([
+	'$type',
+	'tmdbId',
+	'tmdbTvSeriesId',
+	'imdbId',
+	'seasonNumber',
+	'episodeNumber',
+	'igdbId',
+	'isbn10',
+	'isbn13',
+	'asin',
+	'mbReleaseId',
+	'parentMbReleaseId',
+	'mbId',
+	'other'
+]);
 const reviewKeys = new Set([
 	...mediaKeys,
 	'createdAt',
@@ -319,7 +336,10 @@ export function planRating(input: RatingInput): RatingPlan {
 	};
 	if (target) {
 		const markers = inList.filter(
-			({ value }) => isWatchedMarker(value) && plainWatch(value, media)
+			({ value }) =>
+				isWatchedMarker(value) &&
+				plainWatch(value, media) &&
+				Object.keys(value.identifiers).every((key) => markerIdentifierKeys.has(key))
 		);
 		plan.remove.push(...markers, target);
 	}

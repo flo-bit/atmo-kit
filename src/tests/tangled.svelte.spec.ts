@@ -9,6 +9,8 @@ import {
 	TangledIssueCard,
 	TangledRepoCard,
 	TangledRepoList,
+	createStarWriter,
+	starRecord,
 	getIssue,
 	getActivity,
 	getRepo,
@@ -259,6 +261,73 @@ describe('TangledRepoCard', () => {
 		expect(write.delete).toHaveBeenCalledTimes(1);
 		// One lookup for both.
 		expect(fetch.calls.filter((call) => call.includes('getStar'))).toHaveLength(1);
+	});
+
+	it('looks up a landed star for a new same-DID writer and isolates the old rollback', async () => {
+		const uri = `at://${OPPI}/org.tangled.feed.star/landed`;
+		const pending = Promise.withResolvers<{ uri: string }>();
+		let generation = 1;
+		const create = vi.fn(() => pending.promise);
+		const remove = vi.fn(async () => {});
+		const writerFor = (session: number) =>
+			createStarWriter({
+				did: OPPI,
+				current: () => session === generation,
+				create,
+				get: async () => ({ uri, cid: 'landed-revision', value: starRecord(CORE) }),
+				delete: remove
+			});
+		const first = writerFor(1);
+		const writing = vi.spyOn(first, 'create');
+		const fetch = vi.fn(async () => Response.json(generation === 1 ? {} : { uri }));
+		const props = { repo: await repo('tangled.org', 'core'), viewer: OPPI, fetch };
+		const card = await render(TangledRepoCard, { ...props, write: first });
+		const button = page.getByRole('button', { name: 'Star' });
+		await expect.element(button).toBeEnabled();
+		await button.click();
+		expect(create).toHaveBeenCalledTimes(1);
+
+		// Only the writer changes. Tangled sees the star before the first PDS response arrives.
+		const second = writerFor(++generation);
+		await card.rerender({ write: second });
+		await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
+		await expect.element(button).toHaveAttribute('aria-pressed', 'true');
+		pending.resolve({ uri });
+		await expect(writing.mock.results[0].value).rejects.toThrow('Account changed');
+		await expect.element(button).toHaveAttribute('aria-pressed', 'true');
+		await expect.element(page.getByRole('status')).toHaveTextContent(/^$/);
+
+		await card.unmount();
+		await render(TangledRepoCard, { ...props, write: second });
+		await expect.element(button).toHaveAttribute('aria-pressed', 'true');
+		expect(fetch).toHaveBeenCalledTimes(2);
+		await button.click();
+		await vi.waitFor(() =>
+			expect(remove).toHaveBeenCalledWith(
+				expect.objectContaining({ rkey: 'landed', swapRecord: 'landed-revision' })
+			)
+		);
+		expect(create).toHaveBeenCalledTimes(1);
+	});
+
+	it('does not let a late lookup on an unmounted legacy writer replace a new sign-in', async () => {
+		const pending = Promise.withResolvers<Response>();
+		const fetch = vi
+			.fn(async () => Response.json({ uri: `at://${OPPI}/org.tangled.feed.star/current` }))
+			.mockReturnValueOnce(pending.promise);
+		const props = { repo: await repo('tangled.org', 'core'), viewer: OPPI, fetch };
+		const old = await render(TangledRepoCard, { ...props, write: writer() });
+		await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
+		await old.unmount();
+		const write = writer();
+		await render(TangledRepoCard, { ...props, write });
+		const button = page.getByRole('button', { name: 'Star' });
+		await expect.element(button).toHaveAttribute('aria-pressed', 'true');
+		pending.resolve(Response.json({}));
+		await button.click();
+		expect(fetch).toHaveBeenCalledTimes(2);
+		expect(write.delete).toHaveBeenCalledWith(`at://${OPPI}/org.tangled.feed.star/current`);
+		expect(write.create).not.toHaveBeenCalled();
 	});
 
 	it('takes the star back when the write fails, and says so', async () => {

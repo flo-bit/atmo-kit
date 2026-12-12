@@ -7,6 +7,7 @@ export { configureAtproto } from './events/atproto-helpers.js';
 export type * from './watch/records.js';
 export { LIST_COLLECTION, LIST_ITEM_COLLECTION, REVIEW_COLLECTION } from './watch/records.js';
 export type * from './watch/types.js';
+export * from './watch/likes.js';
 export {
 	buildListItemRecord,
 	buildReviewRecord,

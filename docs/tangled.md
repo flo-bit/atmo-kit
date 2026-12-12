@@ -139,9 +139,12 @@ With both `write` and `viewer` (the signed-in DID), repository cards get a Star 
 both out while nobody is signed in. The writer is the app's, like Streamplace's:
 `create(collection, record)` resolves with the new record's URI, and `delete(uri)` removes one.
 The button looks up the viewer's star first and stays disabled until it knows; when the lookup
-fails, a click looks again before it writes, so a repository is never starred twice. Every
-button on the page shares what it knows about a star. A star shows at once and is taken back,
-with a message, when the write fails.
+fails, a click looks again before it writes. Share one stable writer across cards and embeds
+for the sign-in: buttons with the same writer, viewer and repository share a lookup and
+optimistic state. Give every new sign-in a new writer, even for the same DID, so a late
+rollback cannot replace a fresh lookup. A star shows at once and is taken back, with a
+message, when the write fails. A stale index or lost response may still require reconciliation.
+See [viewer interactions](interactions.md) for the guarded writer.
 
 ```ts
 import { starRecord, starRepo, unstarRepo, getStar } from '@atmo-dev/kit/tangled-data';

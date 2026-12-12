@@ -15,26 +15,39 @@ export type StarState = {
 	failed?: 'star' | 'unstar';
 };
 
-// Shared by every Star button on the page, so that two cards for one repository agree, and a
-// card shown again does not star a second time before Tangled has seen the first.
-const stars = new SvelteMap<string, StarState>();
+// One stable writer per sign-in. A late lookup or rollback can only affect its own
+// writer, even if the viewer signs back in with the same DID.
+const sessions = new WeakMap<RecordWriter, SvelteMap<string, StarState>>();
+export function starsFor(write: RecordWriter) {
+	let stars = sessions.get(write);
+	if (!stars) sessions.set(write, (stars = new SvelteMap<string, StarState>()));
+	return stars;
+}
 const keyOf = (viewer: string, repo: string) => `${viewer} ${repo}`;
 
-export function starState(viewer: string, repo: string): StarState {
+export function starState(
+	stars: SvelteMap<string, StarState>,
+	viewer: string,
+	repo: string
+): StarState {
 	return stars.get(keyOf(viewer, repo)) ?? { busy: false, added: 0 };
 }
 
-const update = (viewer: string, repo: string, change: Partial<StarState>) =>
-	stars.set(keyOf(viewer, repo), { ...starState(viewer, repo), ...change });
-
 /** Looks up the viewer's star once; a failure leaves it unknown. */
-export async function lookUpStar(viewer: string, repo: string, read?: typeof fetch) {
-	if (stars.has(keyOf(viewer, repo))) return;
-	update(viewer, repo, { busy: true });
+export async function lookUpStar(
+	write: RecordWriter,
+	viewer: string,
+	repo: string,
+	read?: typeof fetch
+) {
+	const stars = starsFor(write);
+	const key = keyOf(viewer, repo);
+	if (stars.has(key)) return;
+	stars.set(key, { busy: true, added: 0 });
 	try {
-		update(viewer, repo, { uri: await getStar(viewer, repo, { fetch: read }), busy: false });
+		stars.set(key, { uri: await getStar(viewer, repo, { fetch: read }), busy: false, added: 0 });
 	} catch {
-		update(viewer, repo, { busy: false });
+		stars.set(key, { busy: false, added: 0 });
 	}
 }
 
@@ -48,27 +61,36 @@ export async function toggleStar(
 	repo: string,
 	read?: typeof fetch
 ) {
-	const state = starState(viewer, repo);
+	const stars = starsFor(write);
+	const state = starState(stars, viewer, repo);
 	if (state.busy) return;
+	const key = keyOf(viewer, repo);
+	const update = (change: Partial<StarState>) =>
+		stars.set(key, { ...(stars.get(key) ?? state), ...change });
 	let before = state.uri;
-	update(viewer, repo, { busy: true, failed: undefined });
+	update({ busy: true, failed: undefined });
 	if (before === undefined) {
 		try {
 			before = await getStar(viewer, repo, { fetch: read });
 		} catch {
-			update(viewer, repo, { busy: false, failed: 'star' });
+			update({ busy: false, failed: 'star' });
 			return;
 		}
 		// Given before: the click asked for a star, and there is one.
-		if (before) return update(viewer, repo, { uri: before, busy: false });
+		if (before) {
+			update({ uri: before, busy: false });
+			return;
+		}
 	}
 	const { added } = state;
-	update(viewer, repo, { uri: before ? null : '', added: added + (before ? -1 : 1) });
+	update({ uri: before ? null : '', added: added + (before ? -1 : 1) });
 	try {
-		const uri = before ? (await unstarRepo(write, before), null) : await starRepo(write, repo);
-		update(viewer, repo, { uri, busy: false });
+		const uri = before
+			? (await unstarRepo(write, before, repo), null)
+			: await starRepo(write, repo);
+		update({ uri, busy: false });
 	} catch {
-		update(viewer, repo, {
+		update({
 			uri: before,
 			added,
 			busy: false,
