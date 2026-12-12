@@ -65,7 +65,9 @@ export async function toggleStar(
 	const { added } = state;
 	update(viewer, repo, { uri: before ? null : '', added: added + (before ? -1 : 1) });
 	try {
-		const uri = before ? (await unstarRepo(write, before), null) : await starRepo(write, repo);
+		const uri = before
+			? (await unstarRepo(write, before, repo), null)
+			: await starRepo(write, repo);
 		update(viewer, repo, { uri, busy: false });
 	} catch {
 		update(viewer, repo, {

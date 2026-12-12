@@ -87,7 +87,9 @@ test('the watch data entry never pulls in Svelte, components, styles or other pa
 		for (const match of source.matchAll(/(?:from\s*|import\s*\(?\s*)['"]([^'"]+)['"]/g)) {
 			const specifier = match[1];
 			if (!specifier.startsWith('.')) {
-				assert.ok(PACKAGES.has(specifier), `${url.pathname} imports ${specifier}`);
+				// Review likes generate a stable key to reuse after an ambiguous create failure.
+				const likeKey = url.pathname.endsWith('/watch/likes.js') && specifier === '@atcute/tid';
+				assert.ok(likeKey || PACKAGES.has(specifier), `${url.pathname} imports ${specifier}`);
 				continue;
 			}
 			assert.match(specifier, /\.js$/, `${url.pathname} imports ${specifier}`);

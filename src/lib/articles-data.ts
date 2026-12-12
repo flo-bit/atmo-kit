@@ -1,5 +1,6 @@
 /** Article and publication records and pure helpers. Safe to import without Svelte or a DOM. */
 export * from './articles/records.js';
+export * from './articles/graph.js';
 export {
 	parseArticleText,
 	imageUrls,
