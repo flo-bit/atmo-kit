@@ -19,7 +19,7 @@
 import type { DraftStore, PageHost } from '../../types/host.js';
 import type { PageDocument, SiteRecord, PageRecordValue } from '../../types/records.js';
 import type { SaveResult } from '../../types/save.js';
-import { applyCommand } from './commands.js';
+import { applyCommand, type CommandContext } from './commands.js';
 import type { CorePageEditor } from './editor.js';
 import type { CommandCall, CommandName } from './types.js';
 
@@ -42,6 +42,8 @@ export interface RecordDraft {
 	calls: CommandCall[];
 	/** The record as the edits left it (a page that is new has nothing to replay onto). */
 	value: Data;
+	/** Identifies the exact write a save or undo can retire. Older v1 drafts omit it. */
+	revision?: string;
 	/** ISO time of the last edit. */
 	at: string;
 }
@@ -97,8 +99,8 @@ export interface DraftKeeper {
 	saved(doc: PageDocument): Promise<void>;
 	/** Every draft of this site in the store. */
 	list(): Promise<RecordDraft[]>;
-	/** Forgets one draft (after Reapply, or when the person discards it). */
-	discard(collection: string, rkey: string): Promise<void>;
+	/** Forgets one draft. With an expected draft, never retire a newer revision. */
+	discard(collection: string, rkey: string, expected?: RecordDraft): Promise<void>;
 	/** New bases after a reload: drafts made from here on start from these CIDs. */
 	rebase(doc: PageDocument): void;
 }
@@ -118,6 +120,15 @@ export function createDraftKeeper(
 	start: PageDocument,
 	opts: { now?: () => string } = {}
 ): DraftKeeper {
+	return editorDrafts(given, start, opts);
+}
+
+/** Extra history operations are internal to the editor, not required of host implementations. */
+export function editorDrafts(
+	given: DraftStore | undefined,
+	start: PageDocument,
+	opts: { now?: () => string } = {}
+) {
 	// Without `host.drafts`, drafts are kept in memory so a Reload after a conflict keeps the edits.
 	const store: DraftStore = given ?? memoryDraftStore();
 	const now = opts.now ?? (() => new Date().toISOString());
@@ -138,7 +149,10 @@ export function createDraftKeeper(
 	for (const page of start.pages) baseOf(start, PAGE, page.rkey);
 	baseOf(start, SITE, 'self');
 
-	const pending = new Map<string, RecordDraft>();
+	// Active is the committed command log since the base, independent of both the undo
+	// limit and the timing of IndexedDB writes. Pending contains only changed records.
+	const active = new Map<string, RecordDraft>();
+	const pending = new Map<string, { draft?: RecordDraft; expected?: string; append?: boolean }>();
 	let writing: Promise<void> = Promise.resolve();
 	let scheduled = false;
 	const setBases = (doc: PageDocument) => {
@@ -163,84 +177,158 @@ export function createDraftKeeper(
 		await store.set(indexKey(did), [...index]);
 	}
 
+	function update(
+		doc: PageDocument,
+		collection: string,
+		rkey: string,
+		calls: CommandCall[],
+		expected?: string,
+		append = false
+	) {
+		const key = draftKey(did, collection, rkey);
+		if (!calls.length) {
+			active.delete(key);
+			pending.set(key, { expected });
+		} else {
+			const record = collection === SITE ? doc.site : doc.pages.find((page) => page.rkey === rkey);
+			const draft: RecordDraft = {
+				v: VERSION,
+				did,
+				rkey,
+				collection: collection as RecordDraft['collection'],
+				base: baseOf(doc, collection, rkey),
+				calls,
+				value: (record?.value ?? null) as unknown as Data,
+				revision: crypto.randomUUID(),
+				at: now()
+			};
+			active.set(key, draft);
+			pending.set(key, { draft, expected, append });
+		}
+		if (!scheduled) {
+			scheduled = true;
+			queueMicrotask(() => {
+				scheduled = false;
+				void keeper.flush();
+			});
+		}
+	}
+
+	function record(calls: CommandCall[], doc: PageDocument, opposite: CommandCall[] = []) {
+		// Undo/redo normally retract the opposite step. Across a save the opposite is
+		// already part of the stored base, so the inverse becomes a new edit instead.
+		// Queue any earlier write first, so even two synchronous Undos compare with
+		// the revision immediately preceding each, not a never-written revision.
+		if (opposite.length) void keeper.flush();
+		const touched = new Map<
+			string,
+			{ collection: string; rkey: string; add: CommandCall[]; remove: CommandCall[] }
+		>();
+		for (const [direction, steps] of [
+			['add', calls],
+			['remove', opposite]
+		] as const) {
+			for (const call of steps) {
+				for (const ref of recordsOf(call)) {
+					const key = draftKey(did, ref.collection, ref.rkey);
+					const item = touched.get(key) ?? { ...ref, add: [], remove: [] };
+					item[direction].push(call);
+					touched.set(key, item);
+				}
+			}
+		}
+		for (const [key, { collection, rkey, add, remove }] of touched) {
+			const prior = active.get(key);
+			const log = prior?.calls ?? [];
+			const offset = log.length - remove.length;
+			const retract = remove.length > 0 && remove.every((call, i) => log[offset + i] === call);
+			update(
+				doc,
+				collection,
+				rkey,
+				retract ? log.slice(0, offset) : [...log, ...add],
+				retract ? prior?.revision : undefined
+			);
+		}
+	}
+
+	// A successful save acknowledges a prefix, NOT the post-task record body: a
+	// temporary upload URL becomes a blob, and more edits can arrive during the write.
+	function checkpoint() {
+		const saving = new Map(active);
+		return (saved: PageDocument, current: PageDocument) => {
+			void keeper.flush();
+			setBases(saved);
+			for (const [key, draft] of active) {
+				const prefix = saving.get(key)?.calls.length ?? 0;
+				update(current, draft.collection, draft.rkey, draft.calls.slice(prefix), draft.revision);
+			}
+			return keeper.flush();
+		};
+	}
+
 	const keeper: DraftKeeper = {
 		rebase(doc) {
 			setBases(doc);
 			pending.clear();
+			active.clear();
 		},
 		track(call, doc) {
+			// Standalone callers can append to a draft from a previous session. The
+			// editor instead restores its full history through record() above.
 			for (const { collection, rkey } of recordsOf(call)) {
 				const key = draftKey(did, collection, rkey);
-				const existing = pending.get(key);
-				const value =
-					collection === SITE
-						? (doc.site.value as unknown as Data)
-						: (doc.pages.find((page) => page.rkey === rkey)?.value as unknown as Data);
-				pending.set(key, {
-					v: VERSION,
-					did,
+				update(
+					doc,
+					collection,
 					rkey,
-					collection: collection as RecordDraft['collection'],
-					base: baseOf(doc, collection, rkey),
-					calls: [...(existing?.calls ?? []), structuredClone(call)],
-					value: structuredClone(value ?? null) as Data,
-					at: now()
-				});
-			}
-			// Written soon after, once per burst of commands.
-			if (store && !scheduled) {
-				scheduled = true;
-				queueMicrotask(() => {
-					scheduled = false;
-					void keeper.flush();
-				});
+					[...(pending.get(key)?.draft?.calls ?? []), structuredClone(call)],
+					undefined,
+					true
+				);
 			}
 		},
 		async flush() {
 			if (!store || !pending.size) return writing;
 			const batch = [...pending.entries()];
 			writing = writing.then(async () => {
-				for (const [key, draft] of batch) {
-					const stored = await read<RecordDraft>(key);
-					// Continue a draft from an earlier session on the same base.
+				const add: string[] = [],
+					remove: string[] = [];
+				for (const [key, { draft, expected, append }] of batch) {
+					const stored = expected || append ? await read<RecordDraft>(key) : undefined;
+					if (expected && stored?.revision !== expected) continue;
+					if (!draft) {
+						if (expected) {
+							await store.delete(key);
+							remove.push(key);
+						}
+						continue;
+					}
 					const calls =
-						stored && stored.base === draft.base && stored !== draft
+						append && stored && stored.base === draft.base
 							? mergeCalls(stored.calls, draft.calls)
 							: draft.calls;
 					await store.set(key, { ...draft, calls });
+					add.push(key);
 				}
-				await writeIndex(
-					batch.map(([key]) => key),
-					[]
-				);
+				if (add.length || remove.length) await writeIndex(add, remove);
 			});
 			pending.clear();
 			return writing;
 		},
 		async saved(doc) {
-			await writing;
-			const drop: string[] = [];
-			for (const key of (await read<string[]>(indexKey(did))) ?? []) {
-				const draft = await read<RecordDraft>(key);
-				if (!draft) {
-					drop.push(key);
-					continue;
-				}
+			void keeper.flush();
+			setBases(doc);
+			for (const draft of active.values()) {
 				const record =
 					draft.collection === SITE ? doc.site : doc.pages.find((page) => page.rkey === draft.rkey);
-				const gone = draft.collection === PAGE && !record;
-				if (gone || (record && sameBody(record.value, draft.value))) {
-					await store?.delete(key);
-					drop.push(key);
-				}
+				if (!record || sameBody(record.value, draft.value))
+					update(doc, draft.collection, draft.rkey, [], draft.revision);
 			}
-			// New bases from here on.
-			setBases(doc);
-			pending.clear();
-			await writeIndex([], drop);
+			await keeper.flush();
 		},
 		async list() {
-			await writing;
+			await keeper.flush();
 			const out: RecordDraft[] = [];
 			for (const key of (await read<string[]>(indexKey(did))) ?? []) {
 				const draft = await read<RecordDraft>(key);
@@ -248,15 +336,30 @@ export function createDraftKeeper(
 			}
 			return out;
 		},
-		async discard(collection, rkey) {
-			await writing;
+		async discard(collection, rkey, expected) {
 			const key = draftKey(did, collection, rkey);
-			pending.delete(key);
-			await store?.delete(key);
-			await writeIndex([], [key]);
+			void keeper.flush();
+			if (expected && active.has(key)) return writing;
+			active.delete(key);
+			writing = writing.then(async () => {
+				if (expected && !sameRevision(await read<RecordDraft>(key), expected)) return;
+				await store.delete(key);
+				await writeIndex([], [key]);
+			});
+			return writing;
 		}
 	};
-	return keeper;
+	return { ...keeper, record, checkpoint };
+}
+
+function sameRevision(stored: RecordDraft | undefined, expected: RecordDraft) {
+	if (!stored) return false;
+	return expected.revision
+		? stored.revision === expected.revision
+		: !stored.revision &&
+				stored.base === expected.base &&
+				stored.at === expected.at &&
+				JSON.stringify(stored.calls) === JSON.stringify(expected.calls);
 }
 
 /** Same record body, `updatedAt` aside (the save stamps it). */
@@ -288,39 +391,94 @@ export interface DraftState {
 	stale: RecordDraft[];
 }
 
-/**
- * The stored document with its drafts: a draft on the current base is replayed (so it undoes like
- * fresh edits would not; its result equals its stored value), a stale one is left for Reapply.
- */
-export function openWithDrafts(doc: PageDocument, drafts: readonly RecordDraft[]): DraftState {
+/** A move is filed on both pages. Restore all pages it connects together or none:
+ * recording just the source's move would overwrite the destination's unresolved log. */
+function linkedGroups(did: string, drafts: readonly RecordDraft[]) {
+	const remaining = new Set(drafts.filter((d) => d.did === did));
+	const pages = new Map(
+		[...remaining].filter((d) => d.collection === PAGE).map((d) => [d.rkey, d])
+	);
+	const groups: RecordDraft[][] = [];
+	for (const first of remaining) {
+		const group = [first];
+		remaining.delete(first);
+		for (const draft of group) {
+			for (const call of draft.calls) {
+				if (call.name !== 'moveNode' || !call.args.toPage) continue;
+				for (const key of [call.args.page, call.args.toPage]) {
+					const other = pages.get(key);
+					if (other && remaining.delete(other)) group.push(other);
+				}
+			}
+		}
+		groups.push(group);
+	}
+	return groups;
+}
+
+/** Each log is ordered. A shared move can run once both logs reach it, regardless
+ * of index order. An incomplete pair is not safe to guess at after a partial write. */
+function orderedCalls(group: RecordDraft[]): CommandCall[] | undefined {
+	const cursors = new Map(group.map((d) => [d.rkey, { calls: d.calls, index: 0 }]));
+	const ordered: CommandCall[] = [];
+	while (cursors.size) {
+		const before = ordered.length;
+		for (const [key, cursor] of cursors) {
+			while (cursor.index < cursor.calls.length) {
+				const call = cursor.calls[cursor.index];
+				if (call.name === 'moveNode' && call.args.toPage && call.args.toPage !== call.args.page) {
+					const peer = cursors.get(key === call.args.page ? call.args.toPage : call.args.page);
+					if (!peer || JSON.stringify(peer.calls[peer.index]) !== JSON.stringify(call)) break;
+					peer.index++;
+				}
+				ordered.push(call);
+				cursor.index++;
+			}
+			if (cursor.index === cursor.calls.length) cursors.delete(key);
+		}
+		if (cursors.size && ordered.length === before) return undefined;
+	}
+	return ordered;
+}
+
+function restore(
+	doc: PageDocument,
+	drafts: readonly RecordDraft[],
+	editor?: CorePageEditor
+): DraftState {
 	let current = doc;
 	const applied: RecordDraft[] = [];
 	const stale: RecordDraft[] = [];
-	for (const draft of drafts) {
-		if (draft.did !== doc.did) continue;
-		const record =
-			draft.collection === SITE ? doc.site : doc.pages.find((page) => page.rkey === draft.rkey);
-		const cid = record ? record.cid : null;
-		if (cid !== draft.base) {
-			stale.push(draft);
+	for (const group of linkedGroups(doc.did, drafts)) {
+		const matches = group.every((d) => {
+			const record =
+				d.collection === SITE ? doc.site : doc.pages.find((page) => page.rkey === d.rkey);
+			return (record?.cid ?? null) === d.base;
+		});
+		const calls = matches ? orderedCalls(group) : undefined;
+		const result = calls && replay(current, calls, undefined, editor?.context);
+		if (!result || result.dropped.length) {
+			stale.push(...group);
 			continue;
 		}
-		const { doc: next, dropped } = replay(current, draft.calls, draft);
-		if (dropped.length) {
-			stale.push(draft);
-			continue;
-		}
-		current = next;
-		applied.push(draft);
+		if (result.applied.length) editor?.runAll(result.applied);
+		current = editor?.get().doc ?? result.doc;
+		applied.push(...group);
 	}
 	return { doc: current, applied, stale };
+}
+
+/** Preview draft restoration without changing an editor or its stored drafts. */
+export function openWithDrafts(doc: PageDocument, drafts: readonly RecordDraft[]): DraftState {
+	return restore(doc, drafts);
 }
 
 /** Replays a draft's calls; calls that no longer apply are dropped and listed. */
 export function replay(
 	doc: PageDocument,
 	calls: readonly CommandCall[],
-	draft?: Pick<RecordDraft, 'collection' | 'rkey'>
+	draft?: Pick<RecordDraft, 'collection' | 'rkey'>,
+	context?: CommandContext
 ): { doc: PageDocument; applied: CommandCall[]; dropped: { call: CommandCall; reason: string }[] } {
 	let current = doc;
 	const applied: CommandCall[] = [];
@@ -331,7 +489,7 @@ export function replay(
 			const first = recordsOf(call)[0];
 			if (first.collection !== draft.collection || first.rkey !== draft.rkey) continue;
 		}
-		const outcome = applyCommand(current, call.name, call.args as never);
+		const outcome = applyCommand(current, call.name, call.args as never, context);
 		if ('error' in outcome) {
 			dropped.push({ call, reason: outcome.error.message });
 			continue;
@@ -361,10 +519,45 @@ export async function reapplyDraft(
 	keeper: DraftKeeper,
 	draft: RecordDraft
 ): Promise<ReapplyResult> {
-	const { applied, dropped } = replay(editor.get().doc, draft.calls, draft);
-	if (applied.length) editor.runAll(applied);
-	await keeper.discard(draft.collection, draft.rkey);
-	return { applied, dropped };
+	let group = [draft];
+	if (draft.calls.some((call) => recordsOf(call).length > 1)) {
+		// Hosts may call Reapply once per stale record. A previous group member
+		// may have already applied this revision and replaced both logs.
+		const groups = linkedGroups(editor.get().doc.did, await keeper.list());
+		const linked = groups.find((g) =>
+			g.some(
+				(d) => d.collection === draft.collection && d.rkey === draft.rkey && sameRevision(d, draft)
+			)
+		);
+		if (!linked) return { applied: [], dropped: [] };
+		group = linked;
+	}
+	const calls = orderedCalls(group);
+	if (!calls)
+		return {
+			applied: [],
+			dropped: draft.calls.map((call) => ({
+				call,
+				reason: 'The other page of this move is missing.'
+			}))
+		};
+	const result = replay(editor.get().doc, calls, undefined, editor.context);
+	// Linked logs are all-or-nothing. Even a successful move could target the
+	// wrong card if an earlier insert failed because the id was already taken.
+	if (group.length > 1 && result.dropped.length) {
+		return {
+			applied: [],
+			dropped: calls.map((call) => ({
+				call,
+				reason: 'Linked page edits could not be reapplied together.'
+			}))
+		};
+	}
+	if (result.applied.length) editor.runAll(result.applied);
+	// Successful edits have fresh revisions. Retire only old logs, including
+	// commands already reflected in the remote record (no history entry).
+	for (const item of group) await keeper.discard(item.collection, item.rkey, item);
+	return result;
 }
 
 /** The CIDs to swap on for Overwrite: what the repository holds now, for every record the save writes. */
@@ -398,14 +591,7 @@ export function applyDrafts(
 	editor: CorePageEditor,
 	drafts: readonly RecordDraft[]
 ): { applied: RecordDraft[]; stale: RecordDraft[] } {
-	const { applied, stale } = openWithDrafts(editor.get().doc, drafts);
-	for (const draft of applied) {
-		const own = draft.calls.filter((call) => {
-			const first = recordsOf(call)[0];
-			return first.collection === draft.collection && first.rkey === draft.rkey;
-		});
-		if (own.length) editor.runAll(own);
-	}
+	const { applied, stale } = restore(editor.get().doc, drafts, editor);
 	return { applied, stale };
 }
 

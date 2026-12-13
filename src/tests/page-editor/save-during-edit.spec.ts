@@ -6,7 +6,7 @@
  */
 import { describe, expect, it, vi } from 'vitest';
 import type { PageDocument, PageNode } from '../../lib/page/index.js';
-import { createPageEditor, FakeRepo } from '../../lib/page/editor/core/index.js';
+import { createPageEditor, FakeRepo, memoryDraftStore } from '../../lib/page/editor/core/index.js';
 
 const did = 'did:plc:alice';
 const A = '3mfx2cccccc2d';
@@ -72,7 +72,7 @@ function withDroppedImage(url: string): PageDocument {
 /** An editor whose first `putRecord` waits for `release`, so edits can be made during the save. */
 function slowEditor(doc: PageDocument) {
 	const repo = new FakeRepo(did);
-	const host = repo.host();
+	const host = repo.host({ drafts: memoryDraftStore() });
 	let release!: () => void;
 	const gate = new Promise<void>((resolve) => (release = resolve));
 	const put = host.repo.putRecord!;
@@ -99,6 +99,45 @@ const nodeOf = (doc: PageDocument, rkey: string, id: string) => {
 };
 
 describe('an edit made while a save with tasks writes', () => {
+	it.each([false, true])(
+		'acknowledges the pre-upload draft and restores only later edits (later: %s)',
+		async (later) => {
+			const url = URL.createObjectURL(new Blob([PNG], { type: 'image/png' }));
+			try {
+				const { repo, editor, release } = slowEditor(withDroppedImage(url));
+				editor.run('setStyle', { page: A, node: 'img', style: { rotation: 2 } });
+				await editor.drafts.flush();
+				const saving = editor.save();
+				if (later)
+					editor.run('editCard', { page: A, node: 't', settings: { text: 'Still typing' } });
+				await editor.drafts.flush();
+				release();
+				expect((await saving).error).toBeUndefined();
+				const saved = structuredClone(editor.get().doc);
+				expect(saved.tasks).toEqual([]);
+				const published = repo.records.get(`page.atmo.page/${A}`)!;
+				expect(saved.pages[0].cid).toBe(published.cid);
+				saved.pages[0].value = structuredClone(published.value) as (typeof saved.pages)[0]['value'];
+				expect(nodeOf(saved, A, 't')!.content).toMatchObject({ text: 'Hi' });
+				expect(nodeOf(saved, A, 'img')!.content).toMatchObject({
+					$type: 'page.atmo.content#image'
+				});
+				const reopened = createPageEditor(editor.host, saved);
+				const { applied, stale } = await reopened.restoreDrafts();
+				expect(stale).toEqual([]);
+				expect(applied.flatMap((d) => d.calls.map((c) => c.name))).toEqual(
+					later ? ['editCard'] : []
+				);
+				expect(nodeOf(reopened.get().doc, A, 't')!.content).toMatchObject({
+					text: later ? 'Still typing' : 'Hi'
+				});
+				expect(JSON.stringify(reopened.get().doc)).not.toContain('blob:');
+			} finally {
+				URL.revokeObjectURL(url);
+			}
+		}
+	);
+
 	const run = async (
 		during: (editor: ReturnType<typeof slowEditor>['editor']) => void,
 		pending = true

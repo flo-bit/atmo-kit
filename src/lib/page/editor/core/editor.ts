@@ -21,7 +21,7 @@ import { saveDocument, writeBlock, type SaveDocumentOptions } from './document-s
 import { hasUnsent, isMigrated, markStored } from './save.js';
 import {
 	applyDrafts,
-	createDraftKeeper,
+	editorDrafts,
 	overwrite as overwriteWith,
 	reapplyDraft,
 	reload as reloadWith,
@@ -137,7 +137,7 @@ export function createPageEditor(
 	let last: { key?: string; at: number } | null = null;
 	const listeners = new Set<(snapshot: EditorSnapshot) => void>();
 
-	const keeper = createDraftKeeper(host.drafts, initial);
+	const keeper = editorDrafts(host.drafts, initial);
 
 	let snapshot = make();
 	function make(): EditorSnapshot {
@@ -181,6 +181,7 @@ export function createPageEditor(
 	}
 
 	function push(entry: HistoryEntry, key?: string) {
+		keeper.record(entry.redo, doc);
 		const now = clock();
 		const top = undoStack.at(-1);
 		if (key && top && last?.key === key && now - last.at <= coalesceMs) {
@@ -209,7 +210,6 @@ export function createPageEditor(
 			doc = outcome.doc;
 			if (saving) during.push((lastCall = { name, args } as CommandCall));
 			else lastCall = undefined;
-			keeper.track({ name, args } as CommandCall, doc);
 			options.onCommand?.({ name, args } as CommandCall, doc);
 		}
 		return outcome;
@@ -238,6 +238,7 @@ export function createPageEditor(
 		runAll(calls) {
 			const before = selection;
 			const applied: CommandCall[] = [];
+			const changed: CommandCall[] = [];
 			const failed: CommandCall[] = [];
 			let undo: CommandCall[] = [];
 			for (const entry of calls) {
@@ -247,10 +248,11 @@ export function createPageEditor(
 					continue;
 				}
 				applied.push(entry);
+				if (outcome.inverse.length) changed.push(entry);
 				undo = [...outcome.inverse, ...undo];
 			}
 			if (undo.length) {
-				push({ undo, redo: applied, selection: before });
+				push({ undo, redo: changed, selection: before });
 				last = null;
 			}
 			keepSelection();
@@ -269,9 +271,11 @@ export function createPageEditor(
 					if (!open) return { error: { code: 'invalid', message: 'The transaction is over.' } };
 					const outcome = apply(name, args);
 					if ('error' in outcome) return outcome;
-					undo = [...outcome.inverse, ...undo];
-					redo.push({ name, args } as CommandCall);
-					if (lastCall) recorded.push(lastCall);
+					if (outcome.inverse.length) {
+						undo = [...outcome.inverse, ...undo];
+						redo.push({ name, args } as CommandCall);
+						if (lastCall) recorded.push(lastCall);
+					}
 					keepSelection();
 					emit();
 					return outcome;
@@ -311,6 +315,7 @@ export function createPageEditor(
 				return;
 			}
 			doc = result.doc;
+			keeper.record(entry.undo, doc, entry.redo);
 			redoStack = [...redoStack, entry];
 			selection = entry.selection;
 			last = null;
@@ -328,6 +333,7 @@ export function createPageEditor(
 				return;
 			}
 			doc = result.doc;
+			keeper.record(entry.redo, doc, entry.undo);
 			undoStack = [...undoStack, entry];
 			last = null;
 			keepSelection();
@@ -347,8 +353,11 @@ export function createPageEditor(
 			}
 			saving = true;
 			during = [];
-			emit();
+			// Typing after this snapshot must not coalesce across the save boundary.
+			last = null;
 			const started = doc;
+			const acknowledge = keeper.checkpoint();
+			emit();
 			let outcome: Awaited<ReturnType<typeof saveDocument>>;
 			try {
 				outcome = await saveDocument(host, started, { ...options.save, ...saveOptions });
@@ -371,7 +380,7 @@ export function createPageEditor(
 							: replayed.doc;
 				base = saved;
 				if (doc !== saved) result.pending = true;
-				if (!result.error) await keeper.saved(saved);
+				if (!result.error) await acknowledge(saved, doc);
 			}
 			if (result.error?.kind === 'blocked') writable = false;
 			lastSave = result;
