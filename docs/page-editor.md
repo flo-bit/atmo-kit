@@ -196,7 +196,7 @@ converted to uploaded blobs. Later edits remain drafts on the newly stored CIDs.
 
 Pages linked by a cross-page move restore as one undo step. If one of their bases has changed,
 the whole group waits for Reapply. Reapplying one member handles the linked records together;
-a move that cannot run leaves their drafts intact rather than editing a different card.
+if any command in the group fails, none are applied and the drafts stay intact.
 
 ```ts
 const editor = createPageEditor(host, await load());

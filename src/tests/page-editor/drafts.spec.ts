@@ -257,6 +257,37 @@ describe('drafts survive a reload', () => {
 		expect(await next.drafts.list()).toEqual(original);
 	});
 
+	it('does not move another author’s card when a prerequisite insert fails', async () => {
+		const { repo, load } = await storedSite();
+		const host = repo.host({ drafts: memoryDrafts() });
+		const first = createPageEditor(host, await load());
+		const id = first.freeId(HOME);
+		first.run('insertNode', { page: HOME, node: text(id, 'Mine') });
+		first.run('moveNode', { page: HOME, toPage: MORE, node: id, index: 0 });
+		first.run('editCard', { page: MORE, node: id, settings: { text: 'My edit' } });
+		const original = await first.drafts.list();
+
+		const other = createPageEditor(repo.host(), await load());
+		expect(other.freeId(HOME)).toBe(id);
+		other.run('insertNode', { page: HOME, node: text(id, 'Theirs') });
+		expect((await other.save()).error).toBeUndefined();
+
+		const next = createPageEditor(host, await load());
+		const { stale } = await next.restoreDrafts();
+		expect(stale).toHaveLength(2);
+		for (const draft of stale) {
+			const result = await next.reapply(draft);
+			expect(result.applied).toEqual([]);
+			expect(result.dropped).toHaveLength(3);
+		}
+		expect(next.get().dirty).toBe(false);
+		expect((await next.save()).written).toEqual([]);
+		const saved = await load();
+		expect(textOf(saved, HOME, id)).toBe('Theirs');
+		expect(textOf(saved, MORE, id)).toBeUndefined();
+		expect(await next.drafts.list()).toEqual(original);
+	});
+
 	it('restores a move back to the original page after editing on the destination', async () => {
 		const { repo, load } = await storedSite();
 		const host = repo.host({ drafts: memoryDrafts() });

@@ -542,12 +542,15 @@ export async function reapplyDraft(
 			}))
 		};
 	const result = replay(editor.get().doc, calls, undefined, editor.context);
-	// Never apply follow-up edits to an unrelated card with the same id when the
-	// move itself failed. Leave the linked drafts intact for recovery.
-	if (result.dropped.some(({ call }) => recordsOf(call).length > 1)) {
+	// Linked logs are all-or-nothing. Even a successful move could target the
+	// wrong card if an earlier insert failed because the id was already taken.
+	if (group.length > 1 && result.dropped.length) {
 		return {
 			applied: [],
-			dropped: calls.map((call) => ({ call, reason: 'A linked page move could not be reapplied.' }))
+			dropped: calls.map((call) => ({
+				call,
+				reason: 'Linked page edits could not be reapplied together.'
+			}))
 		};
 	}
 	if (result.applied.length) editor.runAll(result.applied);
