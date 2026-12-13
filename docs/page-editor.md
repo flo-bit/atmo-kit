@@ -194,6 +194,10 @@ flushed. A successful save acknowledges the edits it started with, including tem
 converted to uploaded blobs. Later edits remain drafts on the newly stored CIDs. Await
 `editor.drafts.flush()` before deliberately tearing down the editor.
 
+Pages linked by a cross-page move restore as one undo step. If one of their bases has changed,
+the whole group waits for Reapply. Reapplying one member handles the linked records together;
+a move that cannot run leaves their drafts intact rather than editing a different card.
+
 ```ts
 const editor = createPageEditor(host, await load());
 const { stale } = await editor.restoreDrafts(); // drafts on their base are applied as unsaved edits

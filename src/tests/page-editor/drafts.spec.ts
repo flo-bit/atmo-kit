@@ -199,6 +199,120 @@ describe('drafts survive a reload', () => {
 		expect(textOf(state.doc, MORE, 'a')).toBe('Hello');
 	});
 
+	it.each([false, true])(
+		'keeps edits on both sides of a move across two reloads (stale: %s)',
+		async (stale) => {
+			const { repo, load } = await storedSite();
+			const host = repo.host({ drafts: memoryDrafts() });
+			const first = createPageEditor(host, await load());
+			first.run('setPage', { rkey: MORE, patch: { title: 'Keep' } });
+			await first.drafts.flush(); // destination is first in the draft index
+			first.run('moveNode', { page: HOME, toPage: MORE, node: 'a', index: 0 });
+			first.run('editCard', { page: MORE, node: 'a', settings: { text: 'New work' } });
+			await first.drafts.flush();
+			if (stale) {
+				const other = await load();
+				other.pages[1].value.description = 'Another device';
+				expect((await saveDocument(repo.host(), other)).result.error).toBeUndefined();
+			}
+			for (let i = 0; i < 2; i++) {
+				const editor = createPageEditor(host, await load());
+				const restored = await editor.restoreDrafts();
+				expect(restored.stale).toHaveLength(stale ? 2 : 0);
+				if (stale) {
+					expect(editor.get().dirty).toBe(false);
+					if (i === 0) continue;
+					for (const draft of restored.stale)
+						expect((await editor.reapply(draft)).dropped).toEqual([]);
+					expect(editor.get().doc.pages[1].value.description).toBe('Another device');
+				}
+				expect(editor.get().doc.pages[1].value.title).toBe('Keep');
+				expect(textOf(editor.get().doc, MORE, 'a')).toBe('New work');
+				expect(textOf(editor.get().doc, HOME, 'a')).toBeUndefined();
+				await editor.drafts.flush();
+			}
+			const last = createPageEditor(host, await load());
+			expect((await last.restoreDrafts()).stale).toEqual([]);
+			expect(textOf(last.get().doc, MORE, 'a')).toBe('New work');
+		}
+	);
+
+	it('a conflicting move cannot retarget edits to a different card with the same id', async () => {
+		const { repo, load } = await storedSite();
+		const host = repo.host({ drafts: memoryDrafts() });
+		const first = createPageEditor(host, await load());
+		first.run('moveNode', { page: HOME, toPage: MORE, node: 'a', index: 0 });
+		first.run('editCard', { page: MORE, node: 'a', settings: { text: 'New work' } });
+		const original = await first.drafts.list();
+		const other = await load();
+		(other.pages[1].value.sections as PageNode[]).push(text('a', 'Different card'));
+		expect((await saveDocument(repo.host(), other)).result.error).toBeUndefined();
+		const next = createPageEditor(host, await load());
+		const { stale } = await next.restoreDrafts();
+		expect(stale).toHaveLength(2);
+		const result = await next.reapply(stale[0]);
+		expect(result.applied).toEqual([]);
+		expect(result.dropped).toHaveLength(2);
+		expect(textOf(next.get().doc, MORE, 'a')).toBe('Different card');
+		expect(await next.drafts.list()).toEqual(original);
+	});
+
+	it('restores a move back to the original page after editing on the destination', async () => {
+		const { repo, load } = await storedSite();
+		const host = repo.host({ drafts: memoryDrafts() });
+		const editor = createPageEditor(host, await load());
+		editor.run('moveNode', { page: HOME, toPage: MORE, node: 'a', index: 0 });
+		editor.run('editCard', { page: MORE, node: 'a', settings: { text: 'Edited away' } });
+		editor.run('moveNode', { page: MORE, toPage: HOME, node: 'a', index: 0 });
+		await editor.drafts.flush();
+		const next = createPageEditor(host, await load());
+		expect((await next.restoreDrafts()).stale).toEqual([]);
+		expect(textOf(next.get().doc, HOME, 'a')).toBe('Edited away');
+		next.undo();
+		expect(await next.drafts.list()).toEqual([]);
+	});
+
+	it.each([false, true])(
+		'retires a no-op Reapply but not a newer draft (newer: %s)',
+		async (newer) => {
+			const { repo, load } = await storedSite();
+			const host = repo.host({ drafts: memoryDrafts() });
+			const first = createPageEditor(host, await load());
+			first.run('setPage', { rkey: MORE, patch: { title: 'Keep' } });
+			await first.drafts.flush();
+			const other = await load();
+			other.pages[1].value.title = 'Keep';
+			expect((await saveDocument(repo.host(), other)).result.error).toBeUndefined();
+			const next = createPageEditor(host, await load());
+			const { stale } = await next.restoreDrafts();
+			expect(stale).toHaveLength(1);
+			if (newer) next.run('setPage', { rkey: MORE, patch: { description: 'Later' } });
+			await next.reapply(stale[0]);
+			const left = await next.drafts.list();
+			expect(left).toHaveLength(newer ? 1 : 0);
+			if (newer) expect(left[0].value.description).toBe('Later');
+		}
+	);
+
+	it('recreates a deleted page on undo after save, including across reload', async () => {
+		const { repo, load } = await storedSite();
+		const host = repo.host({ drafts: memoryDrafts() });
+		const doc = await load();
+		const editor = createPageEditor(host, doc);
+		editor.run('removePage', { rkey: MORE });
+		expect((await editor.save()).error).toBeUndefined();
+		expect(repo.get(PAGE, MORE)).toBeUndefined();
+		const stored = editor.get().doc;
+		editor.undo();
+		expect(editor.get().doc.pages[1].cid).toBeNull();
+		await editor.drafts.flush();
+		const next = createPageEditor(host, stored);
+		expect((await next.restoreDrafts()).stale).toEqual([]);
+		expect(textOf(next.get().doc, MORE, 'c')).toBe('More');
+		expect((await next.save()).error).toBeUndefined();
+		expect(repo.get(PAGE, MORE)).toBeDefined();
+	});
+
 	it('does not drop a later revision written by another editor during publication', async () => {
 		const { repo, load } = await storedSite();
 		const host = repo.host({ drafts: memoryDrafts() });

@@ -509,7 +509,9 @@ const restorePage = (doc: PageDocument, args: Commands['restorePage']): CommandO
 	if (pageOf(doc, args.rkey)) return fail('invalid', 'That page is there already.');
 	const page: StoredPage = {
 		rkey: args.rkey,
-		cid: args.cid,
+		// A pending deletion can be undone against its stored CID. Once the
+		// deletion was saved, undo must recreate the page, not swap on a dead CID.
+		cid: doc.deleted.find((entry) => entry.rkey === args.rkey)?.cid ?? null,
 		value: plain(args.page),
 		...(args.key ? { key: args.key } : {})
 	};
