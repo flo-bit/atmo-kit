@@ -8,6 +8,8 @@
 		email: string;
 		/** Canonical event/account link for the email fallback. */
 		subjectUrl: string;
+		/** App-owned access check and request. Use a display handle such as @mods.example.com. */
+		permission?: { granted: boolean; request: () => Promise<void>; recipient: string };
 		submit: ReportSubmit;
 		onsignin: () => void;
 		class?: string;
@@ -28,6 +30,7 @@
 		isLoggedIn,
 		email,
 		subjectUrl,
+		permission,
 		submit,
 		onsignin,
 		class: className
@@ -35,6 +38,22 @@
 	let reasonType = $state<ReportReasonType>('com.atproto.moderation.defs#reasonSpam');
 	let reason = $state('');
 	let pending = $state(false);
+	let requesting = $state(false);
+	let requestFailed = $state(false);
+	const needsPermission = $derived(isLoggedIn && !!permission && !permission.granted);
+	const recipient = $derived(
+		permission && /^@[a-z0-9.-]+$/i.test(permission.recipient)
+			? permission.recipient
+			: 'the moderators'
+	);
+	const description = $derived.by(() => {
+		if (!isLoggedIn) return undefined;
+		if (!permission) return 'Only the moderators can see your report.';
+		if (needsPermission) {
+			return `This app needs permission to send private reports to ${recipient} on your behalf. Continuing requests access without sending a report.`;
+		}
+		return `Your report goes privately to ${recipient}.`;
+	});
 	let message = $state('');
 	let sent = $state(false);
 	let needsSignIn = $state(false);
@@ -47,6 +66,7 @@
 	$effect(() => {
 		void open;
 		void subjectUrl;
+		void recipient;
 		generation += 1;
 		reasonType = 'com.atproto.moderation.defs#reasonSpam';
 		reason = '';
@@ -56,6 +76,32 @@
 		needsSignIn = false;
 	});
 
+	// A resolved request may only have started a redirect. Only the app can confirm access.
+	let requestGeneration = 0;
+	$effect(() => {
+		void open;
+		void subjectUrl;
+		void recipient;
+		void needsPermission;
+		requestGeneration += 1;
+		requesting = false;
+		requestFailed = false;
+	});
+
+	async function requestPermission() {
+		if (!open || !permission || !needsPermission || requesting) return;
+		const current = ++requestGeneration;
+		requesting = true;
+		requestFailed = false;
+		try {
+			await permission.request();
+		} catch {
+			if (current === requestGeneration) requestFailed = true;
+		} finally {
+			if (current === requestGeneration) requesting = false;
+		}
+	}
+
 	function signIn() {
 		open = false;
 		onsignin();
@@ -63,7 +109,7 @@
 
 	async function send(event: SubmitEvent) {
 		event.preventDefault();
-		if (pending || !isLoggedIn) return;
+		if (!open || pending || !isLoggedIn || needsPermission || sent) return;
 		const current = ++generation;
 		pending = true;
 		message = '';
@@ -93,9 +139,9 @@
 <Modal
 	bind:open
 	title="Report"
-	description={isLoggedIn ? 'Only the moderators can see your report.' : undefined}
+	{description}
 	dismissible={!pending}
-	class={cn('max-w-md', className)}
+	class={cn('max-w-md', permission && 'wrap-anywhere', className)}
 >
 	{#if !isLoggedIn}
 		<div class="space-y-4">
@@ -109,6 +155,19 @@
 	{:else if sent}
 		<p role="status" class="mb-4">Report sent.</p>
 		<Button onclick={() => (open = false)}>Done</Button>
+	{:else if needsPermission}
+		{#if requestFailed}
+			<div class="mb-4 space-y-2 text-sm">
+				<p role="alert">Could not request permission. Try again or report by email.</p>
+				<a class="underline" href={emailHref}>Email {email} instead</a>
+			</div>
+		{/if}
+		<div class="flex flex-wrap justify-end gap-2">
+			<Button variant="ghost" onclick={() => (open = false)}>Cancel</Button>
+			<Button onclick={requestPermission} disabled={requesting}>
+				{requesting ? 'Requesting access…' : 'Continue'}
+			</Button>
+		</div>
 	{:else}
 		<form onsubmit={send} class="space-y-4">
 			<label for={`${id}-reason`} class="block text-sm">Reason</label>
