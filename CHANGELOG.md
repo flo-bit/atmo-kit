@@ -1,5 +1,11 @@
 # @atmo-dev/kit
 
+## 0.46.2
+
+### Patch Changes
+
+- d209167: Keep page drafts in sync with undo, redo and cancelled transactions. Clear the saved draft after image uploads while retaining edits made during the save.
+
 ## 0.46.1
 
 ### Patch Changes
