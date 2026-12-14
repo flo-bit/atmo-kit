@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { openPage } from './e2e-helpers.js';
+import { playback873, track873 } from './plyr-873.js';
 
 test('metadata, native policy and iframe are separate user decisions', async ({ page }) => {
 	const paths: string[] = [];
@@ -54,14 +55,90 @@ test('metadata, native policy and iframe are separate user decisions', async ({ 
 	await expect(page.locator('iframe')).toHaveCount(0);
 });
 
-test('legacy 873 offers the resolved provider embed without attempting native media', async ({
+for (const broken of [false, true])
+	test(`873 uses local WAV transport with ${broken ? 'browser failure fallback' : 'native playback'}`, async ({
+		page
+	}) => {
+		// Replace the source before the browser sees a remote URL. Intercept every
+		// HTTPS request too, including the metadata and fallback frame.
+		await page.addInitScript((broken) => {
+			const descriptor = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, 'src')!;
+			const assigned: string[] = [];
+			Object.defineProperty(window, 'assignedSources', { value: assigned });
+			Object.defineProperty(HTMLMediaElement.prototype, 'src', {
+				...descriptor,
+				set(value: string) {
+					assigned.push(value);
+					const bytes = new Uint8Array(44 + 8000 * 5);
+					const wav = new DataView(bytes.buffer);
+					const write = (offset: number, text: string) =>
+						bytes.set(new TextEncoder().encode(text), offset);
+					write(0, 'RIFF');
+					wav.setUint32(4, bytes.length - 8, true);
+					write(8, 'WAVEfmt ');
+					wav.setUint32(16, 16, true);
+					wav.setUint16(20, 1, true);
+					wav.setUint16(22, 1, true);
+					wav.setUint32(24, 8000, true);
+					wav.setUint32(28, 8000, true);
+					wav.setUint16(32, 1, true);
+					wav.setUint16(34, 8, true);
+					write(36, 'data');
+					wav.setUint32(40, bytes.length - 44, true);
+					bytes.fill(128, 44);
+					const local = URL.createObjectURL(new Blob(broken ? [] : [bytes], { type: 'audio/wav' }));
+					descriptor.set!.call(this, local);
+				}
+			});
+		}, broken);
+		const requests: string[] = [];
+		await page.route(/^https:/, (route) => {
+			const { pathname } = new URL(route.request().url());
+			requests.push(pathname);
+			const headers = { 'Access-Control-Allow-Origin': '*' };
+			if (pathname.endsWith('.getTrack')) return route.fulfill({ headers, json: track873 });
+			if (pathname.endsWith('.getPlayback')) return route.fulfill({ headers, json: playback873 });
+			if (pathname === `/embed/track/${track873.id}`)
+				return route.fulfill({ contentType: 'text/html', body: 'Provider fixture' });
+			return route.abort();
+		});
+		await openPage(page, '/plyr');
+		const assigned = () => page.evaluate(() => Reflect.get(window, 'assignedSources'));
+		await page.getByLabel('Public plyr.fm link').fill('https://plyr.fm/track/873');
+		await page.getByRole('button', { name: 'Load', exact: true }).click();
+		const play = page.getByRole('button', { name: 'Play Changes' });
+		await expect(play).toBeVisible();
+		expect(await assigned()).toEqual([]);
+		expect(requests).toEqual(['/xrpc/fm.plyr.unspecced.getTrack']);
+		await play.click();
+		if (broken) {
+			await expect(page.getByRole('alert')).toContainText('Playback failed');
+			await page.getByRole('button', { name: 'Load plyr.fm player' }).click();
+			await expect(page.frameLocator('iframe').getByText('Provider fixture')).toBeVisible();
+			await expect(page.getByRole('link', { name: 'Open on plyr.fm' })).toHaveAttribute(
+				'href',
+				'https://plyr.fm/track/873'
+			);
+		} else {
+			const seek = page.getByRole('slider', { name: 'Seek Changes' });
+			await expect.poll(async () => Number(await seek.inputValue())).toBeGreaterThan(0);
+			await page.getByRole('button', { name: 'Pause Changes' }).click();
+			await expect(play).toBeVisible();
+			await expect(page.locator('iframe')).toHaveCount(0);
+		}
+		expect(await assigned()).toEqual([playback873.availability.delivery.url]);
+		expect(requests.slice(1)).toEqual([
+			'/xrpc/fm.plyr.unspecced.getPlayback',
+			...(broken ? [`/embed/track/${track873.id}`] : [])
+		]);
+	});
+
+test('unsupported legacy delivery offers the resolved provider embed without attempting native media', async ({
 	page
 }) => {
-	const id = 'trk_tebyc5u5qafmrqdmdmdgbb6c.3mjd6uzs5h722';
-	const record = {
-		uri: 'at://did:plc:tebyc5u5qafmrqdmdmdgbb6c/fm.plyr.track/3mjd6uzs5h722',
-		cid: 'fixture'
-	};
+	const { id } = track873;
+	const unsupported = structuredClone(playback873);
+	unsupported.availability.delivery.url = 'https://example.org/audio/ef4d9ebb9d5fc975.wav';
 	const headers = { 'Access-Control-Allow-Origin': '*' };
 	const paths: string[] = [];
 	await page.route(/^https:/, (route) => {
@@ -70,33 +147,12 @@ test('legacy 873 offers the resolved provider embed without attempting native me
 		if (path.endsWith('.getTrack'))
 			return route.fulfill({
 				headers,
-				json: {
-					object: 'track',
-					id,
-					legacy_id: 873,
-					record,
-					metadata: { title: 'Changes', artist_name: 'eurocity.band' },
-					access: { visibility: 'public', in_discovery: true, gate: null, space_uri: null },
-					moderation: { self_labels: [], account_labels: [], operator_labels: [] }
-				}
+				json: track873
 			});
 		if (path.endsWith('.getPlayback'))
 			return route.fulfill({
 				headers,
-				json: {
-					object: 'playback',
-					record,
-					authorization: { status: 'granted' },
-					availability: {
-						status: 'available',
-						delivery: {
-							source: 'authored_record',
-							integrity: 'unverified',
-							media_type: 'wav',
-							url: 'https://audio.plyr.fm/audio/fixture.wav'
-						}
-					}
-				}
+				json: unsupported
 			});
 		return route.fulfill({ contentType: 'text/html', body: 'Provider fixture' });
 	});

@@ -129,7 +129,28 @@ export async function readPlyr(input: string, signal?: AbortSignal): Promise<Ply
 	throw new Error('Use the plyr.fm embed for this link');
 }
 
-/** null means provider-only playback, not a media failure. Never return a record origin. */
+// Legacy files use a 16-digit hex storage key and sometimes a bare format
+// instead of a MIME type. Match the entire original string, not a normalized
+// URL: no credentials, ports, escapes, additional segments or query strings.
+const legacyFormats: Record<string, readonly string[]> = {
+	wav: ['audio/wav', 'audio/x-wav'],
+	mp3: ['audio/mpeg', 'audio/mp3'],
+	m4a: ['audio/mp4', 'audio/x-m4a'],
+	ogg: ['audio/ogg'],
+	flac: ['audio/flac']
+};
+function legacyAudio(media: Record<string, unknown>) {
+	if (typeof media.url !== 'string' || typeof media.media_type !== 'string') return null;
+	const extension = /^https:\/\/audio\.plyr\.fm\/audio\/[a-f0-9]{16}\.([a-z0-9]+)$/.exec(
+		media.url
+	)?.[1];
+	if (!extension || !Object.hasOwn(legacyFormats, extension)) return null;
+	return media.media_type === extension || legacyFormats[extension].includes(media.media_type)
+		? media.url
+		: null;
+}
+
+/** null means provider-only playback, not a media failure. Only use getPlayback delivery. */
 export async function delivery(song: PlyrTrack, signal: AbortSignal) {
 	const link = song.href && parsePlyrLink(song.href);
 	if (link && link.kind === 'track' && link.uri && song.cid) {
@@ -145,9 +166,20 @@ export async function delivery(song: PlyrTrack, signal: AbortSignal) {
 			!availability.space &&
 			(data.authorization === undefined || object(data.authorization).status === 'granted')
 		) {
-			// Some public catalog items only have an artist-authored source. Let
-			// plyr.fm handle these without handing the unverified URL to Audio.
-			if (media.source === 'authored_record' && media.integrity === 'unverified') return null;
+			// Authorization grants listening, not proof of byte integrity. Never
+			// substitute a PDS blob or the catalog's list of authored origins.
+			if (media.source === 'authored_record' && media.integrity === 'unverified') {
+				const auth = object(data.authorization);
+				if (
+					auth.audience !== 'anonymous' ||
+					auth.status !== 'granted' ||
+					availability.space !== null ||
+					typeof data.track_id !== 'string' ||
+					`https://plyr.fm/track/${data.track_id}` !== link.href
+				)
+					return null;
+				return legacyAudio(media);
+			}
 			if (
 				media.source === 'verified_delivery' &&
 				media.integrity === 'verified_blob_cid' &&

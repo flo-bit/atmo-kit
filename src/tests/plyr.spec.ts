@@ -1,6 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { parsePlyrLink, readPlyr } from '../lib/plyr-data.js';
 import { delivery } from '../lib/plyr/api.js';
+import { playback873, track873 } from './plyr-873.js';
 import { URL_HANDLERS } from '../lib/page/cards/pure/urls.js';
 
 const plc = 'abcdefghijklmnopqrstuvwx';
@@ -104,6 +105,88 @@ it('distinguishes provider-only legacy delivery from denial or stale metadata', 
 		expect.stringContaining('getPlayback?uri=' + encodeURIComponent(record.uri)),
 		expect.anything()
 	);
+});
+
+it('allows authorized legacy storage, not arbitrary authored URLs or mismatched formats', async () => {
+	const { availability } = playback873;
+	const { url } = availability.delivery;
+	const candidate = (patch: Record<string, unknown>) => ({
+		...playback873,
+		availability: { ...availability, delivery: { ...availability.delivery, ...patch } }
+	});
+	const badUrls = [
+		url.replace('https:', 'http:'),
+		url.replace('audio.plyr.fm', 'audio.plyr.fm.example.org'),
+		url.replace('audio.plyr.fm', 'pds.example.org'),
+		url.replace('audio.plyr.fm', 'user:pass@audio.plyr.fm'),
+		url.replace('audio.plyr.fm', 'audio.plyr.fm:443'),
+		url.replace('/audio/', '/audio/../audio/'),
+		url.replace('/audio/', '/blob/'),
+		url + '?x=1',
+		url + '#x',
+		url + '.html',
+		url.replace('.wav', '.mp3'),
+		url.replace('ef4d', '%65f4d')
+	];
+	const blocked = [
+		...badUrls.map((url) => candidate({ url })),
+		candidate({ media_type: 'video/mp4' }),
+		candidate({ media_type: 'audio/mp3' }),
+		{ ...playback873, track_id: 'trk_other' },
+		{ ...playback873, authorization: undefined },
+		{ ...playback873, authorization: { audience: 'account', status: 'granted' } },
+		{ ...playback873, availability: { ...availability, space: undefined } }
+	];
+	const mp3 = url.replace('.wav', '.mp3');
+	responses(
+		track873,
+		playback873,
+		candidate({ media_type: 'audio/wav' }),
+		candidate({ url: mp3, media_type: 'audio/mpeg' }),
+		...blocked
+	);
+	const [song] = (await readPlyr('https://plyr.fm/track/873')).tracks;
+	const play = () => delivery(song, new AbortController().signal);
+	await expect(play()).resolves.toBe(url);
+	await expect(play()).resolves.toBe(url);
+	await expect(play()).resolves.toBe(mp3);
+	for (let i = 0; i < blocked.length; i++) await expect(play()).resolves.toBeNull();
+});
+
+it('rejects changed or gated legacy records before media loading', async () => {
+	const { availability, record } = playback873;
+	const invalid = [
+		{ ...playback873, record: { ...record, uri: record.uri + 'x' } },
+		{ ...playback873, record: { ...record, cid: 'changed' } },
+		{ ...playback873, authorization: { audience: 'anonymous', status: 'denied' } },
+		{ ...playback873, availability: { ...availability, space: { uri: 'at://private' } } },
+		{ ...playback873, availability: { ...availability, status: 'gated' } },
+		{ ...playback873, availability: { ...availability, status: 'preparing' } },
+		{
+			...playback873,
+			availability: {
+				...availability,
+				delivery: { ...availability.delivery, integrity: 'verified_blob_cid' }
+			}
+		}
+	];
+	const restricted = [
+		{ visibility: 'unlisted' },
+		{ visibility: 'private' },
+		{ in_discovery: false },
+		{ gate: { type: 'supporters' } },
+		{ space_uri: 'at://private' }
+	];
+	responses(
+		track873,
+		...invalid,
+		...restricted.map((access) => ({ ...track873, access: { ...track873.access, ...access } }))
+	);
+	const read = () => readPlyr('https://plyr.fm/track/873');
+	const [song] = (await read()).tracks;
+	for (let i = 0; i < invalid.length; i++)
+		await expect(delivery(song, new AbortController().signal)).rejects.toThrow();
+	for (let i = 0; i < restricted.length; i++) await expect(read()).rejects.toThrow();
 });
 
 it('only accepts verified public delivery matching the record revision', async () => {
