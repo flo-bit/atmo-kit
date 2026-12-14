@@ -22,6 +22,7 @@
 	import { safeArtwork } from './api.js';
 	let { item, player, variant = 'compact', artworkConsent = false }: PlyrCardProps = $props();
 	let expanded = $state(false);
+	let expandButton = $state<HTMLButtonElement>();
 	const slot = $derived(Symbol(typeof item === 'string' ? item : item.href));
 	const data = $derived(typeof item === 'string' ? undefined : item);
 	const link = $derived(parsePlyrLink(typeof item === 'string' ? item : (item.href ?? '')));
@@ -134,6 +135,7 @@
 						{#if !large}<button
 								type="button"
 								aria-label={`Expand ${data.title}`}
+								bind:this={expandButton}
 								aria-haspopup="dialog"
 								onclick={() => (expanded = true)}><Icon img={Maximize2} size={15} /></button
 							>{/if}
@@ -169,9 +171,19 @@
 	></iframe>
 {:else if data && song && player.supports(data)}
 	<div class="shell">{@render face(variant, false)}</div>
-	{#if expanded}<Modal bind:open={expanded} title={data.title}
-			><div class="shell big">{@render face('vinyl', true)}</div></Modal
-		>{/if}
+	<Modal
+		bind:open={expanded}
+		title={data.title || song.title}
+		class="overflow-hidden border-0 p-0 sm:p-0 [&>header]:absolute [&>header]:top-3 [&>header]:right-3 [&>header]:z-10 [&>header]:mb-0 [&>header>button]:m-0 [&>header>button]:size-10 [&>header>button]:rounded-full [&>header>button]:bg-black/65 [&>header>button]:text-white [&>header>button:focus-visible]:outline-white [&>header>button:hover]:bg-black/85 [&>header>div]:sr-only"
+		onCloseAutoFocus={(event) => {
+			event.preventDefault();
+			expandButton?.focus({ preventScroll: true });
+		}}
+	>
+		<div class="shell big">
+			{@render face(variant === 'artwork' && art ? 'artwork' : 'vinyl', true)}
+		</div>
+	</Modal>
 {:else}
 	<div class="grid h-full min-h-32 place-items-center content-center gap-2 text-sm">
 		{#if data && !song}<span>No public tracks</span>{/if}
@@ -187,8 +199,36 @@
 		isolation: isolate;
 	}
 	.big {
-		height: min(60dvh, 520px);
-		min-height: 280px;
+		height: min(100dvh - 3rem, 125vw, 540px);
+		min-height: 0;
+	}
+	.big:has(.queue) {
+		height: min(100dvh - 3rem, 150vw, 620px);
+	}
+	.big .surface {
+		border-radius: 0;
+		padding-top: 56px;
+	}
+	.big .hero {
+		flex: none;
+	}
+	.big .queue {
+		display: block;
+		overscroll-behavior: contain;
+	}
+	.big .surface.vinyl::after {
+		background: linear-gradient(#0003, #000b 65%);
+	}
+	.big .surface.artwork::after {
+		background: linear-gradient(transparent, #000a 75%, #000d);
+	}
+	.big .surface.artwork:has(.queue)::after {
+		background: linear-gradient(#0002, #000b 35%, #000d);
+	}
+	.big [role='alert'] {
+		inset: 0 60px auto 0;
+		min-height: 56px;
+		background: #000a;
 	}
 	.surface {
 		position: relative;
@@ -425,6 +465,35 @@
 		}
 		.vinyl .sleeve {
 			display: none;
+		}
+	}
+	@container (height >= 420px) {
+		.big .vinyl .sleeve {
+			width: min(62cqi, 53cqb);
+			margin-right: min(21cqi, 18cqb);
+		}
+		.big .vinyl:has(.queue) .sleeve {
+			width: min(55cqi, 33cqb);
+			margin-right: min(19cqi, 11cqb);
+		}
+	}
+	@container (height < 420px) {
+		.big .surface.vinyl::after {
+			background: #0009;
+		}
+		.big .vinyl .hero {
+			flex-direction: row;
+		}
+		.big .surface.vinyl .sleeve {
+			display: block;
+			width: min(26cqi, 42cqb);
+			margin-right: min(9cqi, 14cqb);
+		}
+		.big .surface {
+			padding: 56px 16px 12px;
+		}
+		.big .hero {
+			gap: 12px;
 		}
 	}
 	@container (aspect-ratio < 1.32) and (height >= 260px) {

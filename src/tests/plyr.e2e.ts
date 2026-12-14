@@ -35,6 +35,11 @@ test('metadata, native policy and iframe are separate user decisions', async ({ 
 	await page.getByRole('button', { name: 'Load', exact: true }).click();
 	const play = page.getByRole('button', { name: 'Play Fixture' });
 	await expect(play).toBeVisible();
+	await page.getByRole('button', { name: 'Expand Fixture' }).click();
+	const dialog = page.getByRole('dialog', { name: 'Fixture' });
+	await expect(dialog.locator('span.cover')).toBeVisible();
+	await expect(dialog.locator('img')).toHaveCount(0);
+	await dialog.getByRole('button', { name: 'Close dialog' }).click();
 	expect(paths).toEqual(['/xrpc/fm.plyr.unspecced.getTrack']);
 	await play.click();
 	await expect(page.getByRole('alert')).toContainText('Playback failed');
@@ -47,6 +52,27 @@ test('metadata, native policy and iframe are separate user decisions', async ({ 
 	expect(paths.at(-1)).toBe(`/embed/track/${id}`);
 	await page.getByRole('button', { name: 'Play Understory', exact: true }).click();
 	await expect(page.locator('iframe')).toHaveCount(0);
+});
+
+test('expanded collections fill the dialog and scroll only the queue', async ({ page }) => {
+	await page.setViewportSize({ width: 720, height: 320 });
+	await openPage(page, '/plyr');
+	const trigger = page.getByRole('button', { name: 'Expand Field notes' });
+	await trigger.click();
+	const dialog = page.getByRole('dialog', { name: 'Field notes' });
+	const close = dialog.getByRole('button', { name: 'Close dialog' });
+	await expect(close).toBeFocused();
+	expect(await dialog.locator('.surface').boundingBox()).toEqual(await dialog.boundingBox());
+	const seek = dialog.getByRole('slider');
+	const before = await seek.boundingBox();
+	const queue = dialog.locator('.queue');
+	await queue.evaluate((el) => (el.scrollTop = el.scrollHeight));
+	expect(await queue.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+	expect(await seek.boundingBox()).toEqual(before);
+	await expect(seek).toBeInViewport({ ratio: 1 });
+	await expect(dialog.locator('.sleeve')).toBeInViewport({ ratio: 1 });
+	await close.click();
+	await expect(trigger).toBeFocused();
 });
 
 for (const width of [1280, 390])
@@ -75,7 +101,8 @@ for (const width of [1280, 390])
 		const seek = tracks.getByRole('slider', { name: 'Seek Sea Glass' }).first();
 		await expect.poll(async () => Number(await seek.inputValue())).toBeGreaterThan(0);
 		await tracks.getByRole('button', { name: 'Expand Sea Glass' }).first().click();
-		const dialog = page.getByRole('dialog');
+		const dialog = page.getByRole('dialog', { name: 'Sea Glass' });
+		await expect(dialog.locator('.artwork')).toBeVisible();
 		await dialog.getByRole('button', { name: 'Pause Sea Glass' }).click();
 		await dialog.getByRole('slider').press('Home');
 		await dialog.getByRole('slider').press('ArrowRight');
