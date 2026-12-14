@@ -88,6 +88,15 @@
 			"types": "./dist/semble.d.ts",
 			"default": "./dist/semble.js"
 		},
+		"./plyr": {
+			"types": "./dist/plyr.d.ts",
+			"svelte": "./dist/plyr.js",
+			"default": "./dist/plyr.js"
+		},
+		"./plyr-data": {
+			"types": "./dist/plyr-data.d.ts",
+			"default": "./dist/plyr-data.js"
+		},
 		"./streamplace": {
 			"types": "./dist/streamplace.d.ts",
 			"svelte": "./dist/streamplace.js",

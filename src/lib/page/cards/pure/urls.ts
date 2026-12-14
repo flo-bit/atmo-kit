@@ -4,6 +4,7 @@
  * are the card type's `size`, not set here.
  */
 import { detectPlatform, platformHex } from '../platforms.js';
+import { parsePlyrLink } from '../../../plyr/links.js';
 
 type Data = Record<string, unknown>;
 
@@ -33,20 +34,6 @@ function githubUser(url: string): string | undefined {
 	} catch {
 		return undefined;
 	}
-}
-
-function plyrTrack(url: string): string | null {
-	const match = url.match(/plyr\.fm\/(embed\/)?track\/(\d+)/);
-	return match ? `https://plyr.fm/embed/track/${match[2]}` : null;
-}
-
-function plyrCollection(url: string): string | null {
-	const playlist = url.match(/plyr\.fm\/(embed\/)?playlist\/([a-f0-9-]+)/i);
-	if (playlist) return `https://plyr.fm/embed/playlist/${playlist[2]}`;
-	const embed = url.match(/plyr\.fm\/embed\/album\/([^/?#]+)\/([^/?#]+)/);
-	if (embed) return `https://plyr.fm/embed/album/${embed[1]}/${embed[2]}`;
-	const page = url.match(/plyr\.fm\/u\/([^/?#]+)\/album\/([^/?#]+)/);
-	return page ? `https://plyr.fm/embed/album/${page[1]}/${page[2]}` : null;
 }
 
 /** Per legacy card type: settings from a URL, and the priority among types that accept it. */
@@ -130,14 +117,16 @@ export const URL_HANDLERS: Record<
 	'plyr-fm': {
 		priority: 2,
 		from: (url) => {
-			const href = plyrTrack(url);
+			const link = parsePlyrLink(url);
+			const href = link?.kind === 'track' && link.embed;
 			return href ? { href } : null;
 		}
 	},
 	'plyr-fm-collection': {
 		priority: 3,
 		from: (url) => {
-			const href = plyrCollection(url);
+			const link = parsePlyrLink(url);
+			const href = link && link.kind !== 'track' && link.embed;
 			return href ? { href } : null;
 		}
 	},
