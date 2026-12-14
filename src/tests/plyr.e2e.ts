@@ -54,6 +54,70 @@ test('metadata, native policy and iframe are separate user decisions', async ({ 
 	await expect(page.locator('iframe')).toHaveCount(0);
 });
 
+test('legacy 873 offers the resolved provider embed without attempting native media', async ({
+	page
+}) => {
+	const id = 'trk_tebyc5u5qafmrqdmdmdgbb6c.3mjd6uzs5h722';
+	const record = {
+		uri: 'at://did:plc:tebyc5u5qafmrqdmdmdgbb6c/fm.plyr.track/3mjd6uzs5h722',
+		cid: 'fixture'
+	};
+	const headers = { 'Access-Control-Allow-Origin': '*' };
+	const paths: string[] = [];
+	await page.route(/^https:/, (route) => {
+		const path = new URL(route.request().url()).pathname;
+		paths.push(path);
+		if (path.endsWith('.getTrack'))
+			return route.fulfill({
+				headers,
+				json: {
+					object: 'track',
+					id,
+					legacy_id: 873,
+					record,
+					metadata: { title: 'Changes', artist_name: 'eurocity.band' },
+					access: { visibility: 'public', in_discovery: true, gate: null, space_uri: null },
+					moderation: { self_labels: [], account_labels: [], operator_labels: [] }
+				}
+			});
+		if (path.endsWith('.getPlayback'))
+			return route.fulfill({
+				headers,
+				json: {
+					object: 'playback',
+					record,
+					authorization: { status: 'granted' },
+					availability: {
+						status: 'available',
+						delivery: {
+							source: 'authored_record',
+							integrity: 'unverified',
+							media_type: 'wav',
+							url: 'https://audio.plyr.fm/audio/fixture.wav'
+						}
+					}
+				}
+			});
+		return route.fulfill({ contentType: 'text/html', body: 'Provider fixture' });
+	});
+	await openPage(page, '/plyr');
+	await page.getByLabel('Public plyr.fm link').fill('https://plyr.fm/track/873');
+	await page.getByRole('button', { name: 'Load', exact: true }).click();
+	await page.getByRole('button', { name: 'Play Changes' }).click();
+	await expect(page.getByRole('status')).toContainText('needs the plyr.fm player');
+	await expect(page.getByRole('alert')).toHaveCount(0);
+	const link = page.getByRole('link', { name: 'Open on plyr.fm' });
+	await expect(link).toHaveAttribute('href', 'https://plyr.fm/track/873');
+	expect(paths).toEqual([
+		'/xrpc/fm.plyr.unspecced.getTrack',
+		'/xrpc/fm.plyr.unspecced.getPlayback'
+	]);
+	await page.getByRole('button', { name: 'Load plyr.fm player' }).click();
+	await expect(page.frameLocator('iframe').getByText('Provider fixture')).toBeVisible();
+	await expect(link).toHaveAttribute('href', 'https://plyr.fm/track/873');
+	expect(paths.slice(2)).toEqual([`/embed/track/${id}`]);
+});
+
 test('expanded collections fill the dialog and scroll only the queue', async ({ page }) => {
 	await page.setViewportSize({ width: 720, height: 320 });
 	await openPage(page, '/plyr');

@@ -18,7 +18,7 @@
 	import Icon from '../components/Icon.svelte';
 	import IconButton from '../components/IconButton.svelte';
 	import Button from '../components/Button.svelte';
-	import { parsePlyrLink } from './links.js';
+	import { parsePlyrLink, type PlyrLink } from './links.js';
 	import { safeArtwork } from './api.js';
 	let { item, player, variant = 'compact', artworkConsent = false }: PlyrCardProps = $props();
 	let expanded = $state(false);
@@ -30,6 +30,14 @@
 	const index = $derived(active ? player.index : 0);
 	const song = $derived(data?.tracks[index]);
 	const status = $derived(active ? player.status : 'idle');
+	const providerOnly = $derived(active && player.providerOnly);
+	const trackLink = $derived(song?.href ? parsePlyrLink(song.href) : null);
+	const provider = $derived.by(() => {
+		if (trackLink?.kind !== 'track') return link;
+		if (link?.kind === 'track') return { ...link, embed: trackLink.embed };
+		return providerOnly ? trackLink : link;
+	});
+	let embedded = $state.raw<PlyrLink>();
 	const elapsed = $derived(active ? player.position : 0);
 	const duration = $derived((active && player.duration) || song?.duration || 0);
 	const art = $derived.by(() => {
@@ -53,17 +61,37 @@
 	);
 </script>
 
+{#snippet openLink(target: PlyrLink)}
+	<a
+		class="text-xs underline underline-offset-2"
+		href={target.href}
+		target="_blank"
+		rel="noreferrer">Open on plyr.fm</a
+	>
+{/snippet}
+
 {#snippet fallback()}
-	{#if link?.embed}<Button
+	{#if provider?.embed}<Button
 			size="sm"
 			variant="secondary"
 			onclick={() => {
+				embedded = provider;
 				expanded = false;
 				player.showEmbed(slot);
 			}}>Load plyr.fm player</Button
-		>{:else if link}<Button size="sm" href={link.href} target="_blank" rel="noreferrer"
-			>Open plyr.fm</Button
-		>{:else}<span>Unavailable</span>{/if}
+		>{/if}
+	{#if provider}{@render openLink(provider)}{:else}<span>Unavailable</span>{/if}
+{/snippet}
+
+{#snippet expand(title: string)}
+	<button
+		type="button"
+		class="expand"
+		aria-label={`Expand ${title}`}
+		bind:this={expandButton}
+		aria-haspopup="dialog"
+		onclick={() => (expanded = true)}><Icon img={Maximize2} size={15} /></button
+	>
 {/snippet}
 
 {#snippet face(view: typeof variant, large: boolean)}
@@ -89,57 +117,60 @@
 							>{/if}
 					</div>{/if}
 				<div class="body">
-					<div class="details">
-						<div class="copy">
-							{#if data.kind !== 'track'}<small
-									>{data.kind === 'artist' ? 'Latest tracks' : data.title}</small
-								>{/if}
-							<strong>{song.title}</strong><span>{song.artist}</span>
+					{#if providerOnly}
+						<div class="provider">
+							<div class="copy"><strong>{song.title}</strong><span>{song.artist}</span></div>
+							<p role="status">This track needs the plyr.fm player.</p>
+							{@render fallback()}
+							{#if !large}{@render expand(data.title)}{/if}
 						</div>
-						<IconButton
-							label={`${playLabel} ${song.title}`}
-							class="rounded-full bg-white text-black shadow-sm hover:bg-base-200 hover:text-black dark:bg-white dark:text-black dark:hover:bg-base-200 dark:hover:text-black"
-							onclick={() => player.toggle(data, index)}
-							><Icon
-								img={status === 'loading' ? LoaderCircle : status === 'playing' ? Pause : Play}
-								class={status === 'loading' ? 'motion-safe:animate-spin' : ''}
-								fill={status === 'loading' ? 'none' : 'currentColor'}
-								size={18}
-							/></IconButton
-						>
-					</div>
-					<input
-						type="range"
-						aria-label={`Seek ${song.title}`}
-						aria-valuetext={`${time(elapsed)} of ${time(duration)}`}
-						min="0"
-						max={duration || 1}
-						step="0.1"
-						value={elapsed}
-						disabled={!active || !player.duration}
-						oninput={(event) => player.seek(+event.currentTarget.value)}
-						style:--progress={`${duration ? (100 * elapsed) / duration : 0}%`}
-					/>
-					<div class="tools">
-						<span>{time(elapsed)}{duration ? ` / ${time(duration)}` : ''}</span>
-						{#if link}<a
-								href={(song.href && parsePlyrLink(song.href)?.href) || link.href}
-								target="_blank"
-								rel="noreferrer">plyr.fm</a
-							>{/if}
-						{#if data.tracks.length > 1}<button
-								aria-label="Shuffle"
-								type="button"
-								onclick={() => player.shuffle(data)}><Icon img={Shuffle} size={16} /></button
-							>{/if}
-						{#if !large}<button
-								type="button"
-								aria-label={`Expand ${data.title}`}
-								bind:this={expandButton}
-								aria-haspopup="dialog"
-								onclick={() => (expanded = true)}><Icon img={Maximize2} size={15} /></button
-							>{/if}
-					</div>
+					{:else}
+						<div class="details">
+							<div class="copy">
+								{#if data.kind !== 'track'}<small
+										>{data.kind === 'artist' ? 'Latest tracks' : data.title}</small
+									>{/if}
+								<strong>{song.title}</strong><span>{song.artist}</span>
+							</div>
+							<IconButton
+								label={`${playLabel} ${song.title}`}
+								class="rounded-full bg-white text-black shadow-sm hover:bg-base-200 hover:text-black dark:bg-white dark:text-black dark:hover:bg-base-200 dark:hover:text-black"
+								onclick={() => player.toggle(data, index)}
+								><Icon
+									img={status === 'loading' ? LoaderCircle : status === 'playing' ? Pause : Play}
+									class={status === 'loading' ? 'motion-safe:animate-spin' : ''}
+									fill={status === 'loading' ? 'none' : 'currentColor'}
+									size={18}
+								/></IconButton
+							>
+						</div>
+						<input
+							type="range"
+							aria-label={`Seek ${song.title}`}
+							aria-valuetext={`${time(elapsed)} of ${time(duration)}`}
+							min="0"
+							max={duration || 1}
+							step="0.1"
+							value={elapsed}
+							disabled={!active || !player.duration}
+							oninput={(event) => player.seek(+event.currentTarget.value)}
+							style:--progress={`${duration ? (100 * elapsed) / duration : 0}%`}
+						/>
+						<div class="tools">
+							<span>{time(elapsed)}{duration ? ` / ${time(duration)}` : ''}</span>
+							{#if link}<a
+									href={link.kind === 'track' ? link.href : trackLink?.href || link.href}
+									target="_blank"
+									rel="noreferrer">plyr.fm</a
+								>{/if}
+							{#if data.tracks.length > 1}<button
+									aria-label="Shuffle"
+									type="button"
+									onclick={() => player.shuffle(data)}><Icon img={Shuffle} size={16} /></button
+								>{/if}
+							{#if !large}{@render expand(data.title)}{/if}
+						</div>
+					{/if}
 				</div>
 			</div>
 			{#if status === 'error'}<div role="alert">
@@ -162,13 +193,16 @@
 	{/if}
 {/snippet}
 
-{#if player.embed === slot && link?.embed}
-	<iframe
-		title="plyr.fm player"
-		src={link.embed}
-		referrerpolicy="no-referrer"
-		class="size-full min-h-36 rounded-panel"
-	></iframe>
+{#if player.embed === slot && embedded?.embed}
+	<div class="flex h-full min-h-32 flex-col items-center gap-2">
+		<iframe
+			title="plyr.fm player"
+			src={embedded.embed}
+			referrerpolicy="no-referrer"
+			class="min-h-0 w-full flex-1 rounded-panel"
+		></iframe>
+		{@render openLink(embedded)}
+	</div>
 {:else if data && song && player.supports(data)}
 	<div class="shell">{@render face(variant, false)}</div>
 	<Modal
@@ -311,6 +345,26 @@
 	.queue button span {
 		opacity: 0.8;
 	}
+	.provider {
+		display: flex;
+		align-items: center;
+		flex-wrap: wrap;
+		gap: 8px 12px;
+		font-size: 13px;
+	}
+	.provider .copy,
+	.provider p {
+		flex-basis: 100%;
+	}
+	@container (height < 200px) or (width < 310px) {
+		.provider .copy,
+		.provider .expand {
+			display: none;
+		}
+		.surface:has(.provider) .sleeve {
+			display: none;
+		}
+	}
 	.tools {
 		font-size: 11px;
 		font-variant-numeric: tabular-nums;
@@ -320,6 +374,7 @@
 		margin-right: auto;
 		opacity: 0.8;
 	}
+	.expand,
 	.tools button,
 	.tools a {
 		min-width: 28px;

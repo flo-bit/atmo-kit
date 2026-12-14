@@ -15,6 +15,7 @@ export class PlyrPlayer {
 	position = $state(0);
 	duration = $state(0);
 	embed = $state<symbol>();
+	providerOnly = $state(false);
 	#audio?: HTMLAudioElement;
 	#request?: AbortController;
 	#blob?: string;
@@ -27,6 +28,7 @@ export class PlyrPlayer {
 		return item.href ? !!this.#policy.publicPlayback : !!this.#policy.localAudio;
 	}
 	#release() {
+		this.providerOnly = false;
 		this.#request?.abort();
 		this.#request = undefined;
 		const audio = this.#audio;
@@ -101,6 +103,19 @@ export class PlyrPlayer {
 		const request = (this.#request = new AbortController());
 		const { signal } = request;
 		try {
+			let source: string;
+			if (item.href && this.#policy.publicPlayback) {
+				const url = await delivery(song, signal);
+				if (signal.aborted) return;
+				if (url === null) {
+					this.status = 'idle';
+					this.providerOnly = true;
+					return;
+				}
+				source = url;
+			} else if (!item.href && !song.href && this.#policy.localAudio) {
+				source = this.#blob = URL.createObjectURL(this.#policy.localAudio(song));
+			} else throw new Error('Playback not enabled');
 			const audio = (this.#audio = new Audio());
 			audio.preload = 'none';
 			audio.crossOrigin = 'anonymous';
@@ -147,13 +162,7 @@ export class PlyrPlayer {
 				},
 				{ signal }
 			);
-			if (item.href && this.#policy.publicPlayback) {
-				const url = await delivery(song, signal);
-				if (signal.aborted) return;
-				audio.src = url;
-			} else if (!item.href && !song.href && this.#policy.localAudio) {
-				audio.src = this.#blob = URL.createObjectURL(this.#policy.localAudio(song));
-			} else throw new Error('Playback not enabled');
+			audio.src = source;
 			await audio.play();
 		} catch {
 			if (!signal.aborted) this.status = 'error';

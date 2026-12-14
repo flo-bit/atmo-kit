@@ -74,7 +74,7 @@
 	>
 		<label for="url" class="font-semibold">Public plyr.fm link</label>
 		<p class="my-2 text-sm opacity-70">
-			Load requests metadata and artwork. Audio starts only on Play.
+			Load requests metadata and artwork. Some tracks need the plyr.fm player.
 		</p>
 		<div class="flex gap-2">
 			<Input id="url" type="url" bind:value={url} required /><Button type="submit" {loading}

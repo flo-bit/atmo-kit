@@ -104,7 +104,13 @@ export async function readPlyr(input: string, signal?: AbortSignal): Promise<Ply
 		const song = track(raw);
 		if (!song || (uri ? object(raw.record).uri !== uri : String(raw.legacy_id) !== legacyId))
 			throw new Error('Track unavailable');
-		return { kind, href, title: song.title, tracks: [song] };
+		// The provider's public track page prefers its numeric alias. Keep the
+		// resolved record link on the song for playback and the embed loader.
+		const page =
+			Number.isSafeInteger(raw.legacy_id) && Number(raw.legacy_id) > 0
+				? `https://plyr.fm/track/${raw.legacy_id}`
+				: href;
+		return { kind, href: page, title: song.title, tracks: [song] };
 	}
 	if (uri && (kind === 'album' || kind === 'playlist')) {
 		const list = object(
@@ -123,7 +129,7 @@ export async function readPlyr(input: string, signal?: AbortSignal): Promise<Ply
 	throw new Error('Use the plyr.fm embed for this link');
 }
 
-/** Never play a record blob, media origin or user-supplied URL directly. */
+/** null means provider-only playback, not a media failure. Never return a record origin. */
 export async function delivery(song: PlyrTrack, signal: AbortSignal) {
 	const link = song.href && parsePlyrLink(song.href);
 	if (link && link.kind === 'track' && link.uri && song.cid) {
@@ -137,13 +143,20 @@ export async function delivery(song: PlyrTrack, signal: AbortSignal) {
 			record.cid === song.cid &&
 			availability.status === 'available' &&
 			!availability.space &&
-			media.source === 'verified_delivery' &&
-			media.integrity === 'verified_blob_cid' &&
-			text(media.media_type).startsWith('audio/') &&
-			typeof media.url === 'string' &&
-			/^https:\/\/media\.plyr\.fm\/audio\/[\w-]+$/.test(media.url)
-		)
-			return media.url;
+			(data.authorization === undefined || object(data.authorization).status === 'granted')
+		) {
+			// Some public catalog items only have an artist-authored source. Let
+			// plyr.fm handle these without handing the unverified URL to Audio.
+			if (media.source === 'authored_record' && media.integrity === 'unverified') return null;
+			if (
+				media.source === 'verified_delivery' &&
+				media.integrity === 'verified_blob_cid' &&
+				text(media.media_type).startsWith('audio/') &&
+				typeof media.url === 'string' &&
+				/^https:\/\/media\.plyr\.fm\/audio\/[\w-]+$/.test(media.url)
+			)
+				return media.url;
+		}
 	}
 	throw new Error('Audio unavailable');
 }

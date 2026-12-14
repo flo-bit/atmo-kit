@@ -65,6 +65,47 @@ it('uses only public, listed, unlabelled members and separates playback from met
 	);
 });
 
+it('distinguishes provider-only legacy delivery from denial or stale metadata', async () => {
+	const provider = {
+		object: 'playback',
+		record,
+		authorization: { audience: 'anonymous', status: 'granted' },
+		availability: {
+			status: 'available',
+			space: null,
+			delivery: {
+				source: 'authored_record',
+				integrity: 'unverified',
+				media_type: 'wav',
+				url: 'https://audio.plyr.fm/audio/fixture.wav'
+			}
+		}
+	};
+	const fetch = responses(
+		{ ...raw, legacy_id: 873 },
+		provider,
+		{ ...provider, authorization: { status: 'denied' } },
+		{ ...provider, record: { ...record, cid: 'other' } }
+	);
+	const item = await readPlyr('https://plyr.fm/track/873');
+	expect(item.href).toBe('https://plyr.fm/track/873');
+	expect(item.tracks[0].href).toBe(url);
+	const play = () => delivery(item.tracks[0], new AbortController().signal);
+	await expect(play()).resolves.toBeNull();
+	await expect(play()).rejects.toThrow();
+	await expect(play()).rejects.toThrow();
+	expect(fetch).toHaveBeenNthCalledWith(
+		1,
+		expect.stringContaining('getTrack?legacyId=873'),
+		expect.anything()
+	);
+	expect(fetch).toHaveBeenNthCalledWith(
+		2,
+		expect.stringContaining('getPlayback?uri=' + encodeURIComponent(record.uri)),
+		expect.anything()
+	);
+});
+
 it('only accepts verified public delivery matching the record revision', async () => {
 	const media = {
 		url: 'https://media.plyr.fm/audio/cid',
