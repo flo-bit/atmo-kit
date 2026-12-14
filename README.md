@@ -28,6 +28,10 @@ the mini-app player `@atmo-dev/kit/tiles`, and atmo.watch's reviews, ratings and
 Tangled repositories, issues, commits and code have their own entry,
 `@atmo-dev/kit/tangled` ([guide](docs/tangled.md)).
 
+[Atmosphere logos](docs/logos.md) have separate `@atmo-dev/kit/logos` and
+`@atmo-dev/kit/logos-data` entries. Browse `/logos` locally. Brand artwork is
+not covered by Kit's MIT license; review [permissions](src/lib/logos/NOTICE.md) before release.
+
 See the [component overview](docs/components.md) and [guides](docs/README.md)
 for available components, examples, and integration details.
 
