@@ -1,4 +1,5 @@
-import { mark } from './mark.js';
+import { CalendarDays } from '@sketchyicons/svelte/icons/calendar-days';
+import { mark, outline } from './mark.js';
 
 export default mark(
 	'atmoRsvp',
@@ -17,5 +18,6 @@ export default mark(
 		<path d="M12 17.99Q12.01 18 12.02 18.01" />
 		<path d="M16 17.99Q16.01 18 16 18.01" />
 	</svg>
-</svg>`
+</svg>`,
+	outline(CalendarDays)
 );

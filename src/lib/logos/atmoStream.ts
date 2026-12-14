@@ -1,4 +1,5 @@
-import { mark } from './mark.js';
+import { Radio } from '@sketchyicons/svelte/icons/radio';
+import { mark, outline } from './mark.js';
 
 export default mark(
 	'atmoStream',
@@ -12,5 +13,6 @@ export default mark(
 		<path d="M8.3 16.57C4.73 14.05 4.33 10.55 8.21 7.73" />
 		<path d="M12.49 10.2C12.53 10.51 14.44 10.8 13.4 11.83C13.56 12.62 13.3 13.75 11.98 14.15C10.83 13.9 9.99 12.79 9.65 12.17C9.32 11.08 10.27 9.88 11.9 9.85Q12.18 9.51 12.19 9.56" />
 	</svg>
-</svg>`
+</svg>`,
+	outline(Radio)
 );

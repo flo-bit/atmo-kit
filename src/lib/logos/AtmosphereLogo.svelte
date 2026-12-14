@@ -22,7 +22,7 @@
 
 {#if !logo}
 	{@render fallback?.()}
-{:else if logo.mono && (mono || !logo.hasColor)}
+{:else if mono || !logo.hasColor}
 	<span
 		class={className}
 		role={alt ? 'img' : undefined}

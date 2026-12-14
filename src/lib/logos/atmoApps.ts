@@ -1,4 +1,5 @@
-import { mark } from './mark.js';
+import { Grid2x2Plus } from '@sketchyicons/svelte/icons/grid-2x2-plus';
+import { mark, outline } from './mark.js';
 
 export default mark(
 	'atmoApps',
@@ -10,5 +11,6 @@ export default mark(
 		<path d="M15.92 18.93Q19 19.37 21.89 18.98" />
 		<path d="M18.95 22.02Q18.74 19 18.93 16.07" />
 	</svg>
-</svg>`
+</svg>`,
+	outline(Grid2x2Plus)
 );

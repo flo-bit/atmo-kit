@@ -1,4 +1,5 @@
-import { mark } from './mark.js';
+import { Globe } from '@sketchyicons/svelte/icons/globe';
+import { mark, outline } from './mark.js';
 
 export default mark(
 	'atmoPage',
@@ -10,5 +11,6 @@ export default mark(
 		<path d="M12.45 2.18C5.23 7.7 5.86 16.43 11.59 21.5C18.28 16.33 17.74 8.24 12.18 1.97" />
 		<path d="M1.83 12.15Q12 12.63 22.01 11.81" />
 	</svg>
-</svg>`
+</svg>`,
+	outline(Globe, 2.25)
 );

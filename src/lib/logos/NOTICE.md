@@ -16,7 +16,7 @@ Mu brand package, `favicons/svgs/mu-logos_mu_favicon_base.svg` and `logos/svg/mu
 
 ## Atmo apps
 
-Original app favicons, color only. Cross-checked the Atmo website catalog (`080d57e`); preferred app SVGs over resized PNGs and illustrative stand-ins. Atmo Apps is branded atmo minis at apps.atmo.tools. The atmo.page icon belongs to that site, not to Blento. Verify app approvals and snapshot revisions before release. For Sketchyicons geometry see [Lucide and Feather notices](./sketchyicons-NOTICE.txt).
+Original app favicons in color. No standalone monochrome artwork was found in the app sources. Kit's monochrome variants import individual `@sketchyicons/svelte` glyphs. Thirteen match the original foreground paths and stroke weights exactly, without the colored tiles. Stickers has a custom round favicon; its monochrome variant uses Sketchyicons' Sticker (square with a folded corner). Watch and Pics use the same camera paths in their originals, so they share a monochrome silhouette. Cross-checked the Atmo website catalog (`080d57e`); preferred app SVGs over resized PNGs and illustrative stand-ins. Atmo Apps is branded atmo minis at apps.atmo.tools. The atmo.page icon belongs to that site, not to Blento. Verify app approvals and snapshot revisions before release. For Sketchyicons geometry see [Lucide and Feather notices](./sketchyicons-NOTICE.txt).
 
 | ID           | Project (revision)           | App artwork                        |
 | ------------ | ---------------------------- | ---------------------------------- |

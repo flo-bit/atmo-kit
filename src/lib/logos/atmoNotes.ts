@@ -1,4 +1,5 @@
-import { mark } from './mark.js';
+import { NotebookPen } from '@sketchyicons/svelte/icons/notebook-pen';
+import { mark, outline } from './mark.js';
 
 export default mark(
 	'atmoNotes',
@@ -13,5 +14,6 @@ export default mark(
 		<path d="M1.9 17.81Q4 17.62 5.84 17.8" />
 		<path d="M21.79 5.07C22.21 4.9 22.5 3.49 21.49 2.37C20.16 2.11 19.23 1.78 18.22 2.15Q16.09 5.35 13.35 7.83C13.01 7.85 12.76 8.2 12.93 8.37Q12.77 10.02 11.97 11.25C11.91 11.65 12.02 11.72 12.08 11.85C12.36 12.13 12.37 12.06 12.52 11.9Q14.28 12.25 15.29 11.21C15.9 11.18 16.08 10.91 16.19 10.83Q19.34 8.6 21.5 5.84" />
 	</svg>
-</svg>`
+</svg>`,
+	outline(NotebookPen)
 );

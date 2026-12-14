@@ -1,4 +1,5 @@
-import { mark } from './mark.js';
+import { Sprout } from '@sketchyicons/svelte/icons/sprout';
+import { mark, outline } from './mark.js';
 
 export default mark(
 	'atmoGarden',
@@ -10,5 +11,6 @@ export default mark(
 		<path d="M3.67 9.25C6 8.22 7.83 7.53 9.23 8.75C10.87 9.45 12.41 11.17 11.67 12.62C10.87 14.64 9 14.27 6.86 13.16C4.88 13.12 4.32 11.09 4.48 8.44" />
 		<path d="M4.97 21.21Q12 20.35 19.09 21.07" />
 	</svg>
-</svg>`
+</svg>`,
+	outline(Sprout, 2.25)
 );

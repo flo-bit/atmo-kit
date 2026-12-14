@@ -1,4 +1,5 @@
-import { mark } from './mark.js';
+import { BookOpen } from '@sketchyicons/svelte/icons/book-open';
+import { mark, outline } from './mark.js';
 
 export default mark(
 	'atmoBlog',
@@ -9,5 +10,6 @@ export default mark(
 		<path d="M12 5.07Q11.69 13 11.82 21.03" />
 		<path d="M20.3 19.03C21.09 18.95 21.74 18.09 21.74 17.33Q21.88 11 22.12 4.49C22.69 3.4 20.99 2.49 20.27 3.56Q18 2.49 15.94 2.86C14.66 3.45 12.68 3.89 11.42 5.57C10.69 3.29 10.04 2.97 8.53 3.23Q6 3.15 4.12 3.11C2.88 2.9 2.61 3.55 2.32 4.82Q2.2 11 2.13 16.56C2.21 17.68 2.66 18.86 4.23 19.31Q6 18.96 7.5 19.4C9.13 19.19 10.68 20.14 12.05 21.2C12.65 20.01 14.1 19 15.57 18.68Q18 19.13 20 19.44" />
 	</svg>
-</svg>`
+</svg>`,
+	outline(BookOpen)
 );

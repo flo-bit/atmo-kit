@@ -34,7 +34,7 @@
 			<li class="flex flex-col items-center text-sm" title={logo.id}>
 				<div
 					class="mb-1 grid size-14 place-items-center rounded-xl"
-					class:bg-white={dark && !(mono && logo.mono) && logo.hasColor}
+					class:bg-white={dark && !mono && logo.hasColor}
 				>
 					<AtmosphereLogo {logo} {mono} size={36} alt="" />
 				</div>
