@@ -17,7 +17,6 @@ it('only ships self-contained SVG shapes, paints and local filter references', a
 	const parser = new DOMParser();
 	for (const logo of Object.values(logos)) {
 		for (const src of new Set([logo.src, logo.mono])) {
-			if (!src) continue;
 			expect(src).toMatch(/^data:image\/svg\+xml,/);
 			const svg = decodeURIComponent(src.slice(src.indexOf(',') + 1));
 			expect(svg).not.toMatch(/<\?|<!|\\|\/\*/);
@@ -38,6 +37,19 @@ it('only ships self-contained SVG shapes, paints and local filter references', a
 			image.src = src;
 			await image.decode();
 			expect(image.naturalWidth).toBeGreaterThan(0);
+			if (src === logo.mono && logo.id.startsWith('atmo')) {
+				// At favicon size, require both visible strokes and open negative space.
+				const canvas = document.createElement('canvas');
+				canvas.width = canvas.height = 16;
+				const context = canvas.getContext('2d')!;
+				context.drawImage(image, 0, 0, 16, 16);
+				const pixels = context.getImageData(0, 0, 16, 16).data;
+				const ink = pixels
+					.filter((_, i) => i % 4 === 3)
+					.reduce((sum, alpha) => sum + alpha / 255, 0);
+				expect(ink, logo.id).toBeGreaterThan(20);
+				expect(ink, logo.id).toBeLessThan(160);
+			}
 		}
 	}
 });

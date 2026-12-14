@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { render } from 'svelte/server';
-import { AtmosphereLogo, atmoWatch, bluesky, cartridge, germ, mu } from '../lib/logos.js';
+import { AtmosphereLogo, atmoWatch, cartridge, germ, mu } from '../lib/logos.js';
+import * as logos from '../lib/logos-data.js';
 
 describe('AtmosphereLogo SSR', () => {
 	it('keeps graphics isolated and labels the original by default', () => {
@@ -17,13 +18,19 @@ describe('AtmosphereLogo SSR', () => {
 		expect(body).toContain(mu.mono);
 		expect(render(AtmosphereLogo, { props: { logo: germ } }).body).toContain('mask-image');
 	});
-	it('retains the original when no mono variant exists and supports decorative use', () => {
-		const { body } = render(AtmosphereLogo, { props: { logo: atmoWatch, mono: true, alt: '' } });
+	it('renders every monochrome mark as a decorative mask, never the color image', () => {
+		for (const logo of Object.values(logos)) {
+			const { body } = render(AtmosphereLogo, { props: { logo, mono: true, alt: '' } });
+			expect(body).toContain('aria-hidden="true"');
+			expect(body).toContain('mask-image');
+			expect(body).toContain(logo.mono);
+			expect(body).not.toContain('<img');
+		}
+	});
+	it('keeps the original tile for decorative color use', () => {
+		const { body } = render(AtmosphereLogo, { props: { logo: atmoWatch, alt: '' } });
 		expect(body).toContain(atmoWatch.src);
 		expect(body).toContain('alt=""');
-		expect(
-			render(AtmosphereLogo, { props: { logo: bluesky, mono: true, alt: '' } }).body
-		).toContain('aria-hidden="true"');
 	});
 	it('never invents a mark for an unknown brand', () => {
 		expect(render(AtmosphereLogo, { props: { logo: undefined } }).body).not.toMatch(
