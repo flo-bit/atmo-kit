@@ -33,7 +33,7 @@ permission={{
 }}
 ```
 
-Pass the receiving account's display handle including `@`, not a DID. When `granted` is false, signed-in users see the recipient and can cancel or choose **Continue**. Only Continue calls `request: () => Promise<void>`. Reject to show a retry and email fallback. Closing the dialog ignores late results but does not abort an app-owned redirect.
+Pass the receiving account's display handle including `@`, not a DID. When `granted` is false, signed-in users see the recipient and can cancel or choose **Continue**. Only Continue calls `request: () => Promise<void>`. Keep the promise pending while starting authorization. The dialog shows progress and blocks dismissal and duplicate requests until it settles. Reject to restore cancellation and offer retry and email. If the app closes or retargets the dialog, late errors are ignored, but an app-owned redirect cannot be canceled by the dialog.
 
 The app handles authorization, return routing, and updating `granted` from the session. Resolving `request` alone never grants access. When access is confirmed, show or reopen the dialog with `granted: true` for the same subject. The form names the recipient and only **Send report** calls `submit`.
 

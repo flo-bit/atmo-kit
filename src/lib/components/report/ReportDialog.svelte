@@ -83,8 +83,8 @@
 		void subjectUrl;
 		void recipient;
 		void needsPermission;
+		// Invalidate stale errors, but closing or retargeting cannot cancel the request.
 		requestGeneration += 1;
-		requesting = false;
 		requestFailed = false;
 	});
 
@@ -98,7 +98,7 @@
 		} catch {
 			if (current === requestGeneration) requestFailed = true;
 		} finally {
-			if (current === requestGeneration) requesting = false;
+			requesting = false;
 		}
 	}
 
@@ -140,10 +140,12 @@
 	bind:open
 	title="Report"
 	{description}
-	dismissible={!pending}
+	dismissible={!pending && !requesting}
 	class={cn('max-w-md', permission && 'wrap-anywhere', className)}
 >
-	{#if !isLoggedIn}
+	{#if requesting}
+		<p role="status">Requesting access…</p>
+	{:else if !isLoggedIn}
 		<div class="space-y-4">
 			<p>
 				Sign in to report directly, or email
@@ -164,9 +166,7 @@
 		{/if}
 		<div class="flex flex-wrap justify-end gap-2">
 			<Button variant="ghost" onclick={() => (open = false)}>Cancel</Button>
-			<Button onclick={requestPermission} disabled={requesting}>
-				{requesting ? 'Requesting access…' : 'Continue'}
-			</Button>
+			<Button onclick={requestPermission}>Continue</Button>
 		</div>
 	{:else}
 		<form onsubmit={send} class="space-y-4">
