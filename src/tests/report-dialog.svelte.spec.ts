@@ -37,6 +37,147 @@ describe('ReportDialog', () => {
 		await expect.element(dialog()).not.toBeInTheDocument();
 	});
 
+	it('requests access only on Continue and waits for a grant and an explicit report', async () => {
+		const submit = vi.fn();
+		const permission = {
+			granted: false,
+			recipient: '@mods.example.com',
+			request: vi.fn().mockResolvedValue(undefined)
+		};
+		const { rerender } = render(ReportDialog, { ...defaults, submit, permission });
+		await expect
+			.element(dialog())
+			.toHaveAccessibleDescription(
+				/private reports to @mods.example.com on your behalf.*without sending a report/
+			);
+		await expect.element(details()).not.toBeInTheDocument();
+		await page.getByRole('button', { name: 'Cancel' }).click();
+		await expect.element(dialog()).not.toBeInTheDocument();
+		expect(permission.request).not.toHaveBeenCalled();
+		await rerender({ open: true });
+		await page.getByRole('button', { name: 'Continue' }).click();
+		expect(permission.request).toHaveBeenCalledOnce();
+		await expect.element(send()).not.toBeInTheDocument();
+		await rerender({ permission: { ...permission, granted: true } });
+		await expect.element(dialog()).toHaveAccessibleDescription(/privately to @mods.example.com/);
+		await expect.element(details()).toBeVisible();
+		expect(submit).not.toHaveBeenCalled();
+		await send().click();
+		expect(submit).toHaveBeenCalledOnce();
+	});
+
+	it('opens directly on the form when already granted, without requesting or sending', async () => {
+		const request = vi.fn(),
+			submit = vi.fn();
+		render(ReportDialog, {
+			...defaults,
+			submit,
+			permission: { granted: true, recipient: '@mods.example.com', request }
+		});
+		await expect.element(send()).toBeEnabled();
+		await expect.element(dialog()).toHaveAccessibleDescription(/@mods.example.com/);
+		expect(request).not.toHaveBeenCalled();
+		expect(submit).not.toHaveBeenCalled();
+	});
+
+	it('blocks dismissal and duplicate starts until a delayed request fails, then allows retry', async () => {
+		let reject!: () => void;
+		const request = vi.fn(
+			() =>
+				new Promise<void>((_, fail) => {
+					reject = fail;
+				})
+		);
+		const submit = vi.fn();
+		render(ReportDialog, {
+			...defaults,
+			submit,
+			permission: { granted: false, recipient: '@mods.example.com', request }
+		});
+		const button = page.getByRole('button', { name: 'Continue' }).element() as HTMLButtonElement;
+		button.click();
+		button.click();
+		const cancel = page.getByRole('button', { name: 'Cancel' });
+		const close = page.getByRole('button', { name: 'Close dialog' });
+		const proceed = page.getByRole('button', { name: 'Continue' });
+		await expect.element(page.getByRole('status')).toHaveTextContent('Requesting access…');
+		await expect.element(cancel).not.toBeInTheDocument();
+		await expect.element(proceed).not.toBeInTheDocument();
+		await expect.element(close).toBeDisabled();
+		await userEvent.keyboard('{Escape}');
+		await expect.element(dialog()).toBeVisible();
+		await userEvent.click(document.querySelector('[data-dialog-overlay]')!, {
+			position: { x: 5, y: 5 }
+		});
+		// A second pointerdown flushes the modal's deferred outside interaction.
+		await page.getByRole('status').click();
+		await expect.element(dialog()).toBeVisible();
+		expect(request).toHaveBeenCalledOnce();
+		reject();
+		await expect.element(page.getByRole('alert')).toHaveTextContent('Could not request permission');
+		await expect.element(page.getByRole('status')).not.toBeInTheDocument();
+		await expect.element(close).toBeEnabled();
+		await expect.element(cancel).toBeEnabled();
+		request.mockResolvedValueOnce(undefined);
+		await proceed.click();
+		expect(request).toHaveBeenCalledTimes(2);
+		await expect.element(page.getByRole('alert')).not.toBeInTheDocument();
+		await cancel.click();
+		await expect.element(dialog()).not.toBeInTheDocument();
+		expect(submit).not.toHaveBeenCalled();
+	});
+
+	it('keeps a pending request locked across app-driven reopening and ignores its late error', async () => {
+		let reject!: () => void;
+		const request = vi.fn(
+			() =>
+				new Promise<void>((_, fail) => {
+					reject = fail;
+				})
+		);
+		const { rerender } = render(ReportDialog, {
+			...defaults,
+			submit: vi.fn(),
+			permission: { granted: false, recipient: '@mods.example.com', request }
+		});
+		const proceed = page.getByRole('button', { name: 'Continue' });
+		await proceed.click();
+		await rerender({ open: false });
+		await expect.element(dialog()).not.toBeInTheDocument();
+		await rerender({ open: true });
+		await expect.element(page.getByRole('status')).toHaveTextContent('Requesting access…');
+		await expect.element(proceed).not.toBeInTheDocument();
+		reject();
+		await expect.element(proceed).toBeEnabled();
+		await expect.element(page.getByRole('alert')).not.toBeInTheDocument();
+		expect(request).toHaveBeenCalledOnce();
+	});
+
+	it('keeps sign-in first and offers retry and email after a failed request', async () => {
+		const request = vi.fn().mockRejectedValueOnce(new Error('secret')).mockResolvedValue(undefined);
+		const submit = vi.fn();
+		const { rerender } = render(ReportDialog, {
+			...defaults,
+			isLoggedIn: false,
+			submit,
+			permission: { granted: false, recipient: 'did:plc:private', request }
+		});
+		const proceed = page.getByRole('button', { name: 'Continue' });
+		await expect.element(page.getByRole('button', { name: 'Sign in' })).toBeVisible();
+		await expect.element(proceed).not.toBeInTheDocument();
+		await rerender({ isLoggedIn: true });
+		await proceed.click();
+		await expect.element(page.getByRole('alert')).toHaveTextContent('Could not request permission');
+		await expect.element(dialog()).not.toHaveTextContent(/secret|did:/);
+		await expect
+			.element(page.getByRole('link', { name: 'Email reports@example.com instead' }))
+			.toBeVisible();
+		await proceed.click();
+		await expect.element(page.getByRole('alert')).not.toBeInTheDocument();
+		expect(request).toHaveBeenCalledTimes(2);
+		expect(submit).not.toHaveBeenCalled();
+	});
+
 	it('submits the selected reason and trimmed optional details, then shows success', async () => {
 		const submit = vi.fn().mockResolvedValue(undefined);
 		render(ReportDialog, { ...defaults, submit });
