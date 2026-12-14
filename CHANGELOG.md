@@ -1,5 +1,11 @@
 # @atmo-dev/kit
 
+## 0.47.0
+
+### Minor Changes
+
+- 5ef5e93: Add an optional `permission` prop to `ReportDialog` so apps can request reporting access on demand and show who receives the report.
+
 ## 0.46.2
 
 ### Patch Changes
