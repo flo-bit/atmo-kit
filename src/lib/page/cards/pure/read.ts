@@ -6,6 +6,7 @@
  */
 import type { PageTask } from '../../types/records.js';
 import { detectPlatform, platformHex } from '../platforms.js';
+import { parsePlyrLink } from '../../../plyr/links.js';
 
 /** The placeholder tiles Blento's legacy games were migrated to (not published yet). */
 export const TILES = {
@@ -177,16 +178,10 @@ function embed(content: Data): Mapped {
 		case 'soundcloud':
 			return card('soundcloud-embed', { href: uri });
 		case 'plyrfm': {
-			const track = /^\/track\/(\d+)/.exec(url.pathname);
-			if (track) return card('plyr-fm', { href: `https://plyr.fm/embed/track/${track[1]}` });
-			const playlist = /^\/playlist\/([a-f0-9-]+)/i.exec(url.pathname);
-			const album = /^\/(?:u\/([^/]+)\/album|album\/([^/]+))\/([^/?#]+)/.exec(url.pathname);
-			const src = playlist
-				? `https://plyr.fm/embed/playlist/${playlist[1]}`
-				: album
-					? `https://plyr.fm/embed/album/${album[1] ?? album[2]}/${album[3]}`
-					: undefined;
-			if (src) return card('plyr-fm-collection', { href: src });
+			const link = parsePlyrLink(uri);
+			if (link?.embed) {
+				return card(link.kind === 'track' ? 'plyr-fm' : 'plyr-fm-collection', { href: link.embed });
+			}
 			break;
 		}
 		case 'streamplace':

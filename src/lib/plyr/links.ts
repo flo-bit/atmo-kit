@@ -23,7 +23,8 @@ export function parsePlyrLink(input: string): PlyrLink | null {
 	const path = url.pathname.replace(/\/$/, '');
 	const artist = /^\/u\/([a-zA-Z0-9.:-]+)$/.exec(path);
 	if (artist) return { kind: 'artist', actor: artist[1], href: site + path };
-	const old = /^\/(?:u\/([^/]+)\/album|embed\/album\/([^/]+))\/([^/]+)$/.exec(path);
+	// Page cards store a legacy /embed/album/{actor}/{slug} without /embed.
+	const old = /^\/(?:u\/([^/]+)\/album|(?:embed\/)?album\/([^/]+))\/([^/]+)$/.exec(path);
 	if (old) {
 		const actor = old[1] ?? old[2];
 		return {
@@ -32,12 +33,13 @@ export function parsePlyrLink(input: string): PlyrLink | null {
 			embed: `${site}/embed/album/${actor}/${old[3]}`
 		};
 	}
-	const match = /^\/(?:embed\/)?(track|album|playlist)\/([\w.~-]{1,1024})$/.exec(path);
+	const match = /^\/(?:embed\/)?(track|album|playlist)\/([\w.~-]{1,1024})$/i.exec(path);
 	if (!match) return null;
-	const kind = match[1] as keyof typeof prefixes;
+	const kind = match[1].toLowerCase() as keyof typeof prefixes;
 	const id = match[2];
 	const link = { kind, href: `${site}/${kind}/${id}`, embed: `${site}/embed/${kind}/${id}` };
-	if (kind === 'track' && /^[1-9]\d*$/.test(id)) return { ...link, legacyId: id };
+	if (kind === 'track' && /^\d+$/.test(id))
+		return id.startsWith('0') ? link : { ...link, legacyId: id };
 	if (kind === 'playlist' && /^[a-f0-9-]+$/i.test(id)) return link;
 	if (!id.startsWith(prefixes[kind] + '_')) return null;
 	const compact = /^([a-z2-7]{24})\.([\w.~-]{1,512})$/.exec(id.slice(4));
