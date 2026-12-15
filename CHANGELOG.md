@@ -1,5 +1,11 @@
 # @atmo-dev/kit
 
+## 0.47.3
+
+### Patch Changes
+
+- 7fb8c54: Event pages check for WebGL2 before mounting the location map, so a browser without it no longer puts the page into SvelteKit's error state.
+
 ## 0.47.2
 
 ### Patch Changes
