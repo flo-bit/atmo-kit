@@ -17,6 +17,7 @@ gallery shows every public component and links to individual interactive example
 | [Events](events.md)                            | Event UI, editor adapters, optional peers, host defaults  |
 | [Articles](articles.md)                        | Publications, Markdown articles, editor, link embed       |
 | [Groups](groups.md)                            | Group pages and lists, join states, members, content tabs |
+| [plyr.fm](plyr.md)                             | Music cards, public reads and playback policy             |
 | [Streamplace](streamplace.md)                  | Live streams, videos, the channel store and chat writes   |
 | [Tangled](tangled.md)                          | Repositories, issues, commits, code and activity          |
 | [Atmosphere logos](logos.md)                   | Color and monochrome app logos, artwork sources           |
@@ -57,6 +58,8 @@ gallery shows every public component and links to individual interactive example
 | `@atmo-dev/kit/media`            | Provider-neutral photo types                                                                                |
 | `@atmo-dev/kit/grain`            | Grain contracts, URL parsing, optional XRPC client                                                          |
 | `@atmo-dev/kit/semble`           | Semble contracts, URL parsing, optional API client                                                          |
+| `@atmo-dev/kit/plyr`             | Music cards and host player                                                                                 |
+| `@atmo-dev/kit/plyr-data`        | Server-safe plyr.fm links and public catalog reads                                                          |
 | `@atmo-dev/kit/streamplace`      | Streamplace data, live `Channel` store, player, chat and cards; see [Streamplace](streamplace.md)           |
 | `@atmo-dev/kit/streamplace-data` | Streamplace types, API reads and chat helpers; no UI imports                                                |
 | `@atmo-dev/kit/tangled`          | Tangled link embeds, cards, repository list, activity; see [Tangled](tangled.md)                            |

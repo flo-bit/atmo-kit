@@ -222,6 +222,14 @@ Event backgrounds, editor sections, maps, and other implementation details are
 internal unless exported by the public entry. Files in the source tree are not
 necessarily supported imports.
 
+## plyr.fm
+
+Import from **`@atmo-dev/kit/plyr`**. See [playback and consent](plyr.md).
+
+| Component  | Purpose                                       |
+| ---------- | --------------------------------------------- |
+| `PlyrCard` | Tracks, albums, playlists and artist releases |
+
 ## Streamplace
 
 Import from **`@atmo-dev/kit/streamplace`**. See the [Streamplace guide](streamplace.md) for

@@ -159,6 +159,64 @@ test('the pure page entries load in plain Node', async () => {
 	assert.ok(core.drawingSvg('[]', '').startsWith('<svg'));
 });
 
+test('plyr.fm page cards round-trip current IDs and legacy URLs through the published entries', async () => {
+	const { URL_HANDLERS, coreCardForNew, newCardNode, matchCoreCard } =
+		await import('@atmo-dev/kit/page-editor/core');
+	const { readCard } = await import('@atmo-dev/kit/page-cards/match');
+	const { parsePlyrLink } = await import('@atmo-dev/kit/plyr-data');
+	const suffix = 'abcdefghijklmnopqrstuvwx.abc';
+	const did = 'did:plc:abcdefghijklmnopqrstuvwx';
+	for (const path of [
+		`track/trk_${suffix}`,
+		`album/alb_${suffix}`,
+		`playlist/pls_${suffix}`,
+		'track/873',
+		'track/001',
+		'track/0',
+		'playlist/AB-cd-12',
+		'album/artist.test/first%20album',
+		'track/trk_opaque',
+		'album/alb_opaque',
+		'playlist/pls_opaque'
+	]) {
+		const type = path.startsWith('track/') ? 'plyr-fm' : 'plyr-fm-collection';
+		const stored = `https://plyr.fm/${path}`;
+		const href = `https://plyr.fm/embed/${path}`;
+		const urls = [stored, href];
+		if (path.startsWith('album/artist.'))
+			urls.push('https://plyr.fm/u/artist.test/album/first%20album');
+		if (path.startsWith('playlist/AB')) urls.push('https://plyr.fm/PLAYLIST/AB-cd-12');
+		for (const uri of urls) {
+			const settings = URL_HANDLERS[type].from(`${uri}?autoplay=1#test`);
+			assert.deepEqual(settings, { href }, uri);
+			const { node } = newCardNode(coreCardForNew(type, settings), settings, {
+				id: 'card',
+				page: 'p',
+				did
+			});
+			assert.deepEqual(
+				node.content,
+				{ $type: 'page.atmo.content#embed', provider: 'plyrfm', uri: stored },
+				uri
+			);
+			assert.equal(parsePlyrLink(node.content.uri)?.embed, href, uri);
+			assert.equal(matchCoreCard(node, { did })?.type, type, uri);
+			for (const source of [node.content.uri, uri]) {
+				const result = readCard({ ...node, content: { ...node.content, uri: source } }, { did });
+				assert.deepEqual(result, { kind: type, cardType: type, settings: { href } }, source);
+			}
+		}
+	}
+	for (const uri of [
+		'https://plyr.fm/u/artist.test',
+		'https://notplyr.fm/track/873',
+		'https://plyr.fm/track/873/more'
+	]) {
+		const content = { $type: 'page.atmo.content#embed', provider: 'plyrfm', uri };
+		assert.equal(readCard({ id: 'card', content }, { did }).kind, 'embedLink', uri);
+	}
+});
+
 test('the pure page entries import no Svelte, editor, Node or DOM at module top', () => {
 	for (const [name, entry] of Object.entries(PURE_ENTRIES)) {
 		for (const [href, source] of graph(entry)) {

@@ -9,6 +9,7 @@ export type CatalogGroup = {
 		| '@atmo-dev/kit/events'
 		| '@atmo-dev/kit/articles'
 		| '@atmo-dev/kit/groups'
+		| '@atmo-dev/kit/plyr'
 		| '@atmo-dev/kit/streamplace'
 		| '@atmo-dev/kit/tangled'
 		| '@atmo-dev/kit/logos'
@@ -332,6 +333,19 @@ export const catalog: CatalogGroup[] = [
 			group(
 				'GroupGalleryEditor',
 				'A gallery: title, description and photos in order, with alt text.'
+			)
+		]
+	},
+	{
+		id: 'plyr',
+		title: 'plyr.fm',
+		entry: '@atmo-dev/kit/plyr',
+		guide: 'plyr.md',
+		components: [
+			component(
+				'PlyrCard',
+				'Tracks, albums, playlists and artist releases.',
+				'plyr/PlyrCard.svelte'
 			)
 		]
 	},

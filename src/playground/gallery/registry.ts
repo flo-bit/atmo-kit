@@ -138,6 +138,10 @@ export const demoGroups: DemoGroup[] = [
 		load: () => import('./Groups.svelte')
 	},
 	{
+		names: ['PlyrCard'],
+		load: () => import('./Plyr.svelte')
+	},
+	{
 		names: ['StreamPlayer', 'StreamChat', 'StreamChatPopups', 'StreamCard', 'VideoCard'],
 		load: () => import('./Streamplace.svelte')
 	},
