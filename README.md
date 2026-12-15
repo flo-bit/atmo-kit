@@ -33,6 +33,10 @@ Tangled repositories, issues, commits and code have their own entry,
 not covered by Kit's MIT license; review [permissions](src/lib/logos/NOTICE.md) before release.
 The installed package includes `dist/logos/NOTICE.md` and `dist/logos/sketchyicons-NOTICE.txt`.
 
+[Stickers](docs/stickers.md) with light-catching materials use `@atmo-dev/kit/stickers`; the
+record helpers and the canvas renderer are also at `@atmo-dev/kit/stickers-data` and
+`@atmo-dev/kit/stickers-render`.
+
 See the [component overview](docs/components.md) and [guides](docs/README.md)
 for available components, examples, and integration details.
 

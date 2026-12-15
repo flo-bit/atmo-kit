@@ -6,6 +6,14 @@ type DemoGroup = { names: string[]; load: () => Promise<DemoModule> };
 // Explicit rather than derived from the catalog so tests can catch missing examples.
 export const demoGroups: DemoGroup[] = [
 	{
+		names: ['Sticker', 'StickerMaterialPicker', 'BookskySticker', 'StickerPicker'],
+		load: () => import('./Stickers.svelte')
+	},
+	{
+		names: ['StickerBook', 'StickerPage', 'StickerPocket'],
+		load: () => import('./StickerBooks.svelte')
+	},
+	{
 		names: [
 			'Button',
 			'IconButton',
@@ -193,5 +201,6 @@ export const isolatedDemos = new Set([
 	'EventEditor',
 	'EventComments',
 	'PostComments',
-	'ImageDropper'
+	'ImageDropper',
+	'StickerBook'
 ]);

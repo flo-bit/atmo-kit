@@ -60,6 +60,9 @@ gallery shows every public component and links to individual interactive example
 | `@atmo-dev/kit/semble`           | Semble contracts, URL parsing, optional API client                                                          |
 | `@atmo-dev/kit/plyr`             | Music cards and host player                                                                                 |
 | `@atmo-dev/kit/plyr-data`        | Server-safe plyr.fm links and public catalog reads                                                          |
+| `@atmo-dev/kit/stickers`         | `Sticker`, material and sticker pickers, `StickerBook`, plus both below; see [Stickers](stickers.md)        |
+| `@atmo-dev/kit/stickers-data`    | Bluemoji item parsing, renditions, material recipes and sticker book edits; no UI imports                   |
+| `@atmo-dev/kit/stickers-render`  | Framework-free canvas sticker materials, spot regions, tilt and peel                                        |
 | `@atmo-dev/kit/streamplace`      | Streamplace data, live `Channel` store, player, chat and cards; see [Streamplace](streamplace.md)           |
 | `@atmo-dev/kit/streamplace-data` | Streamplace types, API reads and chat helpers; no UI imports                                                |
 | `@atmo-dev/kit/tangled`          | Tangled link embeds, cards, repository list, activity; see [Tangled](tangled.md)                            |

@@ -230,6 +230,20 @@ Import from **`@atmo-dev/kit/plyr`**. See [playback and consent](plyr.md).
 | ---------- | --------------------------------------------- |
 | `PlyrCard` | Tracks, albums, playlists and artist releases |
 
+## Stickers
+
+Import from **`@atmo-dev/kit/stickers`**. See the [stickers guide](stickers.md).
+
+| Component               | Purpose                                                         |
+| ----------------------- | --------------------------------------------------------------- |
+| `Sticker`               | Artwork in a material, with optional tilt and peel              |
+| `StickerMaterialPicker` | Choose a material from swatches of the artwork                  |
+| `BookskySticker`        | A Booksky collectible that catches the light on hover           |
+| `StickerPicker`         | Search and select stickers from app-provided sources            |
+| `StickerBook`           | A paper book of placed stickers with a pocket and owner editing |
+| `StickerPage`           | One 6 by 7 page of stickers at their recorded places            |
+| `StickerPocket`         | A paper pocket of loose stickers                                |
+
 ## Streamplace
 
 Import from **`@atmo-dev/kit/streamplace`**. See the [Streamplace guide](streamplace.md) for

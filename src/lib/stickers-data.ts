@@ -1,0 +1,80 @@
+/**
+ * Sticker data without UI: Bluemoji item parsing, renditions and material recipes. No Svelte,
+ * no DOM and no network, so it is safe on the server.
+ */
+export type {
+	StickerOption,
+	StickerProvider,
+	StickerQuery,
+	StickerRendition,
+	StickerSelection
+} from './stickers.js';
+export {
+	BLUEMOJI_FORMATS,
+	BLUEMOJI_ITEM,
+	bluemojiName,
+	isAnimatedWebp,
+	parseBluemojiItemUri,
+	readBluemojiBlob,
+	readBluemojiItem,
+	readBluemojiRenditions,
+	readStickerMaterial,
+	selectBluemojiRendition,
+	stickerCdnUrl,
+	stickerMaterialOf,
+	stickerMaterialRecipes,
+	stickerMaterials,
+	stickerOption,
+	stickerSelection,
+	type BluemojiBlob,
+	type BluemojiItem,
+	type BluemojiRenditions,
+	type BluemojiSize,
+	type StickerMaterial,
+	type StickerMime
+} from './stickers/data.js';
+export {
+	STICKER_BOOK_LIMITS,
+	STICKER_BOOK_PAGE_RATIO,
+	STICKER_BOOK_STICKER_SIZE,
+	addPage,
+	canRemovePage,
+	fitPlacement,
+	isFavoriteSticker,
+	moveFavorite,
+	movePage,
+	movePlacement,
+	placeSticker,
+	removeFavorite,
+	removePage,
+	removePlacement,
+	sameStickerBook,
+	sameStickerRef,
+	stackPlacement,
+	stickerBookFavorites,
+	stickerBookHasRoom,
+	stickerBookPocket,
+	stickerBookSize,
+	stickerBookSpots,
+	stickerBookTitle,
+	titlePage,
+	toggleFavorite,
+	updatePlacement,
+	type StickerBookItem,
+	type StickerBookPage,
+	type StickerBookPlacement,
+	type StickerBookRef,
+	type StickerBookSpot,
+	type StickerBookValue
+} from './stickers/book.js';
+export {
+	BOOKSKY_DESIGN,
+	BOOKSKY_EDGE,
+	BOOKSKY_RENDERER,
+	readBookskyLook,
+	stickerDesignRecipe,
+	type BookskyBase,
+	type BookskyGlitter,
+	type BookskyLook,
+	type BookskyReading
+} from './stickers/booksky.js';
