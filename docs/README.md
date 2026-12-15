@@ -20,6 +20,7 @@ gallery shows every public component and links to individual interactive example
 | [plyr.fm](plyr.md)                             | Music cards, public reads and playback policy             |
 | [Streamplace](streamplace.md)                  | Live streams, videos, the channel store and chat writes   |
 | [Tangled](tangled.md)                          | Repositories, issues, commits, code and activity          |
+| [Atmosphere logos](logos.md)                   | Color and monochrome app logos, artwork sources           |
 | [Mini-apps](tiles.md)                          | DASL web tiles: card, sandboxed player, full screen       |
 | [Films and shows](watch.md)                    | atmo.watch reviews, ratings, posters, lists, review links |
 | [AT Tags](at-tags.md)                          | Record metadata and page ownership                        |
@@ -63,6 +64,8 @@ gallery shows every public component and links to individual interactive example
 | `@atmo-dev/kit/streamplace-data` | Streamplace types, API reads and chat helpers; no UI imports                                                |
 | `@atmo-dev/kit/tangled`          | Tangled link embeds, cards, repository list, activity; see [Tangled](tangled.md)                            |
 | `@atmo-dev/kit/tangled-data`     | Tangled types, link parsing, reads, the star record; no UI imports                                          |
+| `@atmo-dev/kit/logos`            | `AtmosphereLogo` and all logo data exports                                                                  |
+| `@atmo-dev/kit/logos-data`       | Named logo data and types; no UI imports                                                                    |
 | `@atmo-dev/kit/tiles`            | `TilePlayer` for DASL web tiles; loads `@dasl/tile-loader` on first play; see [Mini-apps](tiles.md)         |
 | `@atmo-dev/kit/tiles-data`       | Tile pointers, sizing rules, run cap, browser support; no UI imports                                        |
 | `@atmo-dev/kit/watch`            | Stars, posters, review and list cards, review embed, plus `watch-data`; see [Films and shows](watch.md)     |

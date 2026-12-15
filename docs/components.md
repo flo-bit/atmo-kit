@@ -257,6 +257,14 @@ embeds, reads and stars.
 | `TangledRepoList`   | An account's repositories as cards                              |
 | `TangledActivity`   | Activity by month: commits, busiest repositories, issues, pulls |
 
+## Atmosphere logos
+
+Import from **`@atmo-dev/kit/logos`**. See the [logos guide](logos.md) for named imports and artwork sources.
+
+| Component        | Purpose                            |
+| ---------------- | ---------------------------------- |
+| `AtmosphereLogo` | An app logo in color or monochrome |
+
 ## Mini-apps
 
 Import from **`@atmo-dev/kit/tiles`**. See the [mini-apps guide](tiles.md) for the security
