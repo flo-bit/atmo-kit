@@ -1,5 +1,11 @@
 # @atmo-dev/kit
 
+## 0.47.2
+
+### Patch Changes
+
+- 1c68277: Event pages no longer crash in browsers without WebGL2: the location map is left out, and the address and map links stay.
+
 ## 0.47.1
 
 ### Patch Changes
