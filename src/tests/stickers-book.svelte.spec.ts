@@ -1,7 +1,16 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { page } from 'vitest/browser';
 import { render } from 'vitest-browser-svelte';
-import { StickerBook, StickerPage, StickerPocket, readBookskyLook } from '../lib/stickers.js';
+import {
+	StickerBook,
+	StickerPage,
+	StickerPocket,
+	projectTilt,
+	readBookskyLook,
+	requestStickerOrientation,
+	stickerOrientationAvailable,
+	unprojectTilt
+} from '../lib/stickers.js';
 import type { StickerBookItem, StickerBookValue } from '../lib/stickers.js';
 import '../routes/layout.css';
 
@@ -657,6 +666,201 @@ it('gives every finish on a page one light and holds still for reduced motion', 
 	fire(book(), 'pointermove', box.right - 5, box.bottom - 5);
 	await frame();
 	expect(book().style.getPropertyValue('--sticker-light-x')).toBe('-0.08');
+});
+
+it('leans the whole book toward the pointer, a little, and rests when it leaves', async () => {
+	const host = narrow(900);
+	await render(StickerBook, { book: value(), stickers }, {
+		baseElement: host,
+		container: host
+	} as never);
+	await expect.poll(open).toEqual([0, 1]);
+	const block = document.querySelector<HTMLElement>('.block')!,
+		lean = document.querySelector<HTMLElement>('.lean')!,
+		pocket = document.querySelector<HTMLElement>('[data-slot="sticker-pocket"]')!;
+	const angles = () =>
+		[...block.style.transform.matchAll(/rotate[XY]\((-?[\d.]+)deg\)/g)].map((match) =>
+			Number(match[1])
+		);
+	const resting = async () => {
+		await expect.poll(() => block.style.transform, { timeout: 4000 }).toBe('');
+		expect(lean.style.getPropertyValue('--book-lean-x')).toBe('');
+	};
+	expect(block.style.transform).toBe('');
+	const flat = block.getBoundingClientRect(),
+		pocketBox = pocket.getBoundingClientRect();
+	fire(book(), 'pointermove', flat.right - 4, flat.bottom - 4);
+	// It eases over: never a jump, and never more than four degrees.
+	await frame();
+	await frame();
+	expect(Math.abs(angles()[1])).toBeLessThan(3);
+	await expect.poll(() => angles()[1], { timeout: 4000 }).toBeGreaterThan(3.8);
+	expect(angles()[1]).toBeLessThanOrEqual(4);
+	expect(angles()[0]).toBeLessThan(-2.5);
+	expect(angles()[0]).toBeGreaterThanOrEqual(-3);
+	expect(block.style.transform).toContain('perspective(');
+	// The paper is lit by the same lean, and the pocket and everything around stay put.
+	await expect
+		.poll(() => Number(lean.style.getPropertyValue('--book-lean-x')))
+		.toBeGreaterThan(0.9);
+	expect(pocket.getBoundingClientRect()).toEqual(pocketBox);
+	expect(lean.getBoundingClientRect().width).toBe(flat.width);
+	expect(block.getBoundingClientRect().width).not.toBe(flat.width);
+	// Arrived, it stops asking for frames.
+	await new Promise((resolve) => setTimeout(resolve, 1200));
+	const raf = vi.spyOn(window, 'requestAnimationFrame');
+	await new Promise((resolve) => setTimeout(resolve, 200));
+	expect(raf).not.toHaveBeenCalled();
+	raf.mockRestore();
+	// Over the pocket the book lies down again, while the light still follows.
+	fire(book(), 'pointermove', pocketBox.right - 10, pocketBox.bottom - 6);
+	await resting();
+	expect(book().style.getPropertyValue('--sticker-light-x')).not.toBe('-0.08');
+	fire(book(), 'pointermove', flat.left + 4, flat.top + 4);
+	await expect.poll(() => angles()[1], { timeout: 4000 }).toBeLessThan(-3.8);
+	book().dispatchEvent(new PointerEvent('pointerleave'));
+	await resting();
+	expect(block.getBoundingClientRect()).toEqual(flat);
+
+	// A finger tips it too, without the finishes being painted again for a passing touch.
+	const touch = { pointerType: 'touch', pointerId: 7 };
+	const at = center(sheet(1), 0.8, 0.8);
+	fire(sheet(1), 'pointerdown', at.x, at.y, touch);
+	await expect.poll(() => angles()[1] ?? 0, { timeout: 4000 }).toBeGreaterThan(1);
+	expect(book().style.getPropertyValue('--sticker-light-x')).toBe('-0.08');
+	expect(getComputedStyle(document.querySelector('.stage')!).touchAction).toBe('pan-y');
+	fire(window, 'pointercancel', at.x, at.y, touch);
+	await resting();
+
+	// Still for reduced motion, by mouse and by touch.
+	reduceMotion();
+	fire(book(), 'pointermove', flat.right - 4, flat.bottom - 4);
+	fire(sheet(1), 'pointerdown', at.x, at.y, touch);
+	await new Promise((resolve) => setTimeout(resolve, 120));
+	expect(block.style.transform).toBe('');
+	fire(window, 'pointerup', at.x, at.y, touch);
+});
+
+it('holds still under a hand and places a sticker where the pointer is on a leaning book', async () => {
+	const onchange = vi.fn<(book: StickerBookValue) => void>();
+	const host = narrow(900);
+	await render(StickerBook, { book: value(), stickers, editable: true, onchange }, {
+		baseElement: host,
+		container: host
+	} as never);
+	await expect.poll(open).toEqual([0, 1]);
+	const block = document.querySelector<HTMLElement>('.block')!,
+		lean = document.querySelector<HTMLElement>('.lean')!;
+	const flat = lean.getBoundingClientRect(),
+		paper = sheet(0).getBoundingClientRect();
+	const middle = { x: flat.left + flat.width / 2, y: flat.top + flat.height / 2 };
+	fire(book(), 'pointermove', flat.left + 6, flat.bottom - 6);
+	await expect.poll(() => block.style.transform, { timeout: 4000 }).toContain('rotateY(-3.9');
+	const leaning = block.style.transform;
+	// The maths the book uses is what the browser draws.
+	const corner = projectTilt({ x: paper.left, y: paper.top }, middle, -1, 1);
+	const drawn = sheet(0).getBoundingClientRect();
+	expect(Math.abs(corner.x - drawn.left)).toBeLessThan(6);
+	const back = unprojectTilt(corner, middle, -1, 1);
+	expect(back.x).toBeCloseTo(paper.left, 3);
+	expect(back.y).toBeCloseTo(paper.top, 3);
+
+	// Drag Sun to a point of the paper as it is seen now. It lands on that point.
+	const want = { x: 6500, y: 7500 };
+	const to = projectTilt(
+		{
+			x: paper.left + (want.x / 10000) * paper.width,
+			y: paper.top + (want.y / 10000) * paper.height
+		},
+		middle,
+		-0.97,
+		0.97
+	);
+	const from = center(spot(0, 0));
+	fire(spot(0, 0), 'pointerdown', from.x, from.y);
+	for (const t of [0.3, 0.7, 1]) {
+		fire(window, 'pointermove', from.x + (to.x - from.x) * t, from.y + (to.y - from.y) * t);
+		fire(book(), 'pointermove', from.x + (to.x - from.x) * t, from.y + (to.y - from.y) * t);
+		await frame();
+		// Nothing moves under the hand.
+		expect(block.style.transform).toBe(leaning);
+	}
+	const carried = spot(0, 0).getBoundingClientRect();
+	expect(Math.abs(carried.left + carried.width / 2 - to.x)).toBeLessThan(4);
+	expect(Math.abs(carried.top + carried.height / 2 - to.y)).toBeLessThan(4);
+	fire(window, 'pointerup', to.x, to.y);
+	await frame();
+	const placed = onchange.mock.calls.at(-1)![0].pages[0].placements[0];
+	expect(Math.abs(placed.x - want.x)).toBeLessThan(60);
+	expect(Math.abs(placed.y - want.y)).toBeLessThan(60);
+	// Let go, the book follows the pointer again.
+	fire(book(), 'pointermove', flat.right - 6, flat.top + 6);
+	await expect.poll(() => block.style.transform, { timeout: 4000 }).toContain('rotateY(3.9');
+
+	// A page turn holds it too, and typing a title lays it down.
+	const held = block.style.transform;
+	key(book(), 'ArrowRight');
+	fire(book(), 'pointermove', flat.left + 6, flat.bottom - 6);
+	await frame();
+	await frame();
+	expect(document.querySelector('.stage')!.hasAttribute('data-turning')).toBe(true);
+	expect(block.style.transform).toBe(held);
+	await expect
+		.poll(() => document.querySelector('.stage')!.hasAttribute('data-turning'), { timeout: 3000 })
+		.toBe(false);
+	await expect.poll(() => block.style.transform, { timeout: 4000 }).toContain('rotateY(-3.9');
+});
+
+it('follows the device only when asked to, and never asks for permission itself', async () => {
+	const ask = vi.fn(async () => 'granted');
+	const had = Object.getOwnPropertyDescriptor(DeviceOrientationEvent, 'requestPermission');
+	Object.defineProperty(DeviceOrientationEvent, 'requestPermission', {
+		value: ask,
+		configurable: true
+	});
+	const listen = vi.spyOn(window, 'addEventListener');
+	const host = narrow(380);
+	const view = await render(StickerBook, { book: value(), stickers }, {
+		baseElement: host,
+		container: host
+	} as never);
+	await expect.poll(open).toEqual([0]);
+	const block = document.querySelector<HTMLElement>('.block')!;
+	const hold = (beta: number, gamma: number, timeStamp: number) => {
+		const event = new DeviceOrientationEvent('deviceorientation', { beta, gamma });
+		Object.defineProperty(event, 'timeStamp', { value: timeStamp });
+		window.dispatchEvent(event);
+	};
+	const listening = () => listen.mock.calls.some(([type]) => type === 'deviceorientation');
+	// Off by default: nothing listens.
+	expect(listening()).toBe(false);
+	await view.rerender({ orientation: true });
+	await expect.poll(listening).toBe(true);
+	expect(ask).not.toHaveBeenCalled();
+	// How it is held at first is the resting position.
+	hold(40, 0, 1000);
+	await frame();
+	expect(block.style.transform).toBe('');
+	hold(40, 20, 2000);
+	await expect.poll(() => block.style.transform, { timeout: 4000 }).toContain('rotateY(3.9');
+	expect(book().style.getPropertyValue('--sticker-light-x')).toBe('0.72');
+	await view.rerender({ orientation: false });
+	await expect.poll(() => block.style.transform, { timeout: 4000 }).toBe('');
+	// Asking is the host's to do, from a tap.
+	expect(stickerOrientationAvailable()).toBe(true);
+	expect(await requestStickerOrientation()).toBe(true);
+	expect(ask).toHaveBeenCalledTimes(1);
+	// Not on a page that is not secure.
+	vi.spyOn(window, 'isSecureContext', 'get').mockReturnValue(false);
+	expect(stickerOrientationAvailable()).toBe(false);
+	expect(await requestStickerOrientation()).toBe(false);
+	expect(ask).toHaveBeenCalledTimes(1);
+	listen.mockClear();
+	await view.rerender({ orientation: true });
+	await frame();
+	expect(listening()).toBe(false);
+	if (had) Object.defineProperty(DeviceOrientationEvent, 'requestPermission', had);
+	else delete (DeviceOrientationEvent as { requestPermission?: unknown }).requestPermission;
 });
 
 it('renders a page and a pocket on their own, as links, images or buttons', async () => {

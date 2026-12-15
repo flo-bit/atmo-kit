@@ -16,3 +16,10 @@ export { peelSticker, type StickerPeelOptions } from './stickers/peel.js';
 export { curlSticker, type StickerCurlOptions } from './stickers/curl.js';
 export { stickerMaterials, type StickerMaterial } from './stickers/data.js';
 export { createBookskySurface } from './stickers/booksky-surface.js';
+export {
+	BOOK_TILT,
+	projectTilt,
+	requestStickerOrientation,
+	stickerOrientationAvailable,
+	unprojectTilt
+} from './stickers/tilt.js';

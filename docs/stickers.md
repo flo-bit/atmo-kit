@@ -251,6 +251,7 @@ renderSticker(canvas, image, 'Matte', {
 - **`onchange(book)`** runs for committed edits only: a drop, a menu choice, a finished title, undo and redo. It never runs during a drag. The value is a new object; inputs are not mutated. Set your own `updatedAt` and `$type` when writing. Pass the value back as `book`: a value with the same pages and favorites keeps the undo history, anything else (a reload, another device) starts it over.
 - **`oninspect(sticker)`** runs when a viewer chooses a sticker, and from "Details" in the owner's sticker menu. Without it, a viewer's stickers with `href` are links.
 - **`bind:page`** is the index of the open page.
+- **`orientation`** lets the book lean and catch the light by how a phone is held. See [Tilt](#tilt).
 
 What the owner can do:
 
@@ -281,9 +282,19 @@ There is no toolbar and no menu on a sticker. A selected sticker shows it by lif
 
 Limits of the lexicon are respected: 50 pages, 200 placements a page, 5 favorites, titles of 64 graphemes. A book that already exceeds them is shown as it is.
 
-The book opens as a spread when it is at least 600px wide and as single pages below that. It sizes itself to the width it is given and to the height of the window; set `--sticker-book-offset` to the height of everything else on screen (default `15rem`) if yours differs. One light, following the mouse, falls on the paper and on every finish at once. A turning page folds over along a line that follows the pointer, with light along the curl and its shadow on the paper, and falls back if let go early; this is done with clips and transforms of what is already drawn, never by painting a page again. With reduced motion pages change without a turn, stickers land without being rolled down and the light stays still. The pages next to the open ones are rendered hidden, so their images load ahead at low priority; their materials are drawn only once the book is still, and nothing further away is requested.
+The book opens as a spread when it is at least 600px wide and as single pages below that. It sizes itself to the width it is given and to the height of the window; set `--sticker-book-offset` to the height of everything else on screen (default `15rem`) if yours differs. One light, following the mouse, falls on the paper and on every finish at once. A turning page folds over along a line that follows the pointer, with a soft light along the curl that fades into the page's own shading beside the spine as it flattens, and its shadow on the paper, and falls back if let go early; this is done with clips and transforms of what is already drawn, never by painting a page again. With reduced motion pages change without a turn, stickers land without being rolled down, and the book and the light stay still. The pages next to the open ones are rendered hidden, so their images load ahead at low priority; their materials are drawn only once the book is still, and nothing further away is requested.
 
 On a phone the owner's finger on a sticker moves that sticker: placed stickers and liftable pocket stickers use `touch-action: none`, capture the pointer and show no long-press image menu. Everywhere else on the page a vertical swipe scrolls your document and a horizontal one turns the page. A sideways drag along an overflowing pocket scrolls it. A viewer's touches only scroll, turn and inspect. While a sticker is carried only its transform changes, and stickers that are not being touched are still images lit once.
+
+### Tilt
+
+The open book is one object. It leans up to 4° toward the mouse, eases back when the mouse leaves, and the same lean moves the light on the paper, the shading beside the spine, the book's shadow and every finish, a little differently on the left and the right page. The pocket and everything around the book stay where they are.
+
+- The book holds still while a pointer is down on it, a page turns, a sticker is carried or a title is typed, so nothing moves under a hand. Places on the paper are worked out for the book as it leans: a sticker lands under the pointer.
+- By touch, a finger on blank paper tips the book toward it. That is one transform: the touch still scrolls, turns pages and pinches as before, and the finishes are lit again only for a finger that rests.
+- `orientation` follows how the device is held instead. It works only on a secure page (HTTPS) of a device that reports its tilt, and the kit never asks for permission. Where a browser wants to be asked (iOS), call `requestStickerOrientation()` from a button of your own and set `orientation` when it resolves `true`. `stickerOrientationAvailable()` tells you whether to show that button. On plain HTTP both are `false` and the touch behaviour above is all there is.
+- The lean is drawn in frames only while it changes. A book at rest, or one that has arrived, runs no loop. With reduced motion there is no lean at all.
+- `StickerPage` on its own reads `--book-lean-x` and `--book-lean-y` (-1 to 1) from any ancestor for the same paper light. `projectTilt` and `unprojectTilt` are the book's geometry, for a host that draws over the pages.
 
 `StickerPage` and `StickerPocket` are the same paper on their own, for a profile or a list: `<StickerPage page={book.pages[0]} {stickers} />` and `<StickerPocket stickers={stickerBookPocket(book, stickers)} />`.
 

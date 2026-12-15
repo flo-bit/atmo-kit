@@ -294,38 +294,61 @@
 	.shade {
 		pointer-events: none;
 	}
-	/* The sheet curves into the binding, and one soft light falls across it. */
+	/* The sheet curves into the binding, with a faint ridge of light where it rises out of
+	   it, and one soft light falls across it. In a book that
+	   leans, `--book-lean-x` and `-y` (-1 to 1) brighten the page the light has moved to and
+	   deepen the fold of the other. */
 	.shade {
 		--bind: to right;
+		--pool: 32%;
+		--fold: 0.13;
+		--ridge: 0.06;
+		--lit: calc(0 - var(--book-lean-y, 0) * 0.25);
 		background:
 			linear-gradient(
 				var(--bind),
-				rgb(0 0 0 / 0.13),
-				rgb(0 0 0 / 0.035) 3.2%,
-				rgb(255 255 255 / 0.05) 7%,
-				transparent 13%
+				rgb(0 0 0 / var(--fold)),
+				rgb(0 0 0 / calc(var(--fold) * 0.27)) 3.2%,
+				rgb(255 255 255 / var(--ridge)) 8%,
+				rgb(255 255 255 / calc(var(--ridge) * 0.3)) 14%,
+				rgb(0 0 0 / calc(var(--fold) * 0.09)) 22%,
+				transparent 34%
 			),
 			radial-gradient(
-				120% 90% at calc(32% + var(--sticker-light-x, 0) * 22%)
+				120% 90% at calc(var(--pool) + var(--sticker-light-x, 0) * 22%)
 					calc(18% + var(--sticker-light-y, 0) * 18%),
 				rgb(255 255 255 / 0.1),
 				transparent 62%
 			),
+			linear-gradient(
+				rgb(255 255 255 / calc(max(0, var(--lit)) * 0.09)),
+				rgb(255 255 255 / calc(max(0, var(--lit)) * 0.09))
+			),
+			linear-gradient(
+				rgb(0 0 0 / calc(max(0, 0 - var(--lit)) * 0.07)),
+				rgb(0 0 0 / calc(max(0, 0 - var(--lit)) * 0.07))
+			),
 			linear-gradient(to bottom, transparent 82%, rgb(0 0 0 / 0.035));
 	}
+	/* One pool of light lies over both open pages, nearer the left one, and each sheet
+	   slopes its own way into the fold. */
 	.sticker-page[data-side='left'] .shade {
 		--bind: to left;
+		--pool: 74%;
+		--ridge: calc(0.06 - var(--book-lean-x, 0) * 0.035);
+		--lit: calc(0.1 - var(--book-lean-x, 0) * 0.6 - var(--book-lean-y, 0) * 0.25);
+		--fold: calc(0.13 + var(--book-lean-x, 0) * 0.05);
+	}
+	.sticker-page[data-side='right'] .shade {
+		--pool: -26%;
+		--ridge: calc(0.06 + var(--book-lean-x, 0) * 0.035);
+		--lit: calc(var(--book-lean-x, 0) * 0.6 - 0.1 - var(--book-lean-y, 0) * 0.25);
+		--fold: calc(0.13 - var(--book-lean-x, 0) * 0.05);
 	}
 	/* A single page has no binding to curve into. */
 	.sticker-page[data-side='single'] .shade {
-		background:
-			radial-gradient(
-				120% 90% at calc(32% + var(--sticker-light-x, 0) * 22%)
-					calc(18% + var(--sticker-light-y, 0) * 18%),
-				rgb(255 255 255 / 0.1),
-				transparent 62%
-			),
-			linear-gradient(to bottom, transparent 82%, rgb(0 0 0 / 0.035));
+		--fold: 0;
+		--ridge: 0;
 	}
 	.spots {
 		overflow: hidden;

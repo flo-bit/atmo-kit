@@ -47,6 +47,7 @@
 	} from './book.js';
 	import { paperTone } from './paper.js';
 	import { STICKER_REST_LIGHT } from './surface.js';
+	import { BOOK_TILT, followOrientation, tiltTransform, unprojectTilt } from './tilt.js';
 
 	let {
 		book,
@@ -55,6 +56,7 @@
 		onchange,
 		oninspect,
 		page = $bindable(0),
+		orientation = false,
 		class: className
 	}: {
 		/** The `pages` and `favorites` of the record. Any other fields are passed back unchanged. */
@@ -69,6 +71,11 @@
 		oninspect?: (sticker: StickerBookItem) => void;
 		/** Index of the page that is open. In a spread, either of its two pages. */
 		page?: number;
+		/**
+		 * Lean and light the book by how the device is held, where the page is secure and the
+		 * browser reports it. Nothing is asked for: see `requestStickerOrientation`.
+		 */
+		orientation?: boolean;
 		class?: string;
 	} = $props();
 
@@ -119,17 +126,236 @@
 		(spread ? [first, first + 1] : [first]).filter((index) => index < pages.length)
 	);
 
-	// One light for every sticker and the paper, following the mouse over the book.
+	// The open book is one object. It leans a little toward the pointer, and the same lean is
+	// the light on the paper and on every finish. Pressed, turned or edited, it holds still.
 	let light = $state.raw<{ x: number; y: number }>(STICKER_REST_LIGHT);
+	let lean = $state<HTMLElement>();
+	let block = $state<HTMLElement>();
+	let ground = $state<HTMLElement>();
+	const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+	/** Where the book is asked to lean, both axes -1 to 1, and whether that moves the light. */
+	const flatAim = { x: 0, y: 0, lx: 0, ly: 0, lit: false, by: '' };
+	let aim = { ...flatAim },
+		pose = { x: 0, y: 0 },
+		leaning = 0,
+		leanedAt = 0,
+		finger: number | undefined,
+		lighting: ReturnType<typeof setTimeout> | undefined,
+		shaded = '0 0',
+		touching: AbortController | undefined;
+	// Pointers that are down on the book. A turn, a carried sticker or a title being typed
+	// hold it too, as it is, so nothing moves under a hand that is doing something.
+	// eslint-disable-next-line svelte/prefer-svelte-reactivity
+	const pressing = new Set<number>();
+	const typing = () => {
+		const active = document.activeElement;
+		return !!active && !!root?.contains(active) && active.matches('input, textarea');
+	};
+	const steady = () => pressing.size > 0 || !!turn || handling || !!held || typing();
+	function settleLean() {
+		// A hand at work keeps the light it has: nothing is painted again under it.
+		const next =
+			still() || !aim.lit
+				? STICKER_REST_LIGHT
+				: steady()
+					? light
+					: {
+							x: Math.round(aim.lx * 0.7 * 25) / 25 || 0,
+							y: Math.round(aim.ly * 0.7 * 25) / 25 || 0
+						};
+		if (next.x !== light.x || next.y !== light.y) light = next;
+		if (!leaning) {
+			leanedAt = 0;
+			leaning = requestAnimationFrame(leanStep);
+		}
+	}
+	function leanStep(now: number) {
+		leaning = 0;
+		const held = !still() && steady(),
+			tx = still() ? 0 : held ? pose.x : aim.x,
+			ty = still() ? 0 : held ? pose.y : aim.y;
+		// Toward the pointer quickly, back to rest gently. Frames stop once it has arrived.
+		const dt = leanedAt ? Math.min(64, now - leanedAt) : 16,
+			k = still() ? 1 : 1 - Math.exp(-dt / (tx || ty ? 130 : 240));
+		leanedAt = now;
+		pose.x += (tx - pose.x) * k;
+		pose.y += (ty - pose.y) * k;
+		if (Math.abs(tx - pose.x) < 0.004 && Math.abs(ty - pose.y) < 0.004) pose = { x: tx, y: ty };
+		const turned = tiltTransform(pose.x, pose.y);
+		if (block) {
+			block.style.transform = turned && `perspective(${BOOK_TILT.perspective}px) ${turned}`;
+			block.style.willChange = turned && 'transform';
+		}
+		// The shadow stays on the table and slips out on the side that lifts.
+		if (ground)
+			ground.style.transform =
+				turned && `translate(${(-pose.x * 6).toFixed(2)}px,${(-pose.y * 4).toFixed(2)}px)`;
+		// The paper is lit by the same lean, a little differently on either side of the fold.
+		const lit = `${Math.round(pose.x * 25) / 25 || 0} ${Math.round(pose.y * 25) / 25 || 0}`;
+		if (lean && lit !== shaded) {
+			shaded = lit;
+			for (const [index, name] of (['--book-lean-x', '--book-lean-y'] as const).entries()) {
+				const value = lit.split(' ')[index];
+				if (value === '0') lean.style.removeProperty(name);
+				else lean.style.setProperty(name, value);
+			}
+		}
+		if (pose.x !== tx || pose.y !== ty) leaning = requestAnimationFrame(leanStep);
+	}
+	function towards(event: PointerEvent, lit: boolean) {
+		const rect = root?.getBoundingClientRect(),
+			book = lean?.getBoundingClientRect();
+		if (!rect?.width || !rect.height || !book?.width || !book.height) return;
+		const side = (value: number) => Math.max(-1, Math.min(1, value));
+		// The book leans under a pointer that is over it, and lies down as the pointer leaves
+		// for the pocket. The light follows over all of it.
+		const away = Math.hypot(
+			Math.max(book.left - event.clientX, 0, event.clientX - book.right),
+			Math.max(book.top - event.clientY, 0, event.clientY - book.bottom)
+		);
+		const near = Math.max(0, 1 - away / 40);
+		aim = {
+			x: side((2 * (event.clientX - book.left)) / book.width - 1) * near,
+			y: side((2 * (event.clientY - book.top)) / book.height - 1) * near,
+			lx: side((2 * (event.clientX - rect.left)) / rect.width - 1),
+			ly: side((2 * (event.clientY - rect.top)) / rect.height - 1),
+			lit,
+			by: event.pointerType
+		};
+		settleLean();
+	}
+	function rest(by?: string) {
+		if (by && aim.by !== by) return;
+		aim = { ...flatAim };
+		settleLean();
+	}
+	// Focus can move while the pages are being drawn. Look once that is over.
+	const refocus = () => void tick().then(settleLean);
 	function track(event: PointerEvent) {
-		if (event.pointerType !== 'mouse' || !root) return;
-		if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-		const rect = root.getBoundingClientRect();
-		if (!rect.width || !rect.height) return;
-		const step = (value: number) => Math.round(Math.max(-1, Math.min(1, value)) * 25) / 25;
-		const x = step(((2 * (event.clientX - rect.left)) / rect.width - 1) * 0.7),
-			y = step(((2 * (event.clientY - rect.top)) / rect.height - 1) * 0.7);
-		if (x !== light.x || y !== light.y) light = { x, y };
+		if (event.pointerType !== 'mouse' || still()) return;
+		// A release that never arrived, for example behind a context menu, must not hold the
+		// book for good.
+		if (!event.buttons && pressing.size) pressing.clear();
+		towards(event, true);
+	}
+	$effect(() => {
+		if (!root) return;
+		const node = root,
+			off = new AbortController(),
+			options = { signal: off.signal, capture: true };
+		node.addEventListener(
+			'pointerdown',
+			(event) => {
+				// A finger on the paper tips the book toward it, as a press would. That is a
+				// transform and nothing else: the touch still scrolls, turns and pinches as before.
+				const target = event.target as Element;
+				if (
+					event.pointerType === 'touch' &&
+					event.isPrimary &&
+					aim.by !== 'device' &&
+					!pressing.size &&
+					// With a sticker selected, a second finger may follow to turn and size it.
+					!selection &&
+					stage?.contains(target) &&
+					!target.closest(
+						'input, [data-book-bar], [data-sticker-frame], button:not([data-sticker-spot], [data-book-edge]), a:not([data-sticker-spot])'
+					) &&
+					!(editable && target.closest('[data-sticker-spot]'))
+				) {
+					finger = event.pointerId;
+					if (still()) return;
+					towards(event, false);
+					// The finishes catch the light only for a finger that rests: a scroll or a swipe
+					// that begins here never has them painted again.
+					const { clientX, clientY } = event;
+					clearTimeout(lighting);
+					lighting = setTimeout(() => {
+						if (finger !== event.pointerId || aim.by !== 'touch' || steady()) return;
+						aim.lit = true;
+						settleLean();
+					}, 180);
+					node.addEventListener(
+						'pointermove',
+						(next) => {
+							if (
+								next.pointerId === event.pointerId &&
+								Math.hypot(next.clientX - clientX, next.clientY - clientY) > 6
+							)
+								clearTimeout(lighting);
+						},
+						{ signal: (touching = new AbortController()).signal, capture: true }
+					);
+					return;
+				}
+				// Only a press that is sure to be released: a context menu swallows its own.
+				if (event.button) return;
+				pressing.add(event.pointerId);
+				settleLean();
+			},
+			options
+		);
+		const up = (event: PointerEvent) => {
+			const held = pressing.delete(event.pointerId);
+			if (finger === event.pointerId) {
+				finger = undefined;
+				clearTimeout(lighting);
+				touching?.abort();
+				rest('touch');
+			} else if (held) settleLean();
+		};
+		window.addEventListener('pointerup', up, options);
+		window.addEventListener('pointercancel', up, options);
+		window.addEventListener(
+			'blur',
+			() => {
+				pressing.clear();
+				finger = undefined;
+				rest();
+			},
+			{ signal: off.signal }
+		);
+		matchMedia('(prefers-reduced-motion: reduce)').addEventListener('change', settleLean, options);
+		return () => {
+			off.abort();
+			cancelAnimationFrame(leaning);
+			clearTimeout(lighting);
+			touching?.abort();
+			leaning = 0;
+			pressing.clear();
+		};
+	});
+	$effect(() => {
+		if (!orientation) return;
+		const stop = followOrientation((x, y) => {
+			aim = { x, y, lx: x, ly: y, lit: true, by: 'device' };
+			settleLean();
+		});
+		return () => {
+			stop();
+			untrack(() => rest('device'));
+		};
+	});
+	// Everything on the pages is placed in the flat book's own pixels. These read an element
+	// and a pointer as they would be with the book lying flat, whatever its lean just now.
+	function flatly<T>(read: () => T): T {
+		const turned = block?.style.transform;
+		if (!block || !turned) return read();
+		block.style.transform = 'none';
+		try {
+			return read();
+		} finally {
+			block.style.transform = turned;
+		}
+	}
+	function flat(x: number, y: number) {
+		const rect = pose.x || pose.y ? lean?.getBoundingClientRect() : undefined;
+		if (!rect?.width) return { x, y };
+		return unprojectTilt(
+			{ x, y },
+			{ x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 },
+			pose.x,
+			pose.y
+		);
 	}
 
 	let message = $state('');
@@ -247,7 +473,12 @@
 			return index % 2 ? 'right' : 'left';
 		return '';
 	}
-	const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+	$effect(() => {
+		// A turn or a sticker in the hand holds the book as it is, and lets it lean again after.
+		void turn;
+		void held;
+		untrack(settleLean);
+	});
 
 	// The turning sheet is folded flat along a line that sweeps from its free edge to the
 	// binding, as a page that is curled over does. Everything is a transform or a clip of what
@@ -355,8 +586,13 @@
 		curl.back.style.clipPath = outline(flap);
 		// Light along the curl, and the shadows it throws on the paper around it.
 		const strength = Math.min(1, arc * 1.7);
-		if (curl.sheen)
-			curl.sheen.style.transform = `translate(${w - ax}px,${ay}px) rotate(${Math.atan2(ny, -nx)}rad) translateY(-50%)`;
+		// The curl flattens as the sheet comes down. Its light narrows onto the soft ridge every
+		// page has beside the binding and dissolves into it, so nothing is switched off when
+		// the turn ends.
+		if (curl.sheen) {
+			curl.sheen.style.transform = `translate(${w - ax}px,${ay}px) rotate(${Math.atan2(ny, -nx)}rad) translateY(-50%) scaleX(${(0.8 + 0.2 * arc).toFixed(3)})`;
+			curl.sheen.style.opacity = (arc * arc * (3 - 2 * arc)).toFixed(3);
+		}
 		if (curl.under) {
 			curl.under.style.transform = `translate(${left + ax}px,${ay}px) rotate(${Math.atan2(ny, nx)}rad) translateY(-50%) scaleX(${0.4 + strength})`;
 			curl.under.style.opacity = String(strength);
@@ -495,7 +731,8 @@
 			(editable && origin.closest('[data-sticker-spot]'))
 		)
 			return;
-		const rect = stage.getBoundingClientRect(),
+		const rect = flatly(() => stage!.getBoundingClientRect()),
+			pressed = flat(event.clientX, event.clientY),
 			span = rect.width * (spread ? 0.6 : 0.8),
 			selecting = !!selection;
 		let direction: 0 | 1 | -1 = 0,
@@ -517,7 +754,7 @@
 					direction = dx < 0 ? 1 : -1;
 					if (!still()) {
 						begin(to, to > last ? growth : 0);
-						grip.y = Math.min(0.9, Math.max(0.1, (event.clientY - rect.top) / rect.height));
+						grip.y = Math.min(0.9, Math.max(0.1, (pressed.y - rect.top) / rect.height));
 					}
 				}
 				if (next.timeStamp > lastT)
@@ -534,7 +771,7 @@
 				const dx = next.clientX - event.clientX;
 				if (!direction) {
 					// A plain tap on an outer edge turns the page.
-					const edge = (event.clientX - rect.left) / rect.width;
+					const edge = (pressed.x - rect.left) / rect.width;
 					if (
 						done &&
 						!dead &&
@@ -618,11 +855,11 @@
 	const sheet = (index: number) =>
 		stage?.querySelector<HTMLElement>(`[data-book-page="${index}"] [data-slot="sticker-page"]`);
 	const clamp = (value: number) => Math.min(LIMITS.position, Math.max(0, Math.round(value)));
-	/** The open page under a point, or the nearest one, and the point in its units. */
+	/** The open page under a point of the flat book, or the nearest one, and the point in its units. */
 	function pageAt(point: { x: number; y: number }) {
 		let best: { index: number; x: number; y: number; far: number } | undefined;
 		for (const index of visible) {
-			const rect = sheet(index)?.getBoundingClientRect();
+			const rect = flatly(() => sheet(index)?.getBoundingClientRect());
 			if (!rect?.width) continue;
 			const far = Math.hypot(
 				Math.max(rect.left - point.x, 0, point.x - rect.right),
@@ -657,7 +894,7 @@
 	}
 
 	function stick(item: StickerBookItem, point?: { x: number; y: number }) {
-		const hit = point ? pageAt(point) : undefined;
+		const hit = point ? pageAt(flat(point.x, point.y)) : undefined;
 		const target = hit?.index ?? visible.find((index) => stickerBookHasRoom(current, index));
 		if (target === undefined || !stickerBookHasRoom(current, target)) {
 			say(pages.length ? 'This page is full' : 'Add pages first');
@@ -787,7 +1024,7 @@
 		remote = false
 	) {
 		const event = starts[0];
-		const rect = sheet(target)?.getBoundingClientRect();
+		const rect = flatly(() => sheet(target)?.getBoundingClientRect());
 		if (!rect?.width || handling) return;
 		const { x, y } = spot.placement,
 			rotation = turned(spot),
@@ -807,7 +1044,7 @@
 		// Plain bookkeeping for this one gesture, never read by the template.
 		// eslint-disable-next-line svelte/prefer-svelte-reactivity
 		const fingers = new Map(
-			starts.map((start) => [start.pointerId, { x: start.clientX, y: start.clientY }])
+			starts.map((start) => [start.pointerId, flat(start.clientX, start.clientY)])
 		);
 		// Where the sticker is now, relative to where it is stuck.
 		let now = { dx: 0, dy: 0, twist: 0, pinch: 1 };
@@ -870,10 +1107,12 @@
 		const done = new AbortController(),
 			options = { signal: done.signal };
 		handling = true;
+		settleLean();
 		if (pinched) lift();
 		function end(last: { clientX: number; clientY: number }, ok: boolean) {
 			done.abort();
 			handling = false;
+			settleLean();
 			cancelAnimationFrame(frame);
 			for (const name of ['--drag-x', '--drag-y', '--twist', '--pinch'])
 				node.style.removeProperty(name);
@@ -900,8 +1139,7 @@
 			(next) => {
 				const finger = fingers.get(next.pointerId);
 				if (!finger) return;
-				finger.x = next.clientX;
-				finger.y = next.clientY;
+				Object.assign(finger, flat(next.clientX, next.clientY));
 				if (!moving && Math.hypot(finger.x - anchor.x, finger.y - anchor.y) < 5) return;
 				lift();
 				over = fingers.size === 1 && !pinched && overPocket(next);
@@ -918,7 +1156,7 @@
 				if (!root?.contains(next.target as Node)) return;
 				next.preventDefault();
 				next.stopPropagation();
-				fingers.set(next.pointerId, { x: next.clientX, y: next.clientY });
+				fingers.set(next.pointerId, flat(next.clientX, next.clientY));
 				pinched = true;
 				over = false;
 				lift();
@@ -961,12 +1199,16 @@
 		if (event.button || !event.isPrimary) return;
 		event.preventDefault();
 		event.stopPropagation();
-		const rect = sheet(target)?.getBoundingClientRect();
+		const rect = flatly(() => sheet(target)?.getBoundingClientRect());
 		if (!rect?.width) return;
 		const cx = rect.left + (spot.placement.x / LIMITS.position) * rect.width,
 			cy = rect.top + (spot.placement.y / LIMITS.position) * rect.height;
-		const angle = (e: PointerEvent) => Math.atan2(e.clientY - cy, e.clientX - cx),
-			reach = (e: PointerEvent) => Math.hypot(e.clientX - cx, e.clientY - cy) || 1;
+		const from0 = (e: PointerEvent) => {
+			const at = flat(e.clientX, e.clientY);
+			return { x: at.x - cx, y: at.y - cy };
+		};
+		const angle = (e: PointerEvent) => Math.atan2(from0(e).y, from0(e).x),
+			reach = (e: PointerEvent) => Math.hypot(from0(e).x, from0(e).y) || 1;
 		const from = { angle: angle(event), reach: reach(event) };
 		const base = {
 			page: target,
@@ -1305,98 +1547,103 @@
 	bind:this={root}
 	data-slot="sticker-book"
 	data-spread={spread ? '' : undefined}
-	class={['sticker-book', paperTone, className]}
+	class={['sticker-book [--curl-light:0.24] dark:[--curl-light:0.07]', paperTone, className]}
 	style={`--sticker-light-x:${light.x};--sticker-light-y:${light.y}`}
 	tabindex="-1"
 	onpointermove={track}
-	onpointerleave={() => (light = STICKER_REST_LIGHT)}
+	onpointerleave={() => rest('mouse')}
 	onpointerdown={clear}
 	onkeydown={shortcuts}
+	onfocusin={refocus}
+	onfocusout={refocus}
 >
-	<div class="block bg-base-300 dark:bg-base-950" class:empty={!pages.length}>
-		<div
-			bind:this={stage}
-			class="stage"
-			data-turning={turn ? '' : undefined}
-			data-selecting={picked ? '' : undefined}
-			onpointerdown={grab}
-			use:wheels
-		>
-			{#if !pages.length && !editable}
-				<p class="none text-base-600 dark:text-base-400">No pages yet</p>
-			{/if}
-			{#each shown as index (index)}
-				{@const place = role(index)}
-				<div
-					class={['leaf', place]}
-					data-book-page={index}
-					inert={!place || !!turn}
-					aria-hidden={!place}
-				>
-					{@render leaf(
-						index,
-						spread ? (index % 2 ? 'right' : 'left') : 'single',
-						!place,
-						!place && !warm.includes(index)
-					)}
-					<span class="sheen" aria-hidden="true"></span>
+	<div bind:this={lean} class="lean">
+		{#if pages.length}<div bind:this={ground} class="ground" aria-hidden="true"></div>{/if}
+		<div bind:this={block} class="block bg-base-300 dark:bg-base-950" class:empty={!pages.length}>
+			<div
+				bind:this={stage}
+				class="stage"
+				data-turning={turn ? '' : undefined}
+				data-selecting={picked ? '' : undefined}
+				onpointerdown={grab}
+				use:wheels
+			>
+				{#if !pages.length && !editable}
+					<p class="none text-base-600 dark:text-base-400">No pages yet</p>
+				{/if}
+				{#each shown as index (index)}
+					{@const place = role(index)}
+					<div
+						class={['leaf', place]}
+						data-book-page={index}
+						inert={!place || !!turn}
+						aria-hidden={!place}
+					>
+						{@render leaf(
+							index,
+							spread ? (index % 2 ? 'right' : 'left') : 'single',
+							!place,
+							!place && !warm.includes(index)
+						)}
+						<span class="sheen" aria-hidden="true"></span>
+					</div>
+				{/each}
+				{#if turn}
+					<!-- The back of a single page, and the shadows of the curl. -->
+					{#if !spread}<div class="flap" aria-hidden="true"><span class="sheen"></span></div>{/if}
+					<div class="curl" aria-hidden="true">
+						<span class="under"></span>
+						<span class="clip"><span class="cast"></span></span>
+					</div>
+				{/if}
+				{#if pages.length > 1 || growth}
+					<button
+						type="button"
+						class="edge previous text-base-700 dark:text-base-200"
+						data-book-edge
+						aria-label="Previous page"
+						disabled={first <= 0}
+						onclick={() => {
+							flip(-1);
+							keepFocus();
+						}}><Icon img={ChevronLeft} size={18} /></button
+					>
+					<button
+						type="button"
+						class="edge next text-base-700 dark:text-base-200"
+						data-book-edge
+						aria-label={first >= last && growth ? 'Add pages' : 'Next page'}
+						disabled={first >= last && !growth}
+						onclick={() => {
+							flip(1);
+							keepFocus();
+						}}><Icon img={first >= last && growth ? Plus : ChevronRight} size={18} /></button
+					>
+				{/if}
+			</div>
+			{#if editable && (undos.length || redos.length)}
+				<div class="history" data-book-bar>
+					<IconButton
+						size="sm"
+						label="Undo"
+						disabled={!undos.length}
+						onclick={() => {
+							undo();
+							keepFocus();
+						}}><Icon img={Undo2} size={17} /></IconButton
+					>
+					<IconButton
+						size="sm"
+						label="Redo"
+						disabled={!redos.length}
+						onclick={() => {
+							redo();
+							keepFocus();
+						}}><Icon img={Redo2} size={17} /></IconButton
+					>
 				</div>
-			{/each}
-			{#if turn}
-				<!-- The back of a single page, and the shadows of the curl. -->
-				{#if !spread}<div class="flap" aria-hidden="true"><span class="sheen"></span></div>{/if}
-				<div class="curl" aria-hidden="true">
-					<span class="under"></span>
-					<span class="clip"><span class="cast"></span></span>
-				</div>
-			{/if}
-			{#if pages.length > 1 || growth}
-				<button
-					type="button"
-					class="edge previous text-base-700 dark:text-base-200"
-					data-book-edge
-					aria-label="Previous page"
-					disabled={first <= 0}
-					onclick={() => {
-						flip(-1);
-						keepFocus();
-					}}><Icon img={ChevronLeft} size={18} /></button
-				>
-				<button
-					type="button"
-					class="edge next text-base-700 dark:text-base-200"
-					data-book-edge
-					aria-label={first >= last && growth ? 'Add pages' : 'Next page'}
-					disabled={first >= last && !growth}
-					onclick={() => {
-						flip(1);
-						keepFocus();
-					}}><Icon img={first >= last && growth ? Plus : ChevronRight} size={18} /></button
-				>
 			{/if}
 		</div>
-		{#if editable && (undos.length || redos.length)}
-			<div class="history" data-book-bar>
-				<IconButton
-					size="sm"
-					label="Undo"
-					disabled={!undos.length}
-					onclick={() => {
-						undo();
-						keepFocus();
-					}}><Icon img={Undo2} size={17} /></IconButton
-				>
-				<IconButton
-					size="sm"
-					label="Redo"
-					disabled={!redos.length}
-					onclick={() => {
-						redo();
-						keepFocus();
-					}}><Icon img={Redo2} size={17} /></IconButton
-				>
-			</div>
-		{/if}
 	</div>
 
 	{#if editable || pocket.length}
@@ -1436,18 +1683,28 @@
 		min-width: 0;
 	}
 	/* The cover and the stack of sheets under the open pages. */
+	.lean {
+		position: relative;
+		width: min(100%, calc(var(--page-max) + 14px));
+	}
+	.sticker-book[data-spread] .lean {
+		width: min(100%, calc(var(--page-max) * 2 + 14px));
+	}
 	.block {
 		box-sizing: border-box;
-		width: min(100%, calc(var(--page-max) + 14px));
 		padding: 6px 7px 11px;
 		border-radius: clamp(12px, 3vw, 24px);
+	}
+	/* The book's shadow on the table. It stays put while the book leans over it. */
+	.ground {
+		position: absolute;
+		inset: 0;
+		border-radius: clamp(12px, 3vw, 24px);
+		pointer-events: none;
 		box-shadow:
 			0 1px 1px rgb(0 0 0 / 0.1),
 			0 10px 22px -8px rgb(0 0 0 / 0.28),
 			0 28px 50px -22px rgb(0 0 0 / 0.3);
-	}
-	.sticker-book[data-spread] .block {
-		width: min(100%, calc(var(--page-max) * 2 + 14px));
 	}
 	.stage {
 		position: relative;
@@ -1534,14 +1791,15 @@
 		width: calc(var(--page-w, 100px) * 0.42);
 		height: calc(var(--page-h, 100px) * 3);
 		transform-origin: 0 0;
+		opacity: 0;
 		pointer-events: none;
 		background: linear-gradient(
 			to right,
-			rgb(0 0 0 / 0.2),
+			rgb(0 0 0 / 0.16),
 			rgb(0 0 0 / 0.04) 9%,
-			rgb(255 255 255 / 0.34) 24%,
-			rgb(255 255 255 / 0.08) 48%,
-			rgb(0 0 0 / 0.05) 78%,
+			rgb(255 255 255 / var(--curl-light, 0.24)) 24%,
+			rgb(255 255 255 / calc(var(--curl-light, 0.24) * 0.3)) 46%,
+			rgb(0 0 0 / 0.035) 74%,
 			transparent
 		);
 	}

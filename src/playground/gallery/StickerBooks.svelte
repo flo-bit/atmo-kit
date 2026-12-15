@@ -1,11 +1,14 @@
 <script lang="ts">
-	import { Modal, ToggleGroup, ToggleGroupItem } from '#lib';
+	import { onMount } from 'svelte';
+	import { Button, Modal, ToggleGroup, ToggleGroupItem } from '#lib';
 	import {
 		Sticker,
 		StickerBook,
 		StickerPage,
 		StickerPocket,
+		requestStickerOrientation,
 		stickerBookPocket,
+		stickerOrientationAvailable,
 		type StickerBookItem,
 		type StickerBookValue
 	} from '#lib/stickers.js';
@@ -20,6 +23,12 @@
 	let open = $state(false);
 	let picked = $state('');
 	const pocket = stickerBookPocket(bookValue, bookStickers);
+	// Following the device is offered on phones, on secure pages, and starts with a tap.
+	let canFollow = $state(false);
+	let following = $state(false);
+	onMount(() => {
+		canFollow = stickerOrientationAvailable() && matchMedia('(pointer: coarse)').matches;
+	});
 </script>
 
 <svelte:head>
@@ -37,10 +46,19 @@
 				<ToggleGroupItem value="edit">Editing</ToggleGroupItem>
 				<ToggleGroupItem value="view">Viewing</ToggleGroupItem>
 			</ToggleGroup>
+			{#if canFollow && !following}
+				<Button
+					size="sm"
+					variant="secondary"
+					onclick={async () => (following = await requestStickerOrientation())}
+					>Tilt with phone</Button
+				>
+			{/if}
 			<StickerBook
 				{book}
 				stickers={bookStickers}
 				{editable}
+				orientation={following}
 				onchange={(next) => (book = next)}
 				oninspect={(sticker) => {
 					inspected = sticker;
