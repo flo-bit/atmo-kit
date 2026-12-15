@@ -90,12 +90,25 @@
 	let selection = $state.raw<Selection>();
 	let merging = '',
 		mergedAt = 0;
+	// Everything a hand has under way: a carried sticker, a handle, a page being dragged.
+	// Each entry gives its gesture up without committing anything.
+	// eslint-disable-next-line svelte/prefer-svelte-reactivity
+	const live = new Set<() => void>();
+	/** Drops every gesture and turn in progress. Nothing is committed and no page is added. */
+	function letGo() {
+		for (const cancel of [...live]) cancel();
+		live.clear();
+		finish(false);
+	}
 	$effect.pre(() => {
 		const incoming = book;
 		untrack(() => {
 			if (incoming === current) return;
-			// The host's own copy of what we sent keeps the history. Anything else starts over.
+			// The host's own copy of what we sent keeps the history. Anything else starts over,
+			// and a gesture that began on the old book must not end on the new one: its page and
+			// placement numbers may mean other stickers there.
 			if (!sameStickerBook(incoming, current)) {
+				letGo();
 				undos = [];
 				redos = [];
 				selection = undefined;
@@ -103,6 +116,8 @@
 			current = incoming;
 		});
 	});
+	// Gone from the page: no listener, frame or timer stays behind, and nothing is written.
+	$effect(() => () => untrack(letGo));
 
 	const pages = $derived(Array.isArray(current?.pages) ? current.pages : []);
 	const pocket = $derived(stickerBookPocket(current, stickers));
@@ -377,15 +392,34 @@
 		onchange?.(next);
 		return true;
 	}
+	function restored(then: StickerBookValue): StickerBookValue {
+		const now = current as Record<string, unknown>,
+			was = then as Record<string, unknown>;
+		const rest = (value: Record<string, unknown>) =>
+			Object.keys(value).filter((name) => name !== 'pages' && name !== 'favorites');
+		// Nothing else has changed: the earlier value itself.
+		if (
+			rest(now).length === rest(was).length &&
+			rest(now).every((name) => name in was && Object.is(now[name], was[name]))
+		)
+			return then;
+		const next: Record<string, unknown> = { ...now, pages: was.pages };
+		if ('favorites' in was) next.favorites = was.favorites;
+		else delete next.favorites;
+		return next as StickerBookValue;
+	}
 	function travel(from: Step[], to: Step[]): [Step[], Step[]] | undefined {
 		const step = from.at(-1);
 		if (!step || !editable) return;
 		const here = { book: current, page: open };
 		merging = '';
 		selection = undefined;
-		current = step.book;
+		// Only the pages and favorites go back. Whatever else the host has put on the book
+		// since, such as a new `updatedAt` or `cid`, stays as it is now.
+		const next = restored(step.book);
+		current = next;
 		page = step.page;
-		onchange?.(step.book);
+		onchange?.(next);
 		return [from.slice(0, -1), [...to, here]] satisfies [Step[], Step[]];
 	}
 	function undo() {
@@ -997,8 +1031,14 @@
 		}
 		const finish = (last: PointerEvent, ok: boolean) => {
 			done.abort();
+			live.delete(drop);
 			end(last, ok);
 		};
+		/** Give the gesture up, as if the pointer had been taken away. */
+		const drop = () => {
+			if (!done.signal.aborted) finish(event, false);
+		};
+		live.add(drop);
 		window.addEventListener(
 			'pointermove',
 			(next) => {
@@ -1028,10 +1068,7 @@
 			},
 			options
 		);
-		/** Give the gesture up, as if the pointer had been taken away. */
-		return () => {
-			if (!done.signal.aborted) finish(event, false);
-		};
+		return drop;
 	}
 
 	// One sticker in the hand at a time. A second finger, on the sticker or beside it, joins in.
@@ -1145,8 +1182,12 @@
 		handling = true;
 		settleLean();
 		if (pinched) lift();
+		const drop = () => end(event, false);
+		live.add(drop);
 		function end(last: { clientX: number; clientY: number }, ok: boolean) {
+			if (done.signal.aborted) return;
 			done.abort();
+			live.delete(drop);
 			handling = false;
 			settleLean();
 			cancelAnimationFrame(frame);
@@ -1155,6 +1196,9 @@
 			pocketElement?.removeAttribute('data-sticker-over');
 			held = undefined;
 			if (!moving || !ok) return;
+			// Only the sticker that was picked up: never another one that has its number now.
+			const there = pages[target]?.placements?.[spot.index];
+			if (!there || !sameStickerRef(there.grant, spot.item.grant)) return;
 			if (!pinched && overPocket(last)) return unstick(target, spot.index);
 			const hit = pageAt({ x: centre.x + now.dx, y: centre.y + now.dy });
 			if (!hit) return;
@@ -1436,9 +1480,14 @@
 		joined = false;
 		const was = selection,
 			done = new AbortController();
+		const drop = () => {
+			done.abort();
+			live.delete(drop);
+		};
+		live.add(drop);
 		const up = (next: PointerEvent) => {
 			if (next.pointerId !== event.pointerId) return;
-			done.abort();
+			drop();
 			// Taken by a scroll, or joined by a second finger: the sticker stays selected.
 			if (next.type === 'pointerup' && !joined && !handling && selection === was)
 				selection = undefined;
@@ -1619,7 +1668,10 @@
 							index,
 							spread ? (index % 2 ? 'right' : 'left') : 'single',
 							!place,
-							!place && !warm.includes(index)
+							// A page that comes into view cold stays plain until the turn is through: no
+							// material is built while a sheet is moving.
+							!warm.includes(index) &&
+								(!place || (!!turn && index !== turn.from && !(spread && index === turn.from + 1)))
 						)}
 						<span class="sheen" aria-hidden="true"></span>
 					</div>

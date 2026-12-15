@@ -176,7 +176,10 @@ function rotation(value: number) {
 
 /**
  * Moves a placement just far enough that the sticker, however turned and sized, is on its page
- * and not cut off at an edge or in the fold. A sticker too large to fit is centred. Returns the
+ * and not cut off at an edge or in the fold. A sticker too large to fit is centred. A turned
+ * sticker is kept in by half of what the corners of its square would need, since artwork
+ * rarely fills them: at 45 degrees a corner can reach over the edge by a tenth of the
+ * sticker's width. Returns the
  * same book when it already fits. Books are never changed just by being shown: call this for
  * an edit of that sticker.
  */

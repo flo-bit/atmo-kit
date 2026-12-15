@@ -473,6 +473,220 @@ it('undoes and redoes with buttons and shortcuts, and starts over when the host 
 	expect(onchange).toHaveBeenCalledTimes(6);
 });
 
+it('drops a drag when the host replaces the book, so no other sticker is moved or removed', async () => {
+	const onchange = vi.fn<(book: StickerBookValue) => void>();
+	const host = narrow(900);
+	const view = await render(StickerBook, { book: value(), stickers, editable: true, onchange }, {
+		baseElement: host,
+		container: host
+	} as never);
+	await expect.poll(open).toEqual([0, 1]);
+	const pocket = center(document.querySelector('[data-slot="sticker-pocket"]')!);
+	const from = center(spot(0, 0));
+	// Sun is in the hand, on its way to the pocket.
+	fire(spot(0, 0), 'pointerdown', from.x, from.y);
+	fire(window, 'pointermove', from.x + 30, from.y + 30);
+	await frame();
+	expect(sheet(0).hasAttribute('data-holding')).toBe(true);
+	// Another device has put Sea where Sun was, in the list and on the page.
+	const pages = value().pages.map((entry, index) =>
+		index ? entry : { ...entry, placements: [entry.placements[2], entry.placements[0]] }
+	);
+	await view.rerender({ book: { ...value(), pages } });
+	await frame();
+	expect(sheet(0).hasAttribute('data-holding')).toBe(false);
+	expect(spot(0, 0).style.getPropertyValue('--drag-x')).toBe('');
+	fire(window, 'pointermove', pocket.x, pocket.y);
+	fire(window, 'pointerup', pocket.x, pocket.y);
+	await frame();
+	expect(onchange).not.toHaveBeenCalled();
+	expect(document.querySelector('[data-sticker-over]')).toBeNull();
+	await expect
+		.element(page.getByRole('button', { name: 'Sea. Sea art', exact: true }))
+		.toBeInTheDocument();
+
+	// A handle that is being dragged lets go the same way.
+	spot(0, 1).focus();
+	key(spot(0, 1), '.');
+	onchange.mockClear();
+	await view.rerender({ book: { ...value(), pages } });
+	fire(spot(0, 1), 'pointerdown', center(spot(0, 1)).x, center(spot(0, 1)).y);
+	fire(window, 'pointerup', center(spot(0, 1)).x, center(spot(0, 1)).y);
+	const knob = await expect
+		.poll(() => document.querySelector<HTMLElement>('[data-sticker-frame] .handle.scale'))
+		.not.toBeNull()
+		.then(() => document.querySelector<HTMLElement>('[data-sticker-frame] .handle.scale')!);
+	const at = center(knob);
+	fire(knob, 'pointerdown', at.x, at.y);
+	fire(window, 'pointermove', at.x + 40, at.y + 40);
+	await view.rerender({ book: value() });
+	fire(window, 'pointerup', at.x + 40, at.y + 40);
+	await frame();
+	expect(onchange).not.toHaveBeenCalled();
+	// The host's own copy of an edit is no reason to let go.
+	const again = center(spot(0, 0));
+	fire(spot(0, 0), 'pointerdown', again.x, again.y);
+	fire(window, 'pointermove', again.x + 30, again.y + 30);
+	await frame();
+	await view.rerender({ book: JSON.parse(JSON.stringify(value())) });
+	await frame();
+	expect(sheet(0).hasAttribute('data-holding')).toBe(true);
+	fire(window, 'pointerup', again.x + 30, again.y + 30);
+	await frame();
+	expect(onchange).toHaveBeenCalledOnce();
+});
+
+it('undoes and redoes pages and favorites only, keeping what the host has refreshed', async () => {
+	const onchange = vi.fn<(book: StickerBookValue) => void>();
+	const before = value();
+	const view = await render(StickerBook, { book: before, stickers, editable: true, onchange });
+	await expect
+		.element(page.getByRole('button', { name: 'Sun. Sun art', exact: true }))
+		.toBeInTheDocument();
+	spot(0, 0).focus();
+	key(spot(0, 0), 'ArrowRight');
+	const moved = onchange.mock.calls.at(-1)![0];
+	// Saved: the host hands the same pages back with what the server made of the record.
+	const saved = { ...moved, updatedAt: '2026-12-02T00:00:00.000Z', cid: 'bafy-new' };
+	await view.rerender({ book: saved });
+	key(book(), 'z', { metaKey: true });
+	const undone = onchange.mock.calls.at(-1)![0] as StickerBookValue & Record<string, unknown>;
+	expect(undone.pages).toBe(before.pages);
+	expect(undone.favorites).toBe(before.favorites);
+	expect(undone.updatedAt).toBe('2026-12-02T00:00:00.000Z');
+	expect(undone.cid).toBe('bafy-new');
+	expect(undone.$type).toBe('app.booksky.sticker.book');
+	// And again after that save, forward.
+	await view.rerender({ book: { ...undone, cid: 'bafy-newer' } as StickerBookValue });
+	key(book(), 'z', { metaKey: true, shiftKey: true });
+	const redone = onchange.mock.calls.at(-1)![0] as StickerBookValue & Record<string, unknown>;
+	expect(redone.pages).toBe(moved.pages);
+	expect(redone.cid).toBe('bafy-newer');
+	expect(redone.updatedAt).toBe('2026-12-02T00:00:00.000Z');
+	expect(onchange).toHaveBeenCalledTimes(3);
+	// A book without favorites does not get any from a later one.
+	const bare = { pages: before.pages, note: 'kept' } as StickerBookValue;
+	await view.rerender({ book: bare });
+	spot(0, 0).focus();
+	key(spot(0, 0), 's');
+	expect(onchange.mock.calls.at(-1)![0].favorites).toBeDefined();
+	key(book(), 'z', { metaKey: true });
+	expect(onchange.mock.calls.at(-1)![0]).toBe(bare);
+});
+
+it('leaves nothing running and writes nothing when it is removed or replaced mid-gesture', async () => {
+	const onchange = vi.fn<(book: StickerBookValue) => void>();
+	const used = {
+		...value(),
+		pages: [
+			...value().pages.slice(0, 2),
+			{ placements: [{ grant: ref('Plum'), x: 5000, y: 5000 }] }
+		]
+	};
+	const mount = async () => {
+		const host = narrow(380);
+		const view = await render(
+			StickerBook,
+			{ book: used, stickers, editable: true, onchange, page: 2 },
+			{ baseElement: host, container: host } as never
+		);
+		await expect.poll(open).toEqual([2]);
+		return view;
+	};
+	const turning = () => document.querySelector('.stage')?.hasAttribute('data-turning');
+	// Replaced while a turn that would add pages is on its way: no pages, no turn left over.
+	let view = await mount();
+	await page.getByRole('button', { name: 'Add pages' }).click();
+	await frame();
+	expect(turning()).toBe(true);
+	await view.rerender({ book: { pages: [{ placements: [] }] }, page: 0 });
+	await frame();
+	expect(turning()).toBe(false);
+	await new Promise((resolve) => setTimeout(resolve, 1100));
+	expect(onchange).not.toHaveBeenCalled();
+	expect(open()).toEqual([0]);
+	view.unmount();
+
+	// Removed in the middle of the same turn, and of a drag.
+	view = await mount();
+	const listened = vi.spyOn(window, 'addEventListener');
+	const signals = () =>
+		listened.mock.calls.flatMap(([, , options]) =>
+			typeof options === 'object' && options?.signal ? [options.signal] : []
+		);
+	const at = center(spot(2, 0));
+	fire(spot(2, 0), 'pointerdown', at.x, at.y);
+	fire(window, 'pointermove', at.x + 30, at.y + 30);
+	await frame();
+	expect(signals().length).toBeGreaterThan(3);
+	expect(signals().some((signal) => !signal.aborted)).toBe(true);
+	view.unmount();
+	expect(signals().every((signal) => signal.aborted)).toBe(true);
+	fire(window, 'pointermove', at.x + 60, at.y + 60);
+	fire(window, 'pointerup', at.x + 60, at.y + 60);
+
+	view = await mount();
+	await page.getByRole('button', { name: 'Add pages' }).click();
+	await frame();
+	const frames = vi.spyOn(window, 'requestAnimationFrame');
+	view.unmount();
+	await new Promise((resolve) => setTimeout(resolve, 1100));
+	expect(onchange).not.toHaveBeenCalled();
+	// The turn's frames and its watchdog are gone with it.
+	expect(frames.mock.calls.filter(([run]) => run.name === 'frame')).toHaveLength(0);
+
+	// A drag across the page, removed before it is let go.
+	view = await mount();
+	const from = center(sheet(2), 0.8, 0.2);
+	fire(sheet(2), 'pointerdown', from.x, from.y);
+	fire(window, 'pointermove', from.x - 80, from.y);
+	await frame();
+	expect(turning()).toBe(true);
+	view.unmount();
+	fire(window, 'pointermove', from.x - 300, from.y);
+	fire(window, 'pointerup', from.x - 300, from.y);
+	await new Promise((resolve) => setTimeout(resolve, 900));
+	expect(onchange).not.toHaveBeenCalled();
+});
+
+it('keeps a page that comes into view cold plain until the turn is through', async () => {
+	const host = narrow(380);
+	const far = {
+		pages: [
+			...value().pages,
+			{ placements: [] },
+			{ placements: [{ grant: ref('Leaf'), x: 5000, y: 5000 }] }
+		]
+	};
+	const golden = stickers.map((sticker) =>
+		sticker.name === 'Leaf' ? { ...sticker, material: 'Gold' as const } : sticker
+	);
+	await render(StickerBook, { book: far, stickers: golden }, {
+		baseElement: host,
+		container: host
+	} as never);
+	await expect.poll(open).toEqual([0]);
+	await expect
+		.poll(() => document.querySelector('[data-book-page="0"] [data-sticker-layer][data-painted]'))
+		.not.toBeNull();
+	const stage = document.querySelector('.stage')!;
+	const made = vi.spyOn(document, 'createElement');
+	key(book(), 'End');
+	await frame();
+	await frame();
+	await frame();
+	// The far page shows its picture, and no material is built for it while the sheet moves.
+	expect(stage.hasAttribute('data-turning')).toBe(true);
+	expect(document.querySelector('[data-book-page="4"] img')).not.toBeNull();
+	expect(document.querySelector('[data-book-page="4"] [data-sticker-layer]')).toBeNull();
+	expect(made.mock.calls.filter(([tag]) => tag === 'canvas')).toHaveLength(0);
+	// Once the book is still it gets its finish.
+	await expect.poll(() => stage.hasAttribute('data-turning'), { timeout: 3000 }).toBe(false);
+	await expect
+		.poll(() => document.querySelector('[data-book-page="4"] [data-sticker-layer][data-painted]'))
+		.not.toBeNull();
+});
+
 it('adds, titles, reorders and removes pages without losing unresolved placements', async () => {
 	const onchange = vi.fn<(book: StickerBookValue) => void>();
 	const before = freeze({ pages: [value().pages[0]], favorites: [] }) as StickerBookValue;
