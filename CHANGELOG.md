@@ -1,5 +1,12 @@
 # @atmo-dev/kit
 
+## 0.47.1
+
+### Patch Changes
+
+- cf03a04: Add opt-in Atmosphere logos with a Svelte component and a separate data entry.
+- 2f9a5ae: Add opt-in plyr.fm music cards, host-scoped playback and public metadata adapters. Match current plyr.fm track and collection links in page cards.
+
 ## 0.47.0
 
 ### Minor Changes
