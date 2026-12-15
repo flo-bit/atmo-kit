@@ -38,9 +38,14 @@
 				</Badge>
 			</button>
 		</div>
-		<div class="h-64 w-full overflow-hidden rounded-xl">
-			<Map lat={geoLocation.lat} lng={geoLocation.lng} />
-		</div>
+		<!-- The map needs WebGL2, which some browsers and devices lack. Without it the address and
+		     the map links below still stand; the error must not take the page down. -->
+		<svelte:boundary onerror={() => {}}>
+			<div class="h-64 w-full overflow-hidden rounded-xl">
+				<Map lat={geoLocation.lat} lng={geoLocation.lng} />
+			</div>
+			{#snippet failed()}{/snippet}
+		</svelte:boundary>
 		<p class="mt-3 text-sm [overflow-wrap:anywhere] text-base-700 dark:text-base-200">
 			{geoLocation.label}
 		</p>
