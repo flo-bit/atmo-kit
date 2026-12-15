@@ -276,6 +276,11 @@ for (const width of [1280, 390])
 		await tracks.getByRole('button', { name: 'Expand Sea Glass' }).first().click();
 		const dialog = page.getByRole('dialog', { name: 'Sea Glass' });
 		await expect(dialog.locator('.artwork')).toBeVisible();
+		const cover = dialog.locator('.artwork img');
+		await expect(cover).toHaveAttribute('src', /^\/(?!\/)/);
+		await expect
+			.poll(() => cover.evaluate((img: HTMLImageElement) => img.naturalWidth))
+			.toBeGreaterThan(0);
 		await dialog.getByRole('button', { name: 'Pause Sea Glass' }).click();
 		await dialog.getByRole('slider').press('Home');
 		await dialog.getByRole('slider').press('ArrowRight');

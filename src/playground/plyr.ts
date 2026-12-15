@@ -1,12 +1,19 @@
+import { browser } from '$app/env';
 import type { PlyrItem, PlyrTrack } from '#lib/plyr-data.js';
 import coast from './assets/coast.webp';
 import forest from './assets/forest.webp';
 import dusk from './assets/poster-dusk.webp';
 
+// Vite's production client resolves bundled images against import.meta.url.
+// Keep these local fixtures root-relative, just like dev and SSR.
+function localArtwork(src: string) {
+	return browser && src.startsWith(`${location.origin}/`) ? src.slice(location.origin.length) : src;
+}
+
 const tracks = [
-	{ title: 'Sea Glass', artist: 'June Vale', artwork: coast, duration: 18 },
-	{ title: 'Understory', artist: 'Moss Radio', artwork: forest, duration: 12 },
-	{ title: 'After Hours', artist: 'June Vale', artwork: dusk, duration: 16 }
+	{ title: 'Sea Glass', artist: 'June Vale', artwork: localArtwork(coast), duration: 18 },
+	{ title: 'Understory', artist: 'Moss Radio', artwork: localArtwork(forest), duration: 12 },
+	{ title: 'After Hours', artist: 'June Vale', artwork: localArtwork(dusk), duration: 16 }
 ];
 export const single: PlyrItem = { kind: 'track', title: tracks[0].title, tracks: [tracks[0]] };
 export const second: PlyrItem = { kind: 'track', title: tracks[1].title, tracks: [tracks[1]] };
