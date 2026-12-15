@@ -88,6 +88,15 @@
 			"types": "./dist/semble.d.ts",
 			"default": "./dist/semble.js"
 		},
+		"./logos": {
+			"types": "./dist/logos.d.ts",
+			"svelte": "./dist/logos.js",
+			"default": "./dist/logos.js"
+		},
+		"./logos-data": {
+			"types": "./dist/logos-data.d.ts",
+			"default": "./dist/logos-data.js"
+		},
 		"./streamplace": {
 			"types": "./dist/streamplace.d.ts",
 			"svelte": "./dist/streamplace.js",

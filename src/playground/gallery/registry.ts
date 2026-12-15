@@ -153,6 +153,10 @@ export const demoGroups: DemoGroup[] = [
 		load: () => import('./Tangled.svelte')
 	},
 	{
+		names: ['AtmosphereLogo'],
+		load: () => import('./Logos.svelte')
+	},
+	{
 		names: ['TilePlayer'],
 		load: () => import('./Tiles.svelte')
 	},

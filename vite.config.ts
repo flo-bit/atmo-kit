@@ -27,6 +27,24 @@ export default defineConfig({
 		projects: [
 			{
 				extends: './vite.config.ts',
+				// These are plain ESM path arrays. Late prebundling reloads the logo audit mid-test.
+				optimizeDeps: {
+					exclude: [
+						'book-open',
+						'calendar-days',
+						'camera',
+						'cloud',
+						'gamepad-2',
+						'globe',
+						'grid-2x2-plus',
+						'notebook-pen',
+						'radio',
+						'sprout',
+						'sticker',
+						'toolbox',
+						'video'
+					].map((name) => `@sketchyicons/svelte/icons/${name}`)
+				},
 				test: {
 					name: 'client',
 					browser: {
