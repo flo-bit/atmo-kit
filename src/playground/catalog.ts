@@ -11,11 +11,12 @@ export type CatalogGroup = {
 		| '@atmo-dev/kit/groups'
 		| '@atmo-dev/kit/streamplace'
 		| '@atmo-dev/kit/tangled'
+		| '@atmo-dev/kit/logos'
 		| '@atmo-dev/kit/tiles'
 		| '@atmo-dev/kit/watch';
 	guide?: string;
 	example?: {
-		href: '/' | '/examples' | '/navigation' | '/login' | '/legal' | '/data';
+		href: '/' | '/examples' | '/navigation' | '/login' | '/legal' | '/data' | '/logos';
 		label: string;
 	};
 	components: CatalogComponent[];
@@ -385,6 +386,20 @@ export const catalog: CatalogGroup[] = [
 			tangled('TangledCode', 'Highlighted lines of a file or a snippet, with a copy button.'),
 			tangled('TangledRepoList', "An account's repositories as cards."),
 			tangled('TangledActivity', 'Activity by month: commits, busiest repositories, issues, pulls.')
+		]
+	},
+	{
+		id: 'logos',
+		title: 'Atmosphere logos',
+		entry: '@atmo-dev/kit/logos',
+		guide: 'logos.md',
+		example: { href: '/logos', label: 'All logos' },
+		components: [
+			component(
+				'AtmosphereLogo',
+				'An app logo in color or monochrome.',
+				'logos/AtmosphereLogo.svelte'
+			)
 		]
 	},
 	{

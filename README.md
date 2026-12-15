@@ -31,6 +31,7 @@ Tangled repositories, issues, commits and code have their own entry,
 [Atmosphere logos](docs/logos.md) have separate `@atmo-dev/kit/logos` and
 `@atmo-dev/kit/logos-data` entries. Browse `/logos` locally. Brand artwork is
 not covered by Kit's MIT license; review [permissions](src/lib/logos/NOTICE.md) before release.
+The installed package includes `dist/logos/NOTICE.md` and `dist/logos/sketchyicons-NOTICE.txt`.
 
 See the [component overview](docs/components.md) and [guides](docs/README.md)
 for available components, examples, and integration details.

@@ -1,6 +1,7 @@
 # Atmosphere logos
 
 Browse `/logos` with `pnpm dev`. Review [sources and permissions](../src/lib/logos/NOTICE.md) before distributing any artwork.
+In the installed package, see `dist/logos/NOTICE.md` and `dist/logos/sketchyicons-NOTICE.txt`.
 
 ```svelte
 <script lang="ts">
