@@ -46,4 +46,7 @@ it('keeps the address and map links when the map fails all the same', async () =
 	const { container } = await render(EventLocationMap, { geoLocation });
 
 	await expectAddressWithoutMap(container);
+	// The map did mount, and was refused its own context.
+	expect(asked).toBe(true);
+	expect(HTMLCanvasElement.prototype.getContext).toHaveBeenCalledTimes(2);
 });

@@ -11,10 +11,12 @@
 
 	// Asked before the map mounts, not caught after: SvelteKit marks the whole page as failed
 	// (`page.error`, the 500 title) for any error a boundary catches.
-	let canShowMap = $state(false);
+	// Only in the browser, and only for an event that has a place to show.
+	let mounted = $state(false);
 	onMount(() => {
-		canShowMap = supportsWebGL2();
+		mounted = true;
 	});
+	let canShowMap = $derived(mounted && !!geoLocation && supportsWebGL2());
 
 	async function copyCoords() {
 		if (!geoLocation) return;
