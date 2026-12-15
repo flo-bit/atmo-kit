@@ -47,6 +47,7 @@
 	} from './book.js';
 	import { paperTone } from './paper.js';
 	import { STICKER_REST_LIGHT } from './surface.js';
+	import { driveSticker } from './laminate.js';
 	import { BOOK_TILT, followOrientation, tiltTransform, unprojectTilt } from './tilt.js';
 
 	let {
@@ -500,6 +501,11 @@
 		/** Laid down rather than lifted: a single page coming back. */
 		reversed: boolean;
 		single: boolean;
+		/** The pictures stuck on either side of the sheet, lit by its turn. */
+		lit: { image: Element; back: boolean }[];
+		/** The light they were last painted for, and what that cost. */
+		shone: string;
+		rest: number;
 	};
 	let curl: Curl | undefined,
 		grip = { y: 0.82, lean: 0 };
@@ -545,7 +551,15 @@
 			left: spread && forward ? w : 0,
 			mirrored: spread && !forward,
 			reversed: !spread && !forward,
-			single: !spread
+			single: !spread,
+			// A curled sticker is a folded copy of itself and keeps the light it has.
+			lit: [frontLeaf, ...(back < 0 ? [] : [backLeaf])].flatMap((leaf, at) =>
+				[
+					...leaf.querySelectorAll('[data-slot="sticker"]:not(:has([data-sticker-curl])) > img')
+				].map((image) => ({ image, back: at === 1 }))
+			),
+			shone: '',
+			rest: 0
 		};
 		for (const name of ['--page-w', '--page-h'] as const)
 			stage.style.setProperty(name, `${name === '--page-w' ? w : curl.h}px`);
@@ -616,9 +630,31 @@
 			curl.cast.style.transform = matrix;
 			curl.cast.style.opacity = String(strength);
 		}
+		shine(q, arc, side);
+	}
+	// The stickers on the sheet that turns catch the light as it comes round: the side being
+	// lifted away from where the book's light is, the far side toward it, ending exactly there.
+	// Each is repainted into the canvas it already has, in steps, and matte ones not at all.
+	function shine(q: number, arc: number, side: number) {
+		if (!curl?.lit.length) return;
+		const ends = q <= 0 || q >= 1;
+		// A slow phone paints every few frames. Both ends of the turn are always exact.
+		if (!ends && curl.rest-- > 0) return;
+		const step = (value: number) => Math.round(Math.max(-1, Math.min(1, value)) * 20) / 20;
+		const y = step(light.y + arc * (1.2 * grip.lean - 0.2)),
+			front = step(light.x - side * 1.15 * q),
+			behind = step(light.x + side * 1.15 * (1 - q));
+		const key = `${front} ${behind} ${y}`;
+		if (key === curl.shone) return;
+		curl.shone = key;
+		const began = performance.now();
+		for (const { image, back } of curl.lit) driveSticker(image, back ? behind : front, y);
+		curl.rest = Math.min(4, Math.floor((performance.now() - began) / 5));
 	}
 	function unbend() {
 		if (curl) {
+			// Each sticker eases on from the light it has to the book's own.
+			for (const { image } of curl.lit) driveSticker(image);
 			for (const element of [curl.front, curl.back]) {
 				element.style.clipPath = '';
 				element.style.transform = '';
@@ -1547,7 +1583,7 @@
 	bind:this={root}
 	data-slot="sticker-book"
 	data-spread={spread ? '' : undefined}
-	class={['sticker-book [--curl-light:0.24] dark:[--curl-light:0.07]', paperTone, className]}
+	class={['sticker-book [--curl-light:0.24] dark:[--curl-light:0.03]', paperTone, className]}
 	style={`--sticker-light-x:${light.x};--sticker-light-y:${light.y}`}
 	tabindex="-1"
 	onpointermove={track}

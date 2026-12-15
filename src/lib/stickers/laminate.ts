@@ -34,6 +34,7 @@ export type StickerLaminateOptions = {
 };
 
 const layers = new WeakMap<Element, StickerLight>();
+const drivers = new WeakMap<Element, (x?: number, y?: number) => boolean>();
 
 // Building a surface is the expensive part. Many stickers arriving at once take turns over a
 // few frames instead of blocking one long one, so scrolling and dragging stay responsive.
@@ -42,6 +43,17 @@ let budgetFrame = 0,
 /** Repaints an attached sticker for a light position, for effects that move it themselves. */
 export function lightSticker(source: Element, x: number, y: number) {
 	layers.get(source)?.(x, y);
+}
+
+/**
+ * Takes over the light of an attached sticker for a motion of your own, such as a page that
+ * turns: it is repainted for `x`, `y` into the canvas it already has, and its own easing
+ * waits. Call without a position to give the light back; it eases on from where you left it.
+ * Returns `false` when there is nothing to repaint: no coating yet, plain Matte, or reduced
+ * motion.
+ */
+export function driveSticker(source: Element, x?: number, y?: number) {
+	return drivers.get(source)?.(x, y) ?? false;
 }
 
 /**
@@ -64,7 +76,8 @@ export function laminateSticker(
 		paint: StickerLight | undefined,
 		ratio = 0,
 		frame = 0,
-		rock = 0;
+		rock = 0,
+		driven = false;
 	let x = 0,
 		y = 0,
 		gx = 0,
@@ -161,6 +174,14 @@ export function laminateSticker(
 				return;
 			}
 		}
+		// Someone else moves the light for now. Only a new surface is painted here.
+		if (driven) {
+			if (dirty) {
+				paint(x, y);
+				show(true);
+			}
+			return;
+		}
 		// One slow, shallow arc, then sleep again. Ease toward the same targets
 		// for idle and pointer input so taking over never snaps the sticker.
 		const phase = idleStart ? Math.max(0, (now - idleStart) / 3600) : 0;
@@ -242,6 +263,8 @@ export function laminateSticker(
 		layer = undefined;
 		resize.disconnect();
 		layers.delete(source);
+		drivers.delete(source);
+		driven = false;
 		source.style.transform = '';
 		source.removeEventListener('load', invalidate);
 		source.removeEventListener('error', invalidate);
@@ -276,6 +299,19 @@ export function laminateSticker(
 			reduced.addEventListener('change', motionChange);
 			layers.set(source, (lx, ly) => {
 				if ((kind !== 'Matte' || spots()) && !reduced.matches) paint?.(lx, ly);
+			});
+			drivers.set(source, (lx, ly) => {
+				if (lx === undefined || ly === undefined) {
+					if (driven) {
+						driven = false;
+						refresh();
+					}
+					return false;
+				}
+				if (!paint || reduced.matches || (kind === 'Matte' && !spots())) return false;
+				driven = true;
+				paint((x = lx), (y = ly));
+				return true;
 			});
 		}
 		const root = next.tilt === 'page' ? document.documentElement : parent;

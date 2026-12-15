@@ -11,7 +11,12 @@ export {
 	type StickerRegion,
 	type StickerRenderOptions
 } from './stickers/surface.js';
-export { laminateSticker, lightSticker, type StickerLaminateOptions } from './stickers/laminate.js';
+export {
+	driveSticker,
+	laminateSticker,
+	lightSticker,
+	type StickerLaminateOptions
+} from './stickers/laminate.js';
 export { peelSticker, type StickerPeelOptions } from './stickers/peel.js';
 export { curlSticker, type StickerCurlOptions } from './stickers/curl.js';
 export { stickerMaterials, type StickerMaterial } from './stickers/data.js';

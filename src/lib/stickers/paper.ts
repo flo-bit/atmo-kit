@@ -1,8 +1,11 @@
 // One shared tile of paper tooth: fine specks and a few short fibres. Drawn on a canvas
 // rather than a data URL so a strict img-src policy does not matter.
-/** The colour of a page, as `--paper`. */
+/**
+ * The colour of a page, as `--paper`. Dark paper is matte: `--paper-glare` scales every
+ * highlight on it, so its depth comes from shadow and grain.
+ */
 export const paperTone =
-	'[--paper:color-mix(in_srgb,var(--base-50)_55%,white)] dark:[--paper:color-mix(in_srgb,var(--base-800)_82%,var(--base-700))]';
+	'[--paper:color-mix(in_srgb,var(--base-50)_55%,white)] dark:[--paper:color-mix(in_srgb,var(--base-800)_82%,var(--base-700))] dark:[--paper-glare:0.28]';
 
 let tile: HTMLCanvasElement | undefined;
 function tooth() {

@@ -271,7 +271,7 @@
 		border-radius: var(--round);
 		box-shadow:
 			inset 0 0 0 1px rgb(0 0 0 / 0.05),
-			inset 0 1px 0 rgb(255 255 255 / 0.35);
+			inset 0 1px 0 rgb(255 255 255 / calc(0.35 * var(--paper-glare, 1)));
 		user-select: none;
 		-webkit-user-select: none;
 	}
@@ -302,7 +302,7 @@
 		--bind: to right;
 		--pool: 32%;
 		--fold: 0.13;
-		--ridge: 0.06;
+		--ridge: calc(0.06 * var(--paper-glare, 1));
 		--lit: calc(0 - var(--book-lean-y, 0) * 0.25);
 		background:
 			linear-gradient(
@@ -317,12 +317,12 @@
 			radial-gradient(
 				120% 90% at calc(var(--pool) + var(--sticker-light-x, 0) * 22%)
 					calc(18% + var(--sticker-light-y, 0) * 18%),
-				rgb(255 255 255 / 0.1),
+				rgb(255 255 255 / calc(0.1 * var(--paper-glare, 1))),
 				transparent 62%
 			),
 			linear-gradient(
-				rgb(255 255 255 / calc(max(0, var(--lit)) * 0.09)),
-				rgb(255 255 255 / calc(max(0, var(--lit)) * 0.09))
+				rgb(255 255 255 / calc(max(0, var(--lit)) * 0.09 * var(--paper-glare, 1))),
+				rgb(255 255 255 / calc(max(0, var(--lit)) * 0.09 * var(--paper-glare, 1)))
 			),
 			linear-gradient(
 				rgb(0 0 0 / calc(max(0, 0 - var(--lit)) * 0.07)),
@@ -335,13 +335,13 @@
 	.sticker-page[data-side='left'] .shade {
 		--bind: to left;
 		--pool: 74%;
-		--ridge: calc(0.06 - var(--book-lean-x, 0) * 0.035);
+		--ridge: calc((0.06 - var(--book-lean-x, 0) * 0.035) * var(--paper-glare, 1));
 		--lit: calc(0.1 - var(--book-lean-x, 0) * 0.6 - var(--book-lean-y, 0) * 0.25);
 		--fold: calc(0.13 + var(--book-lean-x, 0) * 0.05);
 	}
 	.sticker-page[data-side='right'] .shade {
 		--pool: -26%;
-		--ridge: calc(0.06 + var(--book-lean-x, 0) * 0.035);
+		--ridge: calc((0.06 + var(--book-lean-x, 0) * 0.035) * var(--paper-glare, 1));
 		--lit: calc(var(--book-lean-x, 0) * 0.6 - 0.1 - var(--book-lean-y, 0) * 0.25);
 		--fold: calc(0.13 - var(--book-lean-x, 0) * 0.05);
 	}

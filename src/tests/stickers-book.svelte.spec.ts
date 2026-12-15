@@ -1218,19 +1218,35 @@ it('drops a pinch when the touch is cancelled or lost, and ignores one from a vi
 	expect(onchange).not.toHaveBeenCalled();
 });
 
-it('folds the turning page with clips and transforms only, and settles back when let go early', async () => {
+it('folds the turning page with clips and transforms, relighting only the stickers on that sheet', async () => {
 	const host = narrow(380);
-	await render(StickerBook, { book: value(), stickers }, {
+	// Gold on the page that turns, and gold on the page under it, which lies still.
+	const pages = value().pages.map((entry, index) =>
+		index === 1 ? { placements: [{ grant: ref('Leaf'), x: 5000, y: 5000 }] } : entry
+	);
+	const golden = stickers.map((sticker) =>
+		sticker.name === 'Leaf' ? { ...sticker, material: 'Gold' as const } : sticker
+	);
+	await render(StickerBook, { book: { ...value(), pages }, stickers: golden }, {
 		baseElement: host,
 		container: host
 	} as never);
 	await expect.poll(open).toEqual([0]);
 	const stage = document.querySelector<HTMLElement>('.stage')!;
-	const painted = () => document.querySelectorAll('[data-sticker-layer][data-painted]').length;
-	await expect.poll(painted).toBeGreaterThan(0);
+	const layer = (index: number) =>
+		document.querySelector<HTMLCanvasElement>(
+			`[data-book-page="${index}"] [data-sticker-layer][data-painted]`
+		)!;
+	// The neighbouring page has its material by now.
+	await expect.poll(() => layer(1), { timeout: 4000 }).not.toBeNull();
+	await expect.poll(() => layer(0)).not.toBeNull();
 	await new Promise((resolve) => setTimeout(resolve, 700));
 	const draws = vi.spyOn(CanvasRenderingContext2D.prototype, 'drawImage');
-	const images = document.querySelectorAll('img').length;
+	const made = vi.spyOn(document, 'createElement');
+	const drawnOn = () =>
+		new Set(draws.mock.contexts.map((ctx) => (ctx as CanvasRenderingContext2D).canvas));
+	const images = document.querySelectorAll('img').length,
+		canvases = document.querySelectorAll('canvas').length;
 	const from = center(sheet(0), 0.8, 0.9);
 	fire(sheet(0), 'pointerdown', from.x, from.y);
 	fire(window, 'pointermove', from.x - 60, from.y - 10);
@@ -1249,12 +1265,23 @@ it('folds the turning page with clips and transforms only, and settles back when
 	);
 	// The page underneath shows through at once.
 	expect(document.querySelector('.leaf.reveal')!.getAttribute('data-book-page')).toBe('1');
+	const early = draws.mock.calls.length;
 	fire(window, 'pointermove', from.x - 160, from.y - 40);
 	await frame();
 	expect(front.style.clipPath).not.toBe(first);
-	// No sticker is painted again and no picture fetched for any of it.
-	expect(draws).not.toHaveBeenCalled();
+	// The gold on the turning sheet has caught new light, in the canvas it already had. The
+	// page under it is not painted again, and nothing is made or fetched for any of it.
+	expect(draws.mock.calls.length).toBeGreaterThan(early);
+	expect(drawnOn().has(layer(0))).toBe(true);
+	expect(drawnOn().has(layer(1))).toBe(false);
+	expect(made).not.toHaveBeenCalled();
 	expect(document.querySelectorAll('img').length).toBe(images);
+	expect(document.querySelectorAll('canvas').length).toBe(canvases);
+	// Held still, it costs nothing.
+	await frame();
+	const held = draws.mock.calls.length;
+	await new Promise((resolve) => setTimeout(resolve, 150));
+	expect(draws.mock.calls.length).toBe(held);
 	// Dragged back and released: the page falls back into place and everything is undone.
 	fire(window, 'pointermove', from.x - 30, from.y);
 	await new Promise((resolve) => setTimeout(resolve, 120));
@@ -1265,7 +1292,14 @@ it('folds the turning page with clips and transforms only, and settles back when
 	expect(front.style.transform).toBe('');
 	expect(document.querySelector('.stage > .flap, .stage > .curl')).toBeNull();
 	expect(stage.style.getPropertyValue('--page-w')).toBe('');
-	expect(draws).not.toHaveBeenCalled();
+	// The light is back where it was, and then nothing is drawn any more.
+	await new Promise((resolve) => setTimeout(resolve, 500));
+	const after = draws.mock.calls.length;
+	await new Promise((resolve) => setTimeout(resolve, 200));
+	expect(draws.mock.calls.length).toBe(after);
+	expect(drawnOn().has(layer(1))).toBe(false);
+	expect(made).not.toHaveBeenCalled();
+	expect(document.querySelectorAll('canvas').length).toBe(canvases);
 });
 
 it('adds pages by turning on past the end, as one edit and only when the turn goes through', async () => {
