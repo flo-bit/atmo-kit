@@ -1,11 +1,20 @@
 <script lang="ts">
+	import { onMount } from 'svelte';
 	import { Badge } from '../../index.js';
 	import Map from '../Map.svelte';
 	import type { GeoLocation } from './locations.js';
+	import { supportsWebGL2 } from './webgl.js';
 
 	let { geoLocation }: { geoLocation: GeoLocation | null } = $props();
 
 	let copied = $state(false);
+
+	// Asked before the map mounts, not caught after: SvelteKit marks the whole page as failed
+	// (`page.error`, the 500 title) for any error a boundary catches.
+	let canShowMap = $state(false);
+	onMount(() => {
+		canShowMap = supportsWebGL2();
+	});
 
 	async function copyCoords() {
 		if (!geoLocation) return;
@@ -39,13 +48,15 @@
 			</button>
 		</div>
 		<!-- The map needs WebGL2, which some browsers and devices lack. Without it the address and
-		     the map links below still stand; the error must not take the page down. -->
-		<svelte:boundary onerror={() => {}}>
-			<div class="h-64 w-full overflow-hidden rounded-xl">
-				<Map lat={geoLocation.lat} lng={geoLocation.lng} />
-			</div>
-			{#snippet failed()}{/snippet}
-		</svelte:boundary>
+		     the map links below still stand. The boundary is for a map that fails all the same. -->
+		{#if canShowMap}
+			<svelte:boundary onerror={() => {}}>
+				<div class="h-64 w-full overflow-hidden rounded-xl">
+					<Map lat={geoLocation.lat} lng={geoLocation.lng} />
+				</div>
+				{#snippet failed()}{/snippet}
+			</svelte:boundary>
+		{/if}
 		<p class="mt-3 text-sm [overflow-wrap:anywhere] text-base-700 dark:text-base-200">
 			{geoLocation.label}
 		</p>
