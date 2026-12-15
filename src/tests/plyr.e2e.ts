@@ -174,6 +174,59 @@ test('unsupported legacy delivery offers the resolved provider embed without att
 	expect(paths.slice(2)).toEqual([`/embed/track/${id}`]);
 });
 
+test('a provider-only queue row cannot retry but another track stays selectable', async ({
+	page
+}) => {
+	const headers = { 'Access-Control-Allow-Origin': '*' };
+	const playlist = 'https://plyr.fm/playlist/pls_abcdefghijklmnopqrstuvwx.abc';
+	const next = {
+		...track873,
+		id: track873.id + 'b',
+		record: { ...track873.record, uri: track873.record.uri + 'b' },
+		metadata: { ...track873.metadata, title: 'Second' }
+	};
+	const tracks = [track873, next];
+	const requests: string[] = [];
+	await page.route(/^https:/, (route) => {
+		const { pathname, searchParams } = new URL(route.request().url());
+		if (pathname.endsWith('.getPlaylist'))
+			return route.fulfill({
+				headers,
+				json: {
+					object: 'playlist',
+					record: { uri: 'at://did:plc:abcdefghijklmnopqrstuvwx/fm.plyr.list/abc' },
+					metadata: { name: 'Mixed' },
+					members: tracks.map((track) => ({ availability: 'available', track }))
+				}
+			});
+		const song = tracks.find((t) => t.record.uri === searchParams.get('uri'));
+		if (pathname.endsWith('.getPlayback') && song) {
+			requests.push(song.id);
+			const response = structuredClone(playback873);
+			response.record = song.record;
+			response.track_id = song.id;
+			response.availability.delivery.url = 'https://example.org/unsupported.wav';
+			return route.fulfill({ headers, json: response });
+		}
+		return route.abort();
+	});
+	await openPage(page, '/plyr');
+	await page.getByLabel('Public plyr.fm link').fill(playlist);
+	await page.getByRole('button', { name: 'Load', exact: true }).click();
+	await page.getByRole('button', { name: 'Play Changes by eurocity.band' }).click();
+	const first = page.getByRole('button', {
+		name: 'Changes by eurocity.band requires the plyr.fm player'
+	});
+	await expect(first).toBeDisabled();
+	await first.evaluate((button) => (button as HTMLButtonElement).click());
+	await page.getByRole('button', { name: 'Play Second by eurocity.band' }).click();
+	await expect(
+		page.getByRole('button', { name: 'Second by eurocity.band requires the plyr.fm player' })
+	).toBeDisabled();
+	await expect(page.getByRole('button', { name: 'Play Changes by eurocity.band' })).toBeEnabled();
+	expect(requests).toEqual([track873.id, next.id]);
+});
+
 test('expanded collections fill the dialog and scroll only the queue', async ({ page }) => {
 	await page.setViewportSize({ width: 720, height: 320 });
 	await openPage(page, '/plyr');

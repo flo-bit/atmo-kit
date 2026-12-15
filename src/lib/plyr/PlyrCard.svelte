@@ -181,7 +181,10 @@
 						<button
 							type="button"
 							aria-current={index === i ? 'true' : undefined}
-							aria-label={`${index === i ? playLabel : 'Play'} ${track.title} by ${track.artist}`}
+							disabled={providerOnly && index === i}
+							aria-label={providerOnly && index === i
+								? `${track.title} by ${track.artist} requires the plyr.fm player`
+								: `${index === i ? playLabel : 'Play'} ${track.title} by ${track.artist}`}
 							onclick={() => player.toggle(data, i)}
 						>
 							<span>{i === index && status === 'playing' ? 'Ⅱ' : i + 1}</span><b>{track.title}</b
@@ -467,6 +470,9 @@
 		font-size: 13px;
 		border-top: 1px solid color-mix(in srgb, currentColor 15%, transparent);
 		text-align: left;
+	}
+	.queue button:disabled {
+		cursor: default;
 	}
 	.queue button span:first-child {
 		width: 18px;
