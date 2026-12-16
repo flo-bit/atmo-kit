@@ -1,0 +1,247 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { attachAtproto, pinnedTile, validPolicy, type TileAtproto } from '../lib/tiles/atproto.js';
+import { checkTileNetwork } from '../lib/tiles/network.js';
+import { parseTilePointer } from '../lib/tiles/pointer.js';
+
+const author = 'did:plc:izttpdp3l6vss5crelt5kcux';
+const account = 'did:plc:aaaaaaaaaaaaaaaaaaaaaaaa';
+const space = `at:space/${author}/community.lexicon.calendar.collection/party`;
+const target = { collection: 'community.lexicon.calendar.rsvp', rkey: 'answer' };
+const put = { ...target, record: { $type: target.collection, status: 'going' } };
+const actions = 'action=create&action=update&action=delete';
+const repoScope = `repo:${target.collection}?${actions}`;
+const spaceScope = `space:community.lexicon.calendar.collection?authority=*&collection=${target.collection}&${actions}`;
+const readScope = `repo:${target.collection}?action=read&repos=author&rkey=answer`;
+const uri = `at://${author}/${target.collection}/answer`;
+const stops: AbortController[] = [];
+afterEach(() => {
+	for (const stop of stops.splice(0)) stop.abort();
+	vi.unstubAllGlobals();
+});
+
+function run(overrides: Partial<TileAtproto> = {}, scopes = [repoScope, spaceScope, readScope]) {
+	const stop = new AbortController();
+	stops.push(stop);
+	const sendProtocol = vi.fn();
+	const channel = Object.assign(new EventTarget(), {
+		sendProtocol,
+		manifest: { protocols: { atproto: { scopes } } }
+	});
+	const describe = vi.fn((): string | null => 'Go?');
+	const commit = vi.fn(async () => ({
+		uri: `at://${account}/${target.collection}/answer`,
+		cid: 'new',
+		secret: 'private'
+	}));
+	const get = vi.fn(async () => ({ uri, cid: 'version', value: put.record, secret: 'private' }));
+	const confirm = vi.fn(async () => true);
+	const policy: TileAtproto = {
+		network: 'restricted',
+		access: 'write',
+		params: { record: uri },
+		account,
+		read: { ...target, repo: author, get },
+		write: { ...target, describe, commit },
+		...overrides
+	};
+	const failure = vi.fn();
+	const update = attachAtproto(
+		channel as unknown as Parameters<typeof attachAtproto>[0],
+		author,
+		policy,
+		stop.signal,
+		confirm,
+		failure
+	);
+	const send = (kind: string, payload?: unknown) =>
+		channel.dispatchEvent(
+			Object.assign(new Event('protocol'), { kind, protocol: 'atproto', payload })
+		);
+	const last = () => sendProtocol.mock.calls.at(-1)?.[2];
+	let n = 0;
+	const request = async (op: string, args: unknown, id = `a${++n}`) => {
+		send('request', { id, op, args });
+		await new Promise((resolve) => setTimeout(resolve, 0));
+		return last();
+	};
+	return {
+		policy,
+		stop,
+		send,
+		last,
+		request,
+		update,
+		confirm,
+		describe,
+		commit,
+		get,
+		sendProtocol,
+		failure
+	};
+}
+
+describe('tp-atproto', () => {
+	it('requires a strong reference and verifies the returned URL and record CID', () => {
+		const url = `at://${author}/ing.dasl.masl/demo`;
+		const cid = 'b' + 'a'.repeat(58);
+		const pointer = parseTilePointer({ uri: url, cid })!;
+		expect(pinnedTile(parseTilePointer(url)!)).toBe(false);
+		expect(pinnedTile(pointer, { url, cid })).toBe(true);
+		expect(pinnedTile(pointer, { url, cid: 'other' })).toBe(false);
+		expect(pinnedTile(pointer, { url: url + 'x', cid })).toBe(false);
+	});
+	it('waits for ready, sends only host context and revises grants without visitor data', async () => {
+		const t = run({ access: 'context' });
+		expect((await t.request('putRecord', put)).result).toBe('not-offered');
+		t.send('ready');
+		expect(t.last()).toMatchObject({
+			rev: 1,
+			params: { record: uri },
+			scopes: [],
+			spaces: {},
+			author: { did: author }
+		});
+		expect(JSON.stringify(t.last())).not.toContain(account);
+		for (const op of ['getRecord', 'putRecord', 'deleteRecord', 'call', 'open', 'requestAccess'])
+			expect((await t.request(op, put)).result).toBe('not-offered');
+		t.update({ ...t.policy, access: 'write' });
+		expect(t.last()).toMatchObject({
+			rev: 2,
+			scopes: [repoScope],
+			describe: { scopes: { [spaceScope]: 'not-offered' } }
+		});
+		t.send('access-request', { id: 'consent' });
+		expect(t.last().result).toBe('not-offered');
+		expect(t.confirm).not.toHaveBeenCalled();
+	});
+	it('reads only one declared record and filters adapter output', async () => {
+		const t = run({ access: 'read' });
+		t.send('ready');
+		for (const args of [
+			{ uri: uri + 'x' },
+			{ uri, repo: author },
+			{ ...target, repo: account },
+			{ ...target, repo: author, space }
+		])
+			expect((await t.request('getRecord', args)).result).toBe('not-declared');
+		expect(t.get).not.toHaveBeenCalled();
+		expect((await t.request('getRecord', { ...target, repo: 'author' })).value).toEqual({
+			uri,
+			cid: 'version',
+			value: put.record
+		});
+		expect((await t.request('getRecord', { uri, cid: 'other' })).result).toBe('failed');
+		expect((await t.request('putRecord', put)).result).toBe('not-offered');
+	});
+	it('denies signed-out, undeclared, partial and wildcard writes', async () => {
+		for (const t of [
+			run({ account: undefined }),
+			run({}, []),
+			run({}, ['repo:*?' + actions]),
+			run({}, [`repo:${target.collection}?action=create`])
+		]) {
+			t.send('ready');
+			expect((await t.request('putRecord', put)).result).toBe('not-offered');
+			expect(t.describe).not.toHaveBeenCalled();
+		}
+	});
+	it('checks operation, key, space, JSON, validator and consent before committing; rejects replay', async () => {
+		const t = run();
+		t.send('ready');
+		for (const args of [
+			{ ...put, rkey: 'other' },
+			{ ...put, space },
+			{ ...put, collection: 'app.example.other' },
+			{ ...put, repo: author },
+			{ ...put, swapRecord: null },
+			{ ...put, record: { ...put.record, image: new Blob() } },
+			{ ...put, record: { $type: 'other' } }
+		])
+			expect((await t.request('putRecord', args)).result).not.toBe('ready');
+		t.describe.mockReturnValueOnce(null);
+		expect((await t.request('putRecord', put)).result).toBe('invalid');
+		expect(t.confirm).not.toHaveBeenCalled();
+		t.confirm.mockResolvedValueOnce(false);
+		expect((await t.request('deleteRecord', target)).result).toBe('declined');
+		expect(t.commit).not.toHaveBeenCalled();
+		expect((await t.request('putRecord', put, 'same')).value).toEqual({
+			uri: `at://${account}/${target.collection}/answer`,
+			cid: 'new'
+		});
+		await t.request('putRecord', put, 'same');
+		expect(t.commit).toHaveBeenCalledTimes(1);
+	});
+	it('binds only the exact private Space, never the public repo or another Space', async () => {
+		const commit = vi.fn(async () => {});
+		const t = run({
+			network: 'none',
+			params: { space },
+			read: undefined,
+			write: { ...target, space, commit, describe: () => 'Remove?' }
+		});
+		expect(validPolicy(t.policy, 'restricted')).toBe(false);
+		expect(validPolicy({ ...t.policy, network: 'restricted' }, 'restricted')).toBe(false);
+		expect(validPolicy({ ...t.policy, params: {} }, 'none')).toBe(false);
+		t.send('ready');
+		expect(t.last().spaces).toEqual({ [spaceScope]: space });
+		expect(t.last().scopes).toEqual([spaceScope]);
+		for (const args of [target, { ...target, space: space + 'x' }])
+			expect((await t.request('deleteRecord', args)).result).toBe('not-declared');
+		expect((await t.request('deleteRecord', { ...target, space })).result).toBe('ready');
+		expect(commit).toHaveBeenCalledTimes(1);
+	});
+	it('reports the committed ref even when the app refreshes the same context during save', async () => {
+		const t = run();
+		t.send('ready');
+		t.commit.mockImplementationOnce(async () => {
+			t.update({ ...t.policy, params: { record: uri, rsvp: 'going' } });
+			return {
+				uri: `at://${account}/${target.collection}/answer`,
+				cid: 'saved',
+				secret: 'private'
+			};
+		});
+		expect(await t.request('putRecord', put)).toMatchObject({
+			result: 'ready',
+			value: { cid: 'saved' }
+		});
+	});
+	it('revokes pending confirmation on context change and never sends after stop', async () => {
+		const t = run();
+		t.send('ready');
+		const pending = Promise.withResolvers<boolean>();
+		t.confirm.mockReturnValueOnce(pending.promise);
+		const result = t.request('putRecord', put);
+		t.update({ ...t.policy, access: 'context' });
+		t.stop.abort();
+		const sent = t.sendProtocol.mock.calls.length;
+		pending.resolve(true);
+		await result;
+		t.send('ready');
+		expect(t.commit).not.toHaveBeenCalled();
+		expect(t.sendProtocol).toHaveBeenCalledTimes(sent);
+	});
+});
+
+it('requires a matching restricted runtime, supported browser and independent isolation for none', async () => {
+	const domain = 'load.restricted.example';
+	const profile = { version: 1, network: 'restricted', atproto: true };
+	const fetch = vi.fn(async () => Response.json(profile));
+	vi.stubGlobal('fetch', fetch);
+	vi.stubGlobal('navigator', { userAgent: 'Chrome/150' });
+	vi.stubGlobal('HTMLIFrameElement', { prototype: { credentialless: false } });
+	await expect(checkTileNetwork(domain, 'none')).rejects.toThrow();
+	await expect(checkTileNetwork(domain, 'none', async () => false)).rejects.toThrow();
+	await expect(checkTileNetwork('http://' + domain, 'restricted')).rejects.toThrow();
+	expect(fetch).not.toHaveBeenCalled();
+	await checkTileNetwork(domain, 'restricted');
+	expect(fetch).toHaveBeenCalledWith(
+		`https://${domain}/.well-known/web-tiles/restricted.json`,
+		expect.objectContaining({ cache: 'no-store', redirect: 'error', credentials: 'omit' })
+	);
+	await checkTileNetwork(domain, 'none', async () => true);
+	fetch.mockResolvedValueOnce(Response.json({ ...profile, atproto: false }));
+	await expect(checkTileNetwork(domain, 'restricted')).rejects.toThrow();
+	vi.stubGlobal('navigator', { userAgent: 'Firefox/150' });
+	await expect(checkTileNetwork(domain, 'restricted')).rejects.toThrow();
+});

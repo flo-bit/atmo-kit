@@ -1,5 +1,6 @@
 <script lang="ts" module>
 	import type { TileHost } from './host.js';
+	import type { TileAtproto } from './atproto.js';
 	import type { TilePointer } from './pointer.js';
 	import type { TilePresentation } from './sizing.js';
 	import type { TileSupport } from './support.js';
@@ -63,6 +64,11 @@
 		 * what is read. `false`: nothing is sent.
 		 */
 		theme?: Partial<TileTheme> | false;
+		/** Opt into tp-atproto for a pinned tile on a matching restricted host. */
+		atproto?: TileAtproto;
+		/** Start once on mount, unless blocked or under a content warning. */
+		autoplay?: boolean;
+		onerror?: (message: string) => void;
 		onplay?: () => void;
 		onstop?: () => void;
 		class?: string;
@@ -70,7 +76,9 @@
 </script>
 
 <script lang="ts">
-	import { onDestroy, tick, untrack } from 'svelte';
+	import { onDestroy, onMount, tick, untrack } from 'svelte';
+	import { attachAtproto, pinnedTile, validPolicy } from './atproto.js';
+	import TileConfirmation from './TileConfirmation.svelte';
 	import { Blocks, EyeOff, Maximize2, Minimize2, Play, X } from '@sketchyicons/svelte';
 	import type { Tile, TileErrorEvent, TileLoadErrorEvent, StoppedEvent } from '@dasl/tile-loader';
 	import Icon from '../components/Icon.svelte';
@@ -109,6 +117,9 @@
 		host = defaultTileHost(),
 		support = tileSupport(),
 		theme,
+		atproto,
+		autoplay = false,
+		onerror,
 		onplay,
 		onstop,
 		class: className
@@ -162,13 +173,77 @@
 	let entry: string | undefined;
 	let topping: ReturnType<typeof setInterval> | undefined;
 
+	let confirmation = $state.raw<{
+		text: string;
+		account: string;
+		space?: string;
+		answer: (allow: boolean) => void;
+	}>();
+	function confirmWrite(
+		text: string,
+		account: string,
+		space: string | undefined,
+		signal: AbortSignal
+	) {
+		return new Promise<boolean>((resolve) => {
+			if (signal.aborted || confirmation || document.hidden) return resolve(false);
+			const cancel = () => answer(false);
+			function answer(allow: boolean) {
+				signal.removeEventListener('abort', cancel);
+				document.removeEventListener('visibilitychange', cancel);
+				confirmation = undefined;
+				resolve(allow && !document.hidden && !signal.aborted);
+			}
+			confirmation = { text, account, space, answer };
+			signal.addEventListener('abort', cancel, { once: true });
+			document.addEventListener('visibilitychange', cancel, { once: true });
+		});
+	}
+
+	let runningHost: TileHost | undefined;
+	let updateContext: ((policy: TileAtproto) => void) | undefined;
+	const binding = () =>
+		JSON.stringify([
+			pointer.uri,
+			pointer.cid,
+			pointer.did,
+			pointer.rkey,
+			atproto?.network,
+			atproto?.account,
+			atproto?.params.space,
+			atproto?.params.record
+		]);
+	let startedWith: string | undefined;
+	$effect(() => {
+		const policy = atproto;
+		const identity = binding();
+		const currentHost = host;
+		const valid = !policy || validPolicy(policy, host.network);
+		untrack(() => {
+			if (!runningHost) return;
+			if (runningHost !== currentHost || startedWith !== identity || !valid) void stop();
+			else if (policy) updateContext?.(policy);
+		});
+	});
+	onMount(() => {
+		if (autoplay && !covered) play();
+	});
+
 	function play() {
 		if (!playable || phase === 'running') return;
 		problem = undefined;
 		if (!support.supported) {
 			problem = tileProblem('unsupported');
+			onerror?.(problem);
 			return;
 		}
+		if (atproto && (!validPolicy(atproto, host.network) || !pinnedTile(pointer))) {
+			problem = tileProblem('isolation');
+			onerror?.(problem);
+			return;
+		}
+		runningHost = host;
+		startedWith = binding();
 		void start();
 	}
 
@@ -231,10 +306,11 @@
 		if (opens === 'fullscreen') enter();
 		else stopButton?.focus({ preventScroll: true });
 		try {
-			const { tile, kit } = await host.load(pointer, { pinned: pin });
+			const { tile, kit } = await host.load(pointer, { pinned: !!atproto || pin });
 			if (mine !== attempt || !shell || !box) return;
 			// The pointer names the record as it was posted. A record with another CID was
 			// published again since: with other content, or with the same.
+			if (atproto && !pinnedTile(pointer, tile)) return void stop(tileProblem('record-changed'));
 			changed = Boolean(pointer.cid && tile.cid && tile.cid !== pointer.cid);
 			const sizing = tile.manifest?.sizing;
 			if (opens !== 'fullscreen') {
@@ -257,7 +333,31 @@
 		const place = box!;
 		const sizing = tile.manifest?.sizing;
 		const first = tileStartSize(sizing, place.clientWidth, limitsNow());
-		const frame = tile.renderContent(first.height, { refuse: kit.refusable });
+		const events = new AbortController();
+		const { signal } = events;
+		const owner = host;
+		// Close even if setup throws before all the guards are installed.
+		const close = () => {
+			updateContext = undefined;
+			events.abort();
+			owner.closing(tile.close());
+		};
+		end = close;
+		if (atproto) {
+			updateContext = attachAtproto(
+				tile,
+				pointer.did,
+				atproto,
+				signal,
+				confirmWrite,
+				() => void stop(tileProblem('timeout'))
+			);
+		}
+		const frame = tile.renderContent(first.height, {
+			refuse: kit.refusable,
+			...(owner.network && { credentialless: true, sandbox: 'allow-scripts allow-same-origin' })
+		});
+		if (owner.network) frame.referrerPolicy = 'no-referrer';
 		tileName = manifestName(tile.manifest?.name);
 		frame.title = tileName || 'Mini-app';
 		place.append(frame);
@@ -273,14 +373,16 @@
 		});
 		// A link out of a tile is a request: refused unless the user has just acted in the
 		// tile, and opened only from a prompt that shows the whole address.
-		const links = kit.tileLinks(tile, {
-			frame,
-			open: kit.linkPrompt(prompts!, {
-				label: 'This mini-app wants to open',
-				dismiss: 'Cancel',
-				maxShown: 8192
-			})
-		});
+		const links = host.network
+			? undefined
+			: kit.tileLinks(tile, {
+					frame,
+					open: kit.linkPrompt(prompts!, {
+						label: 'This mini-app wants to open',
+						dismiss: 'Cancel',
+						maxShown: 8192
+					})
+				});
 		// In a post the tile takes no input until it is picked, so that a wheel or a finger
 		// crossing it scrolls the page; over the page there is nothing else to scroll.
 		let picking: ReturnType<TileToolkit['engage']> | undefined;
@@ -314,8 +416,6 @@
 			enterLabel: `Use the keyboard in ${name}`
 		});
 
-		const events = new AbortController();
-		const { signal } = events;
 		tile.addEventListener('load', () => (loading = false), { signal });
 		tile.addEventListener(
 			'error',
@@ -323,7 +423,7 @@
 				const { error, reason, stage } = event as Partial<TileErrorEvent & TileLoadErrorEvent>;
 				// Seen in Chromium when a tile starts just after others were closed: its worker is
 				// refused once, and a second start goes through. So it is tried once more.
-				if (!again && (reason === 'worker' || reason === 'frame')) {
+				if (!host.network && !again && (reason === 'worker' || reason === 'frame')) {
 					end?.();
 					end = undefined;
 					relimit = undefined;
@@ -415,20 +515,19 @@
 		document.addEventListener('visibilitychange', watch, { signal });
 
 		end = () => {
-			events.abort();
 			unwatch();
 			retheme = undefined;
 			clearTimeout(away);
 			seen.disconnect();
 			resized.disconnect();
 			sizer.stop();
-			links.stop();
+			links?.stop();
 			picking?.stop();
 			focusing?.stop();
 			undeclare?.();
 			scrolling?.stop();
 			// Removes the frame, unregisters the tile's worker and has its origin wiped.
-			host.closing(tile.close());
+			close();
 		};
 	}
 
@@ -444,7 +543,8 @@
 		end?.();
 		end = undefined;
 		relimit = undefined;
-		host.end(key);
+		(runningHost ?? host).end(key);
+		runningHost = undefined;
 		leave();
 		entry = undefined;
 		phase = 'idle';
@@ -453,6 +553,7 @@
 		const settled = tracked ? past.end({ keep: !unwind }) : Promise.resolve();
 		tracked = false;
 		if (!running) return settled;
+		if (message) onerror?.(message);
 		onstop?.();
 		if (refocus) void tick().then(() => playButton?.focus({ preventScroll: true }));
 		return settled;
@@ -530,6 +631,10 @@
 </script>
 
 <svelte:window {onpopstate} />
+
+{#if confirmation}
+	<TileConfirmation {...confirmation} />
+{/if}
 
 {#snippet credit(lead: string, named = '')}
 	<span class="flex min-w-12 items-center gap-1.5">

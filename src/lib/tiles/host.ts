@@ -2,6 +2,7 @@ import type { Tile, TileMothership } from '@dasl/tile-loader';
 import type { TilePointer } from './pointer.js';
 import { tileHistory } from './history.js';
 import { TileRuns } from './runs.js';
+import { checkTileNetwork, type TileNetwork } from './network.js';
 
 /** DASL's public loading server, the loader's own default. */
 export const DEFAULT_TILE_LOAD_DOMAIN = 'load.webtil.es';
@@ -12,6 +13,10 @@ export type TileHostOptions = {
 	 * 443. It serves the sandbox every tile runs in, so it is trusted with that.
 	 */
 	loadDomain?: string;
+	/** Require a dedicated restricted runtime for every load. Omit for ordinary playback. */
+	network?: TileNetwork;
+	/** Required for `none`: check independent network enforcement for this runtime and its frames. */
+	verifyIsolation?: (origin: string) => Promise<boolean>;
 	/** How many tiles run at once on the page. 2 unless given. */
 	maxRunning?: number;
 	/** How long a running tile may be scrolled out of view before it is stopped, in ms. 3000 unless given. */
@@ -48,6 +53,7 @@ export type TileToolkit = {
 /** What every tile player on a page shares: the loader, and the count of running tiles. */
 export type TileHost = {
 	readonly loadDomain: string;
+	readonly network?: TileNetwork;
 	readonly closeAfter: number;
 	readonly closeAfterHidden: number;
 	readonly scrollGuard: 'undo' | 'gate' | false;
@@ -96,6 +102,7 @@ export class TileHostError extends Error {
 
 export function createTileHost(options: TileHostOptions = {}): TileHost {
 	const loadDomain = options.loadDomain || DEFAULT_TILE_LOAD_DOMAIN;
+	const { network, verifyIsolation } = options;
 	const runs = new TileRuns<object>(options.maxRunning ?? 2);
 	const stops = new Map<object, (unwind: boolean) => Promise<void> | void>();
 	let booting: Promise<{ mothership: TileMothership; kit: TileToolkit }> | undefined;
@@ -137,10 +144,18 @@ export function createTileHost(options: TileHostOptions = {}): TileHost {
 
 	return {
 		loadDomain,
+		network,
 		closeAfter: options.closeAfter ?? 3000,
 		closeAfterHidden: options.closeAfterHidden ?? 30_000,
 		scrollGuard: options.scrollGuard ?? 'undo',
 		async load(pointer, { pinned = true } = {}) {
+			if (network !== undefined) {
+				try {
+					await checkTileNetwork(loadDomain, network, verifyIsolation);
+				} catch {
+					throw new TileHostError('isolation');
+				}
+			}
 			const { mothership, kit } = await boot();
 			const tile = await mothership.loadTile(
 				pointer.uri,
