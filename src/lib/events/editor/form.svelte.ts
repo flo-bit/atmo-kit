@@ -30,6 +30,10 @@ export function eventForm(initial: EventFormValues) {
 			loaded = copyValues(next);
 			Object.assign(values, copyValues(next));
 		},
+		/** Makes these the loaded values, such as once they are saved. The values stay as they are. */
+		rebase(next: EventFormValues) {
+			loaded = copyValues(next);
+		},
 		/**
 		 * Changes some fields and leaves the loaded values as they are. The editor's visibility is
 		 * also a bound prop, so it is set with the editor's `setVisibility`, not here.

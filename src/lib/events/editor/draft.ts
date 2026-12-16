@@ -94,7 +94,8 @@ export function fingerprint(value: unknown): string {
  * The version of an event's saved content, its cover image included. Counts and other data the
  * page adds to the record do not change it.
  */
-export function recordVersion(record: FlatEventRecord): string {
+export function recordVersion(saved: FlatEventRecord | Record<string, unknown>): string {
+	const record = saved as Partial<FlatEventRecord>;
 	const { name, description, startsAt, endsAt, timezone, mode, status, theme, uris } = record;
 	const { locations, media, preferences } = record;
 	return fingerprint([
@@ -316,6 +317,11 @@ export function writeEventDraft(
 	} catch {
 		return false;
 	}
+}
+
+/** The version of the draft stored under `key` as it is now, or null when there is none. */
+export function storedDraftRev(key: string, options: Options = {}): string | null {
+	return readEventDraft(key, options)?.rev ?? null;
 }
 
 /**

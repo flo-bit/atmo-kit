@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { page } from 'vitest/browser';
+import { page, userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-svelte';
 import EventEditor from '../../lib/events/EventEditor.svelte';
 import { EVENT_DRAFT_PREFIX } from '../../lib/events/editor/draft.js';
@@ -157,20 +157,6 @@ describe('local drafts in the event editor', () => {
 		// An edit after the save is unsaved again.
 		await title().fill('Louder still');
 		await expect.poll(() => stored()[0]?.patch.name).toBe('Louder still');
-	});
-
-	it('keeps an edit made while the save was on its way', async () => {
-		const { adapter } = open();
-		let finish: (result: { uri: string }) => void = () => {};
-		adapter.putRecord.mockImplementationOnce(() => new Promise((done) => (finish = done)));
-		await title().fill('Saved title');
-		await save().click();
-		await expect.poll(() => adapter.putRecord.mock.calls.length).toBe(1);
-		await title().fill('Typed after');
-		finish({ uri: event.uri });
-		await expect.poll(() => adapter.onSaved.mock.calls.length).toBe(1);
-		await wait();
-		expect(stored()[0]?.patch.name).toBe('Typed after');
 	});
 
 	it('clears the draft after a delete', async () => {
@@ -532,5 +518,299 @@ describe('local drafts in the event editor', () => {
 				screen.container.querySelector('[data-placeholder]')?.getAttribute('data-placeholder')
 			)
 			.toContain('#hashtags');
+	});
+
+	describe('while a save is on its way', () => {
+		const svg = () =>
+			new File(['<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"></svg>'], 'c.svg', {
+				type: 'image/svg+xml'
+			});
+
+		it('takes no edits, through the upload, the write and onSaved, and none from a dialog', async () => {
+			const { adapter, screen } = openNew({
+				prefill: {
+					name: 'With a cover',
+					startsAt: '2099-10-24T18:30:00.000Z',
+					thumbnailFile: svg()
+				}
+			});
+			const blob = { $type: 'blob' as const, ref: { $link: 'b' }, mimeType: 'image/png', size: 1 };
+			let uploaded: (ref: typeof blob) => void = () => {};
+			let written: (result: { uri: string }) => void = () => {};
+			let navigated: () => void = () => {};
+			adapter.uploadBlob.mockImplementationOnce(() => new Promise((done) => (uploaded = done)));
+			adapter.putRecord.mockImplementationOnce(() => new Promise((done) => (written = done)));
+			adapter.notifyUpdate.mockImplementationOnce(
+				() => new Promise<void>((done) => (navigated = done))
+			);
+			await title().fill('Submitted title');
+			// A dialog opened before the save, as a theme or location dialog would be.
+			await page
+				.getByRole('button', { name: /Minimal|Theme/ })
+				.first()
+				.click();
+			const form = screen.container.querySelector('form')!;
+			const untouchable = async () => {
+				expect(form.inert).toBe(true);
+				expect(form.getAttribute('aria-busy')).toBe('true');
+				await expect(title().click({ timeout: 300 })).rejects.toThrow();
+				(title().element() as HTMLElement).focus();
+				await userEvent.keyboard('typed during the save');
+				expect(titleText()).toBe('Submitted title');
+			};
+			// Submitting while the dialog is open, by the form itself.
+			form.requestSubmit();
+			await expect.poll(() => adapter.uploadBlob.mock.calls.length).toBe(1);
+			await untouchable();
+			// A portalled control, still open, changes nothing either.
+			const swatch = document.querySelector<HTMLButtonElement>(
+				'[role=dialog] button[aria-pressed=false]'
+			);
+			swatch?.click();
+			uploaded(blob);
+			await expect.poll(() => adapter.putRecord.mock.calls.length).toBe(1);
+			await untouchable();
+			written({ uri: event.uri });
+			await expect.poll(() => adapter.notifyUpdate.mock.calls.length).toBe(1);
+			await untouchable();
+			navigated();
+			await expect.poll(() => adapter.onSaved.mock.calls.length).toBe(1);
+			expect(form.inert).toBe(false);
+			expect(adapter.putRecord.mock.calls[0][0].record.theme).toEqual(
+				expect.objectContaining({ accentColor: 'pink' })
+			);
+			await wait();
+			expect(draftKeys()).toEqual([]);
+		});
+
+		it('takes edits again after a failed save, with the draft intact', async () => {
+			vi.spyOn(console, 'error').mockImplementation(() => {});
+			const { adapter, screen } = open();
+			let fail: (e: Error) => void = () => {};
+			adapter.putRecord.mockImplementationOnce(() => new Promise((_, no) => (fail = no)));
+			await title().fill('A louder dinner');
+			await save().click();
+			await expect.poll(() => adapter.putRecord.mock.calls.length).toBe(1);
+			expect(screen.container.querySelector('form')!.inert).toBe(true);
+			fail(new Error('offline'));
+			await expect.element(page.getByRole('alert')).toBeVisible();
+			expect(screen.container.querySelector('form')!.inert).toBe(false);
+			expect(stored()[0].patch.name).toBe('A louder dinner');
+			await title().fill('An even louder dinner');
+			await expect.poll(() => stored()[0]?.patch.name).toBe('An even louder dinner');
+		});
+
+		it('continues from what was saved when the page stays: undo is to it, not to before', async () => {
+			const { adapter } = open();
+			await title().fill('Saved B');
+			await save().click();
+			await expect.poll(() => adapter.onSaved.mock.calls.length).toBe(1);
+			await wait();
+			expect(draftKeys()).toEqual([]);
+			// Typing the old name again is a change against what was saved.
+			await title().fill(event.name);
+			await expect.poll(() => stored()[0]?.patch).toEqual({ name: event.name });
+			// Back to what was saved: nothing is unsaved.
+			await title().fill('Saved B');
+			await expect.poll(draftKeys).toEqual([]);
+			// A second save writes only what changed since the first.
+			await about().fill('Second words.');
+			await save().click();
+			await expect.poll(() => adapter.onSaved.mock.calls.length).toBe(2);
+			expect(adapter.putRecord.mock.calls[1][0].record).toMatchObject({
+				name: 'Saved B',
+				description: 'Second words.'
+			});
+			await wait();
+			expect(draftKeys()).toEqual([]);
+		});
+
+		it('keeps the opt-out editor open while it saves', async () => {
+			const { adapter, screen } = open({ draftKey: undefined });
+			let written: (result: { uri: string }) => void = () => {};
+			adapter.putRecord.mockImplementationOnce(() => new Promise((done) => (written = done)));
+			await save().click();
+			await expect.poll(() => adapter.putRecord.mock.calls.length).toBe(1);
+			expect(screen.container.querySelector('form')!.inert).toBe(false);
+			await title().fill('Typed after');
+			written({ uri: event.uri });
+			await expect.poll(() => adapter.onSaved.mock.calls.length).toBe(1);
+			expect(adapter.putRecord.mock.calls[0][0].record.name).toBe(event.name);
+		});
+	});
+
+	describe('a restore waiting on the page', () => {
+		const offerPublicOnPrivate = async (props: Props = {}) => {
+			const first = openNew({ visibilityOptions: all });
+			await title().fill('Public draft');
+			await expect.poll(() => stored()[0]?.audience).toBe('public');
+			const before = localStorage.getItem(draftKeys()[0]);
+			await first.screen.unmount();
+			let answer: (ok: boolean) => void = () => {};
+			const confirmVisibility = vi.fn(() => new Promise<boolean>((done) => (answer = done)));
+			const opened = openNew({
+				visibilityOptions: all,
+				visibility: 'private',
+				confirmVisibility,
+				...props
+			});
+			await expect.element(offerLine()).toBeVisible();
+			return { ...opened, before, answer: (ok: boolean) => answer(ok), confirmVisibility };
+		};
+
+		it('takes no edits while the page asks, and a late yes after Discard changes nothing', async () => {
+			const { screen, answer, adapter } = await offerPublicOnPrivate();
+			await title().fill('Private work');
+			await restore().click();
+			const form = screen.container.querySelector('form')!;
+			await expect.poll(() => form.inert).toBe(true);
+			// The offer's own buttons are in the form, so Discard can't be pressed now either; the
+			// page cancelling its dialog is the way out. A Discard from a script still has to be safe.
+			(discard().element() as HTMLButtonElement).click();
+			answer(true);
+			await wait(100);
+			await expect.element(radio('Private')).toHaveAttribute('aria-checked', 'true');
+			await expect.element(title()).toHaveTextContent('Private work');
+			// Whatever is stored, it is not the private work under Public.
+			for (const draft of stored())
+				expect(draft.audience === 'public' && draft.patch.name === 'Private work').toBe(false);
+			expect(adapter.putRecord).not.toHaveBeenCalled();
+		});
+
+		it('ignores a yes for a choice that was taken away meanwhile', async () => {
+			const { screen, answer } = await offerPublicOnPrivate();
+			await restore().click();
+			await screen.rerender({
+				visibilityOptions: [{ value: 'public', unavailable: 'Not now.' }, 'unlisted', 'private']
+			});
+			answer(true);
+			await wait(100);
+			await expect.element(radio('Private')).toHaveAttribute('aria-checked', 'true');
+			expect(titleText()).toBe('');
+			expect(page.getByText('Public draft').query()).toBeNull();
+		});
+
+		it('ignores a yes once the page set another visibility itself', async () => {
+			const { screen, answer } = await offerPublicOnPrivate();
+			await restore().click();
+			await screen.rerender({ visibility: 'unlisted' });
+			answer(true);
+			await wait(100);
+			await expect.element(radio('Unlisted')).toHaveAttribute('aria-checked', 'true');
+			expect(titleText()).toBe('');
+		});
+
+		it('ignores a yes once the key changed', async () => {
+			const { screen, answer, before } = await offerPublicOnPrivate();
+			await restore().click();
+			await screen.rerender({ draftKey: `${account}:elsewhere` });
+			answer(true);
+			await wait(100);
+			await expect.element(radio('Private')).toHaveAttribute('aria-checked', 'true');
+			expect(titleText()).toBe('');
+			expect(localStorage.getItem(draftKeys()[0])).toBe(before);
+		});
+
+		it('lets a later switch choice supersede an earlier one still being asked', async () => {
+			const answers: Array<(ok: boolean) => void> = [];
+			const confirmVisibility = () => new Promise<boolean>((done) => answers.push(done));
+			openNew({ visibilityOptions: all, confirmVisibility });
+			await radio('Private').click();
+			await radio('Unlisted').click();
+			answers[1](true);
+			await expect.element(radio('Unlisted')).toHaveAttribute('aria-checked', 'true');
+			answers[0](true);
+			await wait(100);
+			await expect.element(radio('Unlisted')).toHaveAttribute('aria-checked', 'true');
+		});
+	});
+
+	describe('other tabs and storage', () => {
+		it('does not remove a newer draft another tab wrote when the event is deleted', async () => {
+			const { adapter } = open();
+			await title().fill('This tab');
+			await expect.poll(() => draftKeys().length).toBe(1);
+			const key = draftKeys()[0];
+			localStorage.setItem(
+				key,
+				JSON.stringify({ ...stored()[0], rev: 'other-tab', patch: { name: 'Other tab' } })
+			);
+			await page.getByRole('button', { name: 'Delete event', exact: true }).click();
+			await page.getByRole('button', { name: 'Delete', exact: true }).click();
+			await expect.poll(() => adapter.onDeleted.mock.calls.length).toBe(1);
+			expect(stored()[0].patch.name).toBe('Other tab');
+		});
+
+		it('removes nothing after the key changed, not even its own draft', async () => {
+			const { screen } = open();
+			await title().fill('Under the first key');
+			await expect.poll(() => draftKeys().length).toBe(1);
+			await screen.rerender({ draftKey: `${account}:other` });
+			// Typed back to what it loaded, which would remove the draft while attached.
+			await title().fill(event.name);
+			await wait();
+			expect(stored()[0]?.patch.name).toBe('Under the first key');
+		});
+
+		it('asks before leaving when its stored draft was cleared or replaced', async () => {
+			const leave = () => {
+				const unload = new Event('beforeunload', { cancelable: true });
+				window.dispatchEvent(unload);
+				return unload.defaultPrevented;
+			};
+			open();
+			await title().fill('Stored');
+			await expect.poll(() => draftKeys().length).toBe(1);
+			expect(leave()).toBe(false);
+			const key = draftKeys()[0];
+			const mine = localStorage.getItem(key)!;
+			localStorage.clear();
+			expect(leave()).toBe(true);
+			localStorage.setItem(key, JSON.stringify({ ...JSON.parse(mine), rev: 'other-tab' }));
+			expect(leave()).toBe(true);
+			localStorage.setItem(key, mine);
+			expect(leave()).toBe(false);
+		});
+	});
+
+	describe('a restored import undone', () => {
+		const prefill = {
+			name: 'Secret meetup',
+			additionalData: { source: 'https://example.com/secret', rsvpPolicy: 'invite-only' }
+		};
+
+		it('drops the import extras from the draft and from the saved record', async () => {
+			const options = { visibilityOptions: all, visibility: 'private' as const };
+			const first = openNew({ ...options, prefill });
+			await about().fill('Edited import.');
+			await expect.poll(() => stored()[0]?.additionalData).toEqual(prefill.additionalData);
+			await first.screen.unmount();
+
+			const { adapter } = openNew(options);
+			await expect.element(title()).toHaveTextContent('Secret meetup');
+			// Undone by hand, back to a blank form.
+			await title().fill('');
+			await about().fill('');
+			await expect.poll(draftKeys).toEqual([]);
+			await radio('Public').click();
+			await title().fill('Something else');
+			await expect.poll(() => stored()[0]?.patch.name).toBe('Something else');
+			expect(stored()[0].additionalData).toBeUndefined();
+			expect(stored()[0].base).toBeNull();
+			await publish().click();
+			await expect.poll(() => adapter.putRecord.mock.calls.length).toBe(1);
+			expect(adapter.putRecord.mock.calls[0][0].record.additionalData).toBeUndefined();
+		});
+
+		it("keeps a prefill's extras without drafts, as before", async () => {
+			const { adapter } = openNew({ draftKey: undefined, prefill });
+			await title().fill('');
+			await title().fill('Something else');
+			await publish().click();
+			await expect.poll(() => adapter.putRecord.mock.calls.length).toBe(1);
+			expect(adapter.putRecord.mock.calls[0][0].record.additionalData).toEqual(
+				prefill.additionalData
+			);
+		});
 	});
 });

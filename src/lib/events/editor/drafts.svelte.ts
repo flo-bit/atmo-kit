@@ -6,6 +6,7 @@ import {
 	draftRev,
 	readEventDraft,
 	removeEventDraft,
+	storedDraftRev,
 	toDraftPatch,
 	writeEventDraft,
 	type DraftStorage,
@@ -25,6 +26,9 @@ function withoutVisibility(values: EventFormValues): Partial<EventFormValues> {
  * audience, keeps the form's changes stored while they are unsaved, and removes them once they
  * are saved, undone or discarded. Without a key it stores nothing and only says whether leaving
  * the page would lose something.
+ *
+ * The baseline is what the form loaded until a save goes through, and what that save wrote
+ * after it: what was saved is not unsaved again, and Discard and undo go back to it.
  */
 export function eventDrafts(
 	form: EventForm,
@@ -34,10 +38,10 @@ export function eventDrafts(
 		/** The version of the event the form loaded; null for a new event. */
 		base: string | null;
 		/**
-		 * What the stored patch is taken against: the loaded values, or a blank form when the
-		 * loaded values came from an import, so that a draft of an import holds all of it.
+		 * A new event's blank values. A new event's draft is taken against them when its loaded
+		 * values came from an import, or were saved since, so that the draft holds all of it.
 		 */
-		reference: () => EventFormValues;
+		blank: EventFormValues;
 		/** The form was opened with imported values that nothing has saved yet. */
 		imported: boolean;
 		/** The import's extras, kept with the draft. */
@@ -49,6 +53,7 @@ export function eventDrafts(
 ) {
 	const { key } = options;
 	const storage = options.storage === undefined ? {} : { storage: options.storage };
+	const isNew = options.base === null;
 	let active = $state(key !== null);
 	/** A stored draft from another audience, shown only as an offer until it is answered. */
 	let offer = $state.raw<EventDraft | null>(null);
@@ -56,7 +61,7 @@ export function eventDrafts(
 	/** The restored draft had a picked image, which the host has not added again yet. */
 	let readd = $state(false);
 	let answering = $state(false);
-	/** The values of the last successful save. */
+	/** The values of the last save that went through. */
 	let saved = $state.raw<EventFormValues | null>(null);
 	/** The last sync stored the form as it is. */
 	let stored = $state(false);
@@ -65,26 +70,49 @@ export function eventDrafts(
 	let gone = $state(false);
 	/** The rev of the stored draft this editor wrote or restored: the only one it removes. */
 	let ownRev: string | null = null;
+	/** The record version of the baseline: as opened, or as last saved. */
+	let loadedBase = options.base;
+	/** The record version the current changes were made to. */
 	let base = options.base;
 
+	const baseline = () => saved ?? form.loaded;
+	/** The fields changed against the baseline, but the visibility, which is the page's choice. */
+	const edits = () =>
+		changedFields(baseline(), form.values).filter((field) => field !== 'visibility');
+
+	/** Removes this editor's own draft, if it is still the stored one, and never once detached. */
 	function forget() {
-		if (key && ownRev) removeEventDraft(key, ownRev, storage);
+		if (key && ownRev && active) removeEventDraft(key, ownRev, storage);
 		ownRev = null;
+	}
+
+	/**
+	 * Nothing unsaved: no stored draft, no notice, and none of a restored draft's version or
+	 * extras, so they don't come back with the next edit.
+	 */
+	function settle() {
+		forget();
+		stored = false;
+		notice = null;
+		readd = false;
+		base = loadedBase;
+		additionalData = options.additionalData;
 	}
 
 	/** Puts a draft onto the loaded values, leaving the visibility as it is. */
 	function restore(draft: EventDraft) {
-		const { values, readd: missing } = applyDraftPatch(form.loaded, draft.patch);
+		const { values, readd: missing } = applyDraftPatch(baseline(), draft.patch);
 		form.apply(withoutVisibility(values));
 		readd = missing;
 		ownRev = draft.rev;
 		base = draft.base;
 		if (draft.additionalData) additionalData = draft.additionalData;
-		const differs = changedFields(form.loaded, form.snapshot()).some((f) => f !== 'visibility');
-		notice = differs || missing ? { stale: draft.base !== options.base } : null;
+		notice = edits().length > 0 || missing ? { stale: draft.base !== options.base } : null;
 	}
 
 	return {
+		/** Drafts are kept for this editor: the page passed a key. */
+		enabled: key !== null,
 		get offer() {
 			return offer;
 		},
@@ -116,93 +144,106 @@ export function eventDrafts(
 		sync() {
 			if (!active || offer) return;
 			const values = form.snapshot();
-			const audience = options.audience();
-			if (readd && values.cover.kind !== form.loaded.cover.kind) readd = false;
-			// Against the last save, once there was one: what it saved is no longer unsaved.
-			const since = saved ? changedFields(saved, values) : form.changed;
-			const edited = since.some((field) => field !== 'visibility') || readd;
-			if (!edited) {
-				forget();
-				stored = false;
-				notice = null;
-				return;
-			}
-			const patch = toDraftPatch(values, options.reference());
+			if (readd && values.cover.kind !== baseline().cover.kind) readd = false;
+			if (edits().length === 0 && !readd) return settle();
+			// A new event's slot opens blank, so its draft holds all of an import or of what was
+			// saved. An existing event's holds what differs from the baseline, so it never carries a
+			// saved field back over a later change made elsewhere.
+			const reference = isNew
+				? options.imported || saved
+					? options.blank
+					: form.loaded
+				: baseline();
+			const patch = toDraftPatch(values, reference);
 			if (readd) patch.cover = { kind: 'file' };
 			// A new version each time, so no other tab holds this one and removes it.
 			const rev = draftRev();
 			stored = writeEventDraft(
 				key!,
-				{ rev, audience, base, patch, ...(additionalData ? { additionalData } : {}) },
+				{
+					rev,
+					audience: options.audience(),
+					base,
+					patch,
+					...(additionalData ? { additionalData } : {})
+				},
 				storage
 			);
 			if (stored) ownRev = rev;
 		},
 		/**
-		 * Restores the offered draft once the visibility is its audience. `choose` asks for the
-		 * switch, the page's way; declined, the form and the offer stay as they are.
+		 * Restores the offered draft. `ask` asks for its visibility the page's way, and is true only
+		 * when that choice still stands and can be made now. Only then, and only when this is still
+		 * the same offer on the same attached editor under the same visibility, does anything
+		 * change: first the visibility, through `choose`, then the form. Declined or superseded,
+		 * the form and the offer stay as they are.
 		 */
-		async restoreOffer(choose: (next: Visibility) => boolean | Promise<boolean>) {
+		async restoreOffer(
+			ask: (next: Visibility) => Promise<boolean>,
+			choose: (next: Visibility) => void
+		) {
 			const draft = offer;
-			if (!draft || answering) return;
+			if (!draft || answering || !active) return;
+			const from = options.audience();
 			answering = true;
 			let agreed = false;
 			try {
-				agreed = await choose(draft.audience);
+				agreed = await ask(draft.audience);
 			} catch {
 				// As if declined.
 			} finally {
 				answering = false;
 			}
-			if (!agreed || offer !== draft || options.audience() !== draft.audience) return;
+			if (!agreed || !active || offer !== draft || options.audience() !== from) return;
 			offer = null;
+			choose(draft.audience);
 			restore(draft);
 		},
 		discardOffer() {
-			if (key && offer) removeEventDraft(key, offer.rev, storage);
+			if (key && offer && active) removeEventDraft(key, offer.rev, storage);
 			offer = null;
 		},
-		/** Back to the loaded values, visibility aside, and the stored draft goes. */
+		/** Back to the baseline, visibility aside, and this editor's stored draft goes. */
 		discard() {
-			form.apply(withoutVisibility(form.loaded));
-			forget();
-			notice = null;
-			readd = false;
-			base = options.base;
-			additionalData = options.additionalData;
+			form.apply(withoutVisibility(baseline()));
+			settle();
 		},
-		/** A save of these values went through. */
-		saved(values: EventFormValues) {
+		/**
+		 * A save of `values` went through and wrote a record of version `version`. The editor
+		 * takes no edits while it saves with drafts on, so the form still shows these values.
+		 */
+		saved(values: EventFormValues, version: string | null) {
 			saved = values;
-			notice = null;
-			readd = false;
-			// Edits made while it was saving are still unsaved, and stay stored.
-			if (changedFields(values, form.snapshot()).length === 0) forget();
+			// The next save compares against what this one wrote, not what the form opened with,
+			// so it does not write this save's fields again over a later change made elsewhere.
+			if (key) form.rebase(values);
+			loadedBase = isNew ? null : version;
+			settle();
 		},
 		deleted() {
-			if (key) removeEventDraft(key, undefined, storage);
-			ownRev = null;
+			forget();
 			active = false;
 			gone = true;
 			offer = null;
 			notice = null;
+			readd = false;
 		},
 		/** The page changed the key: nothing more is read, written or removed. */
 		detach() {
 			active = false;
 			offer = null;
 			notice = null;
+			readd = false;
 		},
 		/** Leaving the page now would lose changes that no stored draft holds. */
 		get unprotected() {
 			if (gone) return false;
-			const values = form.values;
 			// The visibility alone is a choice, not something typed, and the page knows it.
-			const since = saved ? changedFields(saved, values) : form.changed;
-			const pending =
-				since.some((field) => field !== 'visibility') || (!saved && options.imported) || readd;
+			const pending = edits().length > 0 || (!saved && options.imported) || readd;
 			if (!pending) return false;
-			return !(active && !offer && stored && values.cover.kind !== 'file');
+			if (!active || offer || !stored || !ownRev || form.values.cover.kind === 'file') return true;
+			// Storage can be cleared, or the draft replaced by another tab, since it was written.
+			return storedDraftRev(key!, storage) !== ownRev;
 		}
 	};
 }
