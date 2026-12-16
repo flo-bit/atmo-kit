@@ -152,7 +152,9 @@ test.describe('sticker book on a phone', () => {
 				touchPoints: type === 'touchEnd' ? [] : [{ x, y, id: 1 }]
 			});
 		type Point = { x: number; y: number };
-		async function swipe(from: Point, to: Point, hold = 0) {
+		// `hold` keeps the finger down before it moves, as for a long press. `rest` keeps it
+		// still at the end before it lifts, which makes the gesture a drag and not a flick.
+		async function swipe(from: Point, to: Point, hold = 0, rest = 0) {
 			await touch('touchStart', from.x, from.y);
 			if (hold) await page.waitForTimeout(hold);
 			for (let i = 1; i <= 12; i++) {
@@ -163,6 +165,7 @@ test.describe('sticker book on a phone', () => {
 				);
 				await page.waitForTimeout(16);
 			}
+			if (rest) await page.waitForTimeout(rest);
 			await touch('touchEnd');
 		}
 		const middle = async (selector: string, nth = 0) => {
@@ -286,8 +289,12 @@ test.describe('sticker book on a phone', () => {
 		await swipe(spot, { x: spot.x - 200, y: spot.y });
 		await expect.poll(open).toBe('1');
 		await expect(page.locator('.stage')).not.toHaveAttribute('data-turning');
+		// Back by a drag that comes to rest before the finger lifts. The turn above was a flick,
+		// and the browser itself drops a tap that follows a flick within about 300ms, on any
+		// page: a finger landing on a fling stops the fling and is not a click. The tap on
+		// "Viewing" below must not depend on how long this turn took, so it follows a drag.
 		spot = await blank();
-		await swipe(spot, { x: spot.x + 200, y: spot.y });
+		await swipe(spot, { x: spot.x + 200, y: spot.y }, 0, 150);
 		await expect.poll(open).toBe('0');
 		await expect(page.locator('.stage')).not.toHaveAttribute('data-turning');
 		expect(await scrolled()).toBe(0);

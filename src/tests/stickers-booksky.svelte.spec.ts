@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { page } from 'vitest/browser';
+import { page, userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-svelte';
 import { BookskySticker } from '../lib/stickers.js';
 import { readBookskyLook, type BookskyLook } from '../lib/stickers-data.js';
@@ -211,7 +211,16 @@ it('requests the clean image only on hover, focus or touch and gives the canvas 
 	try {
 		const link = document.createElement('a');
 		link.href = '#apple';
+		// Away from the corner the real pointer is parked in, wherever the page has put it.
+		link.style.cssText = 'position:fixed;left:120px;top:120px;width:96px;height:96px';
 		document.body.append(link);
+		// The sticker asks the browser whether it is hovered before it gives its canvas back,
+		// and the pointer of this browser is wherever the test file before this one left it.
+		// So hover and leave with that pointer, not with events that it would contradict.
+		const left = () =>
+			new Promise((resolve) => link.addEventListener('pointerleave', resolve, { once: true }));
+		await userEvent.unhover(link);
+		expect(link.matches(':hover')).toBe(false);
 		await render(BookskySticker, {
 			target: link,
 			props: { preview: finished, image: clean, look: lookOf({ edge: 'white' }), alt: 'Apple' }
@@ -223,7 +232,8 @@ it('requests the clean image only on hover, focus or touch and gives the canvas 
 		expect(link.querySelector('canvas')).toBeNull();
 		expect(preview.element().getAttribute('src')).toBe(finished);
 
-		fire(link, 'pointerenter');
+		await userEvent.hover(link);
+		expect(link.matches(':hover')).toBe(true);
 		await expect.poll(layer).not.toBeNull();
 		expect(cleanImage()?.getAttribute('src')).toBe(clean);
 		expect(cleanImage()?.getAttribute('aria-hidden')).toBe('true');
@@ -234,7 +244,15 @@ it('requests the clean image only on hover, focus or touch and gives the canvas 
 		expect(getComputedStyle(cleanImage()!).pointerEvents).toBe('none');
 		expect(getComputedStyle(layer()!).pointerEvents).toBe('none');
 
+		// While the pointer is still on it, a stray leave does not take the canvas away.
 		fire(link, 'pointerleave');
+		vi.advanceTimersByTime(800);
+		await Promise.resolve();
+		expect(link.querySelector('canvas')).not.toBeNull();
+		const gone = left();
+		await userEvent.unhover(link);
+		await gone;
+		expect(link.matches(':hover')).toBe(false);
 		vi.advanceTimersByTime(800);
 		await expect.poll(() => link.querySelector('canvas')).toBeNull();
 		expect(cleanImage()).toBeNull();
