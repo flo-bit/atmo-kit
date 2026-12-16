@@ -267,6 +267,25 @@ describe('the record saved from values', () => {
 		expect(saved).not.toHaveProperty('uris');
 	});
 
+	it('saves a cleared description as none, without the facets that pointed into it', async () => {
+		const facets = [
+			{
+				index: { byteStart: 0, byteEnd: 7 },
+				features: [{ $type: 'app.bsky.richtext.facet#tag', tag: 'webdev' }]
+			}
+		];
+		const eventData = { ...record, description: '#webdev tonight', facets };
+		expect(await save({ ...load(eventData), name: 'Renamed' }, eventData)).toMatchObject({
+			description: '#webdev tonight',
+			facets
+		});
+		for (const description of ['', '  \n ']) {
+			const saved = await save({ ...load(eventData), description }, eventData);
+			expect(saved).not.toHaveProperty('description');
+			expect(saved).not.toHaveProperty('facets');
+		}
+	});
+
 	it('leaves the discovery preference alone when no choice was offered', async () => {
 		const values = { ...load(record), visibility: 'public' as const };
 		const saved = await valuesToRecord(values, {

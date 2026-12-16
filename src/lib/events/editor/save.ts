@@ -206,6 +206,10 @@ export async function buildEventRecord(args: {
 		const tokens = detectTokens(trimmedDescription);
 		const facets = await tokensToFacets(tokens, resolveHandle);
 		if (facets.length > 0) record.facets = facets;
+	} else {
+		// A cleared description is saved as none, and takes the facets that pointed into it along.
+		delete record.description;
+		delete record.facets;
 	}
 
 	if (endsAt) record.endsAt = datetimeLocalToISO(endsAt, timezone);

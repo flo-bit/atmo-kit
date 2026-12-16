@@ -129,4 +129,24 @@ describe('a save in the editor', () => {
 		expect(record).not.toHaveProperty('media');
 		expect(record.name).toBe('Renamed elsewhere');
 	});
+
+	it('saves no description once the host clears it', async () => {
+		const adapter = createAdapter();
+		render(EventEditor, {
+			eventData: { ...event, description: 'Bring #snacks', facets: [] },
+			actorDid: event.did,
+			rkey: event.rkey,
+			adapter,
+			viewer
+		});
+		const description = page.getByRole('textbox', { name: 'Event description' });
+		await expect.element(description).toHaveTextContent('Bring #snacks');
+		await description.fill('');
+		await page.getByRole('button', { name: 'Save Changes', exact: true }).click();
+		await expect.poll(() => adapter.putRecord.mock.calls.length).toBe(1);
+		const { record } = adapter.putRecord.mock.calls[0][0];
+		expect(record).not.toHaveProperty('description');
+		expect(record).not.toHaveProperty('facets');
+		expect(record.name).toBe(event.name);
+	});
 });
