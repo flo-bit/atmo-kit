@@ -149,4 +149,75 @@ describe('a save in the editor', () => {
 		expect(record).not.toHaveProperty('facets');
 		expect(record.name).toBe(event.name);
 	});
+
+	describe('against a record that became Unlisted while the editor was open', () => {
+		const refreshed = {
+			...event,
+			description: 'The address is 1 Main St.',
+			uris: [{ uri: 'https://example.com/door-code', name: 'Door code' }],
+			preferences: { showInDiscovery: false }
+		};
+		async function openThenRefresh() {
+			const adapter = createAdapter();
+			const props = { actorDid: event.did, rkey: event.rkey, adapter, viewer };
+			const screen = render(EventEditor, { ...props, eventData: event });
+			await expect.element(title()).toHaveTextContent(event.name);
+			await expect
+				.element(page.getByRole('radio', { name: 'Public', exact: true }))
+				.toHaveAttribute('aria-checked', 'true');
+			await screen.rerender({ ...props, eventData: refreshed });
+			return adapter;
+		}
+		async function saved(adapter: ReturnType<typeof createAdapter>) {
+			await page.getByRole('button', { name: 'Save Changes', exact: true }).click();
+			await expect.poll(() => adapter.putRecord.mock.calls.length).toBe(1);
+			return adapter.putRecord.mock.calls[0][0].record;
+		}
+
+		it('stays Unlisted, with its new description and links, when only the title is edited', async () => {
+			const adapter = await openThenRefresh();
+			await title().fill('Only the title');
+			expect(await saved(adapter)).toMatchObject({
+				name: 'Only the title',
+				description: refreshed.description,
+				uris: refreshed.uris,
+				preferences: { showInDiscovery: false }
+			});
+		});
+
+		it('stays Unlisted when the host switches away from Public and back', async () => {
+			const adapter = await openThenRefresh();
+			await page.getByRole('radio', { name: 'Unlisted', exact: true }).click();
+			await page.getByRole('radio', { name: 'Public', exact: true }).click();
+			await title().fill('Only the title');
+			// Back on the Public it loaded with, the form has no visibility change to write.
+			expect((await saved(adapter)).preferences).toEqual({ showInDiscovery: false });
+		});
+
+		it("is saved with the host's choice when they switch visibility", async () => {
+			const adapter = await openThenRefresh();
+			await page.getByRole('radio', { name: 'Unlisted', exact: true }).click();
+			expect((await saved(adapter)).preferences).toEqual({ showInDiscovery: false });
+		});
+	});
+
+	it("writes the host's switch to Public over a record that is Unlisted", async () => {
+		const adapter = createAdapter();
+		render(EventEditor, {
+			eventData: { ...event, preferences: { showInDiscovery: false } },
+			actorDid: event.did,
+			rkey: event.rkey,
+			adapter,
+			viewer
+		});
+		await expect
+			.element(page.getByRole('radio', { name: 'Unlisted', exact: true }))
+			.toHaveAttribute('aria-checked', 'true');
+		await page.getByRole('radio', { name: 'Public', exact: true }).click();
+		await page.getByRole('button', { name: 'Save Changes', exact: true }).click();
+		await expect.poll(() => adapter.putRecord.mock.calls.length).toBe(1);
+		expect(adapter.putRecord.mock.calls[0][0].record.preferences).toEqual({
+			showInDiscovery: true
+		});
+	});
 });

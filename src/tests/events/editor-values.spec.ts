@@ -413,15 +413,58 @@ describe('a save against a record that changed since the form loaded', () => {
 	});
 
 	it('takes the changed fields from the form and the others from the record', () => {
-		const values = { ...loaded, name: 'Mine', visibility: 'private' as const };
+		const values = { ...loaded, name: 'Mine' };
 		const merged = changesOnRecord(values, ['name'], refreshed, { timezone: 'UTC' });
-		expect(merged).toEqual({
-			...load(refreshed),
-			name: 'Mine',
-			// The page owns the visibility, so the form's always stands.
-			visibility: 'private'
-		});
+		expect(merged).toEqual({ ...load(refreshed), name: 'Mine' });
 		expect(merged.cover).toEqual({ kind: 'existing' });
+	});
+
+	describe('and its visibility', () => {
+		const unlisted = { ...refreshed, preferences: { showInDiscovery: false } };
+		const listed = { ...refreshed, preferences: { showInDiscovery: true } };
+
+		it('stays Unlisted, with the new description, when only the title is edited', async () => {
+			// The form loaded Public and still shows it; the record became Unlisted since.
+			expect(loaded.visibility).toBe('public');
+			const saved = await save({ ...loaded, name: 'Only the title' }, unlisted, loaded);
+			expect(saved).toMatchObject({
+				name: 'Only the title',
+				description: 'Now with @someone.example.com',
+				uris: refreshed.uris,
+				preferences: { showInDiscovery: false }
+			});
+		});
+
+		it("is the host's choice once they switch it", async () => {
+			const toUnlisted = await save({ ...loaded, visibility: 'unlisted' }, listed, loaded);
+			expect(toUnlisted.preferences).toEqual({ showInDiscovery: false });
+			const wasUnlisted = load(unlisted);
+			const toPublic = await save({ ...wasUnlisted, visibility: 'public' }, unlisted, wasUnlisted);
+			expect(toPublic.preferences).toEqual({ showInDiscovery: true });
+			// Switched to what the newer record says anyway: still the host's choice.
+			const agreed = await save({ ...loaded, visibility: 'unlisted' }, unlisted, loaded);
+			expect(agreed.preferences).toEqual({ showInDiscovery: false });
+		});
+
+		it('is never listed while the page keeps it Private, whatever the record says', async () => {
+			// Private from the start: the form loaded it and nothing changed.
+			const opened = load(listed, 'private');
+			expect((await save({ ...opened, name: 'Renamed' }, listed, opened)).preferences).toEqual({
+				showInDiscovery: false
+			});
+			// Private chosen in the editor, or set by the page after it loaded.
+			const chosen = await save({ ...loaded, visibility: 'private' }, listed, loaded);
+			expect(chosen.preferences).toEqual({ showInDiscovery: false });
+			// Back from Private to Public is a change, so it is written.
+			const back = await save({ ...opened, visibility: 'public' }, unlisted, opened);
+			expect(back.preferences).toEqual({ showInDiscovery: true });
+		});
+
+		it('keeps other preferences of the newer record', async () => {
+			const more = { ...unlisted, preferences: { showInDiscovery: false, other: 1 } };
+			const saved = await save({ ...loaded, name: 'Renamed' }, more as FlatEventRecord, loaded);
+			expect(saved.preferences).toEqual({ showInDiscovery: false, other: 1 });
+		});
 	});
 
 	it('gives an unchanged form the values it loaded when the record is the same', () => {

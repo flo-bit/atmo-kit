@@ -234,8 +234,13 @@ const WHEN = ['startsAt', 'endsAt', 'timezone'] as const;
  * from the form, over everything else as the record has it now. The record may be newer than the
  * one the form loaded, so a field the host did not touch is never written from the form.
  *
- * Two exceptions. The start, end and timezone are one moment, so when any of them changed all
- * three come from the form. And the page owns the visibility, so the form's value always stands.
+ * The start, end and timezone are one moment, so when any of them changed all three come from
+ * the form.
+ *
+ * Visibility follows the same rule for what the record can say: Public or Unlisted is written
+ * from the form only when the host changed it, and is otherwise the record's own. Private is not
+ * in the record. The page decides it through the editor's bound `visibility`, which the form
+ * mirrors, so a form on Private stays Private whatever the record says.
  */
 export function changesOnRecord(
 	values: EventFormValues,
@@ -246,7 +251,7 @@ export function changesOnRecord(
 		timezone: string;
 	}
 ): EventFormValues {
-	const fields = new Set<keyof EventFormValues>([...changed, 'visibility']);
+	const fields = new Set<keyof EventFormValues>(changed);
 	if (WHEN.some((field) => fields.has(field))) for (const field of WHEN) fields.add(field);
 	const current = recordToValues(record, { ...options, visibility: values.visibility });
 	return { ...current, ...Object.fromEntries([...fields].map((field) => [field, values[field]])) };
