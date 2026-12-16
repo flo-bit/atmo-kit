@@ -10,6 +10,7 @@ export type CatalogGroup = {
 		| '@atmo-dev/kit/articles'
 		| '@atmo-dev/kit/groups'
 		| '@atmo-dev/kit/plyr'
+		| '@atmo-dev/kit/stickers'
 		| '@atmo-dev/kit/streamplace'
 		| '@atmo-dev/kit/tangled'
 		| '@atmo-dev/kit/logos'
@@ -346,6 +347,49 @@ export const catalog: CatalogGroup[] = [
 				'PlyrCard',
 				'Tracks, albums, playlists and artist releases.',
 				'plyr/PlyrCard.svelte'
+			)
+		]
+	},
+	{
+		id: 'stickers',
+		title: 'Stickers',
+		entry: '@atmo-dev/kit/stickers',
+		guide: 'stickers.md',
+		components: [
+			component(
+				'Sticker',
+				'Artwork in one of twelve light-catching materials, with optional tilt and peel.',
+				'stickers/Sticker.svelte'
+			),
+			component(
+				'StickerMaterialPicker',
+				'Choose a material from swatches of the artwork itself.',
+				'stickers/StickerMaterialPicker.svelte'
+			),
+			component(
+				'BookskySticker',
+				'A Booksky collectible that catches the light on hover, focus or touch.',
+				'stickers/BookskySticker.svelte'
+			),
+			component(
+				'StickerPicker',
+				'Search and select stickers from app-provided sources.',
+				'stickers/StickerPicker.svelte'
+			),
+			component(
+				'StickerBook',
+				'A paper book of placed stickers with page turns, a pocket and owner editing.',
+				'stickers/StickerBook.svelte'
+			),
+			component(
+				'StickerPage',
+				'One 6 by 7 page of stickers at their recorded places.',
+				'stickers/StickerPage.svelte'
+			),
+			component(
+				'StickerPocket',
+				'A paper pocket of loose stickers that can be peeled out.',
+				'stickers/StickerPocket.svelte'
 			)
 		]
 	},

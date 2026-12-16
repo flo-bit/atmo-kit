@@ -106,6 +106,19 @@
 			"types": "./dist/logos-data.d.ts",
 			"default": "./dist/logos-data.js"
 		},
+		"./stickers": {
+			"types": "./dist/stickers.d.ts",
+			"svelte": "./dist/stickers.js",
+			"default": "./dist/stickers.js"
+		},
+		"./stickers-data": {
+			"types": "./dist/stickers-data.d.ts",
+			"default": "./dist/stickers-data.js"
+		},
+		"./stickers-render": {
+			"types": "./dist/stickers-render.d.ts",
+			"default": "./dist/stickers-render.js"
+		},
 		"./streamplace": {
 			"types": "./dist/streamplace.d.ts",
 			"svelte": "./dist/streamplace.js",
