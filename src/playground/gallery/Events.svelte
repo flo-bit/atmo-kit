@@ -33,6 +33,16 @@
 		ready = $state(false);
 	let currentTime = $state(0);
 	const adapter = createDemoAdapter((message) => (status = message));
+	const editingNew = page.url.searchParams.has('new');
+	const editorAdapter: typeof adapter = page.url.searchParams.has('fail')
+		? {
+				...adapter,
+				putRecord: async () => {
+					await pause();
+					throw new Error('Saves fail in this example.');
+				}
+			}
+		: adapter;
 	const currentViewer = $derived({ ...viewer, isLoggedIn: signedIn, did: signedIn ? did : null });
 	onMount(() => {
 		// This demo is rendered in its own iframe; configuration cannot leak to other examples.
@@ -48,12 +58,15 @@
 	{:else if name === 'EventView'}
 		<EventView data={eventData} {adapter} viewer={currentViewer} pageUrl={new URL(page.url.href)} />
 	{:else if name === 'EventEditor'}
+		<!-- Local drafts on. `?new` edits a new event, `?fail` makes saves fail. -->
 		<EventEditor
-			eventData={event}
+			eventData={editingNew ? null : event}
 			actorDid={did}
-			rkey={event.rkey}
-			{adapter}
+			rkey={editingNew ? 'new-demo-event' : event.rkey}
+			adapter={editorAdapter}
 			viewer={currentViewer}
+			draftKey={`${did}:${editingNew ? 'new' : event.uri}`}
+			visibilityOptions={['public', 'unlisted', 'private']}
 		/>
 	{:else if name === 'EventRsvp'}
 		<EventRsvp

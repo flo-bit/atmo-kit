@@ -55,6 +55,34 @@ Event cards and covers prefer native `media` images, then an HTTPS `poster.url`,
 
 When a new event is created with the default cover the editor gives it, and the host hasn't chosen a cover, a failed upload of that cover saves the event without it, unless the adapter refused the upload with an `EventSaveError`. Any other cover that fails to upload, an image or a preset the host picked, fails the save, so it is never left out silently.
 
+### Local drafts
+
+`EventEditor` can keep unsaved changes in the browser's localStorage, so leaving the page, a reload or a closed tab doesn't lose them. It is off by default. Turn it on with `draftKey`, a string that names the signed-in account, where the event is posted and which event it is:
+
+```svelte
+<!-- A new event of your own. -->
+<EventEditor draftKey={`${account.did}:new`} eventData={null} ... />
+<!-- A new event posted as a group: the person, then the group. -->
+<EventEditor draftKey={`${account.did}:group:${group.did}:new`} eventData={null} ... />
+<!-- An existing event. -->
+<EventEditor draftKey={`${account.did}:${event.uri}`} eventData={event} ... />
+```
+
+`account.did` is the account that is signed in, never `viewer.did`, which can be a group several people post as. A new event's key has no record key in it when the page makes a new one each visit, so the draft is found again. Nothing is stored while `viewer.isLoggedIn` is false. Pass no `draftKey` where drafts must not be kept, for example a shared device.
+
+The key is read once, when the editor mounts. If the account, the group or the event changes, render a new editor with `{#key draftKey}`. The old one stops reading, writing and removing drafts as soon as its key changes, and asks before the page is closed if it still has unsaved changes. Two editors on one page with the same key share one draft; give each its own key.
+
+There is one draft per key, whatever the visibility. It stores the fields that differ from what the editor loaded, the visibility they were written under, and which version of the event they were made to. Nothing is sent anywhere.
+
+- Same visibility: the draft is put onto the loaded values, with one line that says so and a Discard button. If the event was saved elsewhere since, its cover included, the line says so; fields the draft did not change show and save as the event has them now.
+- Another visibility: nothing of the draft is shown and the visibility does not change. The line offers Restore and Discard. Restore asks for the visibility through the normal choice, `confirmVisibility` included, and the form takes no edits while the page asks. Only once the answer is yes, and that visibility is still offered and available, the visibility is still what it was, the offer is the same and the key unchanged, does the visibility switch and the draft go onto the loaded values. Otherwise the form and the offer stay as they were. A later choice on the switch supersedes an answer still on its way. Restore is left out when that visibility is not offered or `unavailable`. Changes typed while the offer shows are not merged into it or stored; the line warns that Restore replaces them, and the browser asks before the page is closed.
+- A `prefill` takes precedence over an older draft for the same key, which stays stored until the prefilled form is edited. The draft then holds all of the imported values, `additionalData` included. Once a restored draft is undone back to the loaded values or discarded, its `additionalData` and version go with it and are not saved. Without a `draftKey`, a prefill's `additionalData` is saved as before.
+- A picked cover image is not stored. After a restore the line asks to add it again. A preset, the event's own cover and a removed cover are kept.
+
+With a `draftKey`, the form is `inert` and `aria-busy`, and its dialogs and pickers change nothing, from Publish or Save until the upload, the write, `notifyUpdate` and `onSaved` are done, so nothing is typed that the page's navigation after the save could lose. Without one it stays open while it saves, as before; either way the save is of the form as it was submitted. If the editor stays on the page after a save, what was saved is the new starting point: undo and Discard go back to it, and the next save writes only what changed since.
+
+The draft is removed after a successful save or a delete, on Discard, and when the form is back to its loaded or last saved values. It stays after a failed save. A tab removes only the version of the draft it wrote last, never a newer one from another tab, and the browser asks before the page is closed when that version is no longer the stored one. Drafts older than 30 days and beyond the 20 newest are dropped; unreadable ones are ignored. Where storage is unavailable or full, the editor works without drafts, and the browser asks before a page with unsaved changes is closed or reloaded.
+
 Apps implement `EditorAdapter` for authentication prompts, repository IO, uploads, save/delete navigation, and optional linked-record transport/indexing notifications. Keep sessions, Cloudflare bindings, app routes, server endpoints, caching and moderation in the app. The editor/view never imports a consumer's app state. See `EventViewData` and `EditorAdapter` in the public types for the data and callback contracts.
 
 To tell the person why a save was refused, for example that they may no longer post events there, the adapter's `putRecord` or `uploadBlob` throws `EventSaveError` from `events-data`. The editor stops the save and shows the message beside the save button, so word it for that person: what happened, and what they can do about it. Never pass raw upstream or server error text into it; write the message yourself. The editor puts it on one line and cuts it at about 300 characters. Other errors, and an `EventSaveError` with a blank message, get the editor's own message.
