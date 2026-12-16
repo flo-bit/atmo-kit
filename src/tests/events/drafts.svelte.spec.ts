@@ -813,4 +813,102 @@ describe('local drafts in the event editor', () => {
 			);
 		});
 	});
+
+	describe('saving again after a save', () => {
+		it('resurrects nothing a save took out', async () => {
+			const full = {
+				...event,
+				uris: [{ uri: 'https://example.com/tickets', name: 'Tickets' }],
+				locations: [
+					{ $type: 'community.lexicon.location.address', locality: 'Berlin', country: 'DE' }
+				]
+			};
+			const { adapter } = open({ eventData: full });
+			await about().fill('');
+			await page.getByRole('button', { name: /^Remove Tickets/ }).click();
+			await page.getByRole('button', { name: /Remove location/i }).click();
+			await save().click();
+			await expect.poll(() => adapter.onSaved.mock.calls.length).toBe(1);
+			const first = adapter.putRecord.mock.calls[0][0].record;
+			expect(first.description).toBeUndefined();
+			expect(first.uris).toBeUndefined();
+			expect(first.locations).toBeUndefined();
+
+			await title().fill('Only the title');
+			await save().click();
+			await expect.poll(() => adapter.onSaved.mock.calls.length).toBe(2);
+			const second = adapter.putRecord.mock.calls[1][0].record;
+			expect(second.name).toBe('Only the title');
+			expect(second.description).toBeUndefined();
+			expect(second.facets).toBeUndefined();
+			expect(second.uris).toBeUndefined();
+			expect(second.locations).toBeUndefined();
+		});
+
+		it('saves over newer data the page passed while a save was on its way', async () => {
+			const { adapter, screen } = open();
+			let written: (result: { uri: string }) => void = () => {};
+			adapter.putRecord.mockImplementationOnce(() => new Promise((done) => (written = done)));
+			await title().fill('First save');
+			await save().click();
+			await expect.poll(() => adapter.putRecord.mock.calls.length).toBe(1);
+			// Refreshed elsewhere meanwhile: new words, and unlisted.
+			await screen.rerender({
+				eventData: {
+					...event,
+					name: 'First save',
+					description: 'Fresh words from elsewhere.',
+					preferences: { showInDiscovery: false }
+				}
+			});
+			written({ uri: event.uri });
+			await expect.poll(() => adapter.onSaved.mock.calls.length).toBe(1);
+
+			await title().fill('Second save');
+			await save().click();
+			await expect.poll(() => adapter.onSaved.mock.calls.length).toBe(2);
+			const record = adapter.putRecord.mock.calls[1][0].record as Record<string, unknown> & {
+				preferences?: { showInDiscovery?: boolean };
+			};
+			expect(record.name).toBe('Second save');
+			expect(record.description).toBe('Fresh words from elsewhere.');
+			expect(record.preferences?.showInDiscovery).toBe(false);
+		});
+	});
+
+	it('ignores a yes once the page hid the switch', async () => {
+		const first = openNew({ visibility: 'private', visibilityOptions: all });
+		await title().fill('Private work');
+		await expect.poll(() => stored()[0]?.audience).toBe('private');
+		await first.screen.unmount();
+
+		let answer: (ok: boolean) => void = () => {};
+		const confirmVisibility = () => new Promise<boolean>((done) => (answer = done));
+		const { adapter, screen } = openNew({ visibilityOptions: all, confirmVisibility });
+		await expect.element(offerLine()).toBeVisible();
+		await restore().click();
+		// The page swaps to a fixed public adapter, with the same options.
+		const fixed = { ...adapter, features: { ...adapter.features, visibility: false } };
+		await screen.rerender({ adapter: fixed });
+		answer(true);
+		await wait(100);
+		expect(page.getByText('Private work').query()).toBeNull();
+		expect(titleText()).toBe('');
+		await title().fill('Public title');
+		await publish().click();
+		await expect.poll(() => adapter.putRecord.mock.calls.length).toBe(1);
+		expect(adapter.putRecord.mock.calls[0][0].record.name).toBe('Public title');
+		expect(JSON.stringify(adapter.putRecord.mock.calls[0][0].record)).not.toContain('Private work');
+	});
+
+	it('saves the prefill extras the page passes at the time without drafts', async () => {
+		const { adapter, screen } = openNew({
+			draftKey: undefined,
+			prefill: { name: 'Imported', additionalData: { source: 'first' } }
+		});
+		await screen.rerender({ prefill: { name: 'Imported', additionalData: { source: 'second' } } });
+		await publish().click();
+		await expect.poll(() => adapter.putRecord.mock.calls.length).toBe(1);
+		expect(adapter.putRecord.mock.calls[0][0].record.additionalData).toEqual({ source: 'second' });
+	});
 });

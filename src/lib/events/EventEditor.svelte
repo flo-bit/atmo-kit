@@ -175,16 +175,20 @@
 	$effect.pre(() => setVisibility(visibility));
 	/** Counts the choices asked for, so a later one supersedes an answer still on its way. */
 	let asked = 0;
-	const offered = (value: Visibility) =>
-		switchOptions.some((option) => option.value === value && !option.unavailable);
+	/**
+	 * The one rule for whether the host can pick `value` now: the switch is shown, and offers that
+	 * choice as available. The restore line and a late answer both go by it.
+	 */
+	const canPick = (value: Visibility | undefined) =>
+		showVisibility && switchOptions.some((option) => option.value === value && !option.unavailable);
 	/**
 	 * Asks for `next` the page's way, without changing anything. True only when the answer is yes,
-	 * no other choice was asked for since, the choice is still offered and available, and the
-	 * form takes changes. The caller changes the visibility, at once, if it still wants to.
+	 * no other choice was asked for since, the choice can still be picked, and the form takes
+	 * changes. The caller changes the visibility, at once, if it still wants to.
 	 */
 	async function askVisibility(next: Visibility): Promise<boolean> {
 		const mine = ++asked;
-		const can = () => mine === asked && offered(next) && !saving;
+		const can = () => mine === asked && canPick(next) && !saving;
 		if (!can()) return false;
 		if (confirmVisibility && !(await confirmVisibility(next))) return false;
 		return can();
@@ -275,10 +279,7 @@
 		);
 	});
 	/** The offered draft's visibility is one the host can pick on the switch. */
-	let offerRestorable = $derived(
-		showVisibility &&
-			switchOptions.some((option) => option.value === drafts.offer?.audience && !option.unavailable)
-	);
+	let offerRestorable = $derived(canPick(drafts.offer?.audience));
 	const draftAction =
 		'cursor-pointer rounded-sm font-medium text-accent-700 underline underline-offset-2 dark:text-accent-300';
 
@@ -305,11 +306,13 @@
 	);
 
 	/**
-	 * With drafts on, the record the last save wrote, over the `eventData` it was saved over. Until
-	 * the page passes newer `eventData`, the next save is over that record, since the form now
-	 * compares against what was saved.
+	 * With drafts on, the complete record the last save wrote, as a flat record with the identity
+	 * of the `eventData` it was submitted over, and that `eventData`. A save replaces the whole
+	 * record, so while the page still passes that same `eventData`, the next save is over this
+	 * record instead, never over a mix of the two. Once the page passes other `eventData`, that is
+	 * newer and is used as it is.
 	 */
-	let written: { over: FlatEventRecord; record: Record<string, unknown> } | null = null;
+	let written: { over: FlatEventRecord; record: FlatEventRecord } | null = null;
 
 	async function handleSubmit() {
 		if (submitting || deleting) return;
@@ -318,11 +321,10 @@
 		const values = form.snapshot();
 		const loaded = form.loaded;
 		const target = adapter;
-		const creating = eventData === null;
-		const current =
-			eventData && written?.over === eventData
-				? ({ ...eventData, ...written.record } as FlatEventRecord)
-				: eventData;
+		// The record the save is over, taken now: props that change while it runs are not this save's.
+		const submitted = eventData;
+		const creating = submitted === null;
+		const current = submitted && written?.over === submitted ? written.record : submitted;
 		const writeVisibility = showVisibility;
 
 		error =
@@ -343,11 +345,29 @@
 				adapter: target,
 				images,
 				writeVisibility,
-				additionalData: creating ? drafts.additionalData : undefined
+				// Without drafts, a new event's extras are the prefill's as the page passes it now.
+				additionalData: creating
+					? drafts.enabled
+						? drafts.additionalData
+						: prefill?.additionalData
+					: undefined
 			});
-			if (drafts.enabled && eventData) written = { over: eventData, record: result.record };
+			if (drafts.enabled && submitted)
+				written = {
+					over: submitted,
+					record: {
+						...result.record,
+						did: submitted.did,
+						rkey: submitted.rkey,
+						uri: result.uri
+					} as FlatEventRecord
+				};
 			drafts.saved(values, creating ? null : recordVersion(result.record));
 			await target.notifyUpdate?.(result.uri);
+			// `onSaved` is synchronous. A page that navigates from it with a client-side router only
+			// starts the navigation there, and the form takes edits again once it returns, while the
+			// navigation may still be under way. With drafts on, those edits are stored; the page
+			// can also await its navigation in `notifyUpdate` or hide the editor itself.
 			target.onSaved({ uri: result.uri, rkey, isNew: creating });
 		} catch (e) {
 			console.error(`Failed to ${creating ? 'create' : 'save'} event:`, e);
