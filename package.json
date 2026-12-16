@@ -1,6 +1,6 @@
 {
 	"name": "@atmo-dev/kit",
-	"version": "0.48.1",
+	"version": "0.49.0",
 	"description": "The shared UI foundation for Atmo apps.",
 	"license": "MIT",
 	"repository": {
