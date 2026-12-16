@@ -1,0 +1,536 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { page } from 'vitest/browser';
+import { render } from 'vitest-browser-svelte';
+import EventEditor from '../../lib/events/EventEditor.svelte';
+import { EVENT_DRAFT_PREFIX } from '../../lib/events/editor/draft.js';
+import { createAdapter, event, viewer } from './fixtures.js';
+import './theme.css';
+
+beforeEach(() => localStorage.clear());
+afterEach(() => vi.restoreAllMocks());
+
+const title = () => page.getByRole('textbox', { name: 'Event name', exact: true });
+const about = () => page.getByRole('textbox', { name: 'Event description', exact: true });
+const titleText = () => title().element().textContent?.trim();
+const offerLine = () => page.getByText(/Unsaved changes found/);
+const restore = () => page.getByRole('button', { name: 'Restore', exact: true });
+const discard = () => page.getByRole('button', { name: 'Discard', exact: true });
+const radio = (name: string) => page.getByRole('radio', { name, exact: true });
+const notice = () => page.getByText('Unsaved changes restored.');
+const stale = () => page.getByText('The event has changed since.');
+const replaces = () => page.getByText('Restore replaces your current changes.');
+const save = () => page.getByRole('button', { name: 'Save Changes', exact: true });
+const publish = () => page.getByRole('button', { name: 'Publish Event', exact: true });
+const wait = (ms = 200) => new Promise((done) => setTimeout(done, ms));
+
+const draftKeys = () =>
+	Object.keys(localStorage).filter((key) => key.startsWith(EVENT_DRAFT_PREFIX));
+const stored = () => draftKeys().map((key) => JSON.parse(localStorage.getItem(key)!));
+const all = ['public', 'unlisted', 'private'] as const;
+
+const account = viewer.did!;
+const editKey = `${account}:${event.uri}`;
+const newKey = `${account}:new`;
+
+type Props = Partial<import('svelte').ComponentProps<typeof EventEditor>>;
+function open(props: Props = {}) {
+	const adapter = createAdapter();
+	const screen = render(EventEditor, {
+		eventData: event,
+		actorDid: event.did,
+		rkey: event.rkey,
+		adapter,
+		viewer,
+		draftKey: editKey,
+		...props
+	});
+	return { adapter, screen };
+}
+const openNew = (props: Props = {}) =>
+	open({ eventData: null, rkey: 'new-event', draftKey: newKey, ...props });
+
+describe('local drafts in the event editor', () => {
+	it('keeps nothing without a draftKey', async () => {
+		const { screen } = open({ draftKey: undefined });
+		await title().fill('Not kept');
+		await wait();
+		expect(draftKeys()).toEqual([]);
+		await screen.unmount();
+		open({ draftKey: undefined });
+		await expect.element(title()).toHaveTextContent(event.name);
+		expect(notice().query()).toBeNull();
+	});
+
+	it('stores nothing until the form is changed', async () => {
+		open();
+		await expect.element(title()).toHaveTextContent(event.name);
+		await wait();
+		expect(draftKeys()).toEqual([]);
+		expect(notice().query()).toBeNull();
+	});
+
+	it('restores an edit of an existing event, and discards it back to the saved values', async () => {
+		const first = open();
+		await title().fill('A louder dinner');
+		await about().fill('Now with a band.');
+		await expect
+			.poll(() => stored()[0]?.patch)
+			.toEqual({ name: 'A louder dinner', description: 'Now with a band.' });
+		expect(stored()[0].audience).toBe('public');
+		await first.screen.unmount();
+
+		open();
+		await expect.element(notice()).toBeVisible();
+		expect(stale().query()).toBeNull();
+		await expect.element(title()).toHaveTextContent('A louder dinner');
+		await expect.element(about()).toHaveTextContent('Now with a band.');
+
+		await discard().click();
+		await expect.element(title()).toHaveTextContent(event.name);
+		await expect.element(about()).toHaveTextContent(event.description!);
+		expect(notice().query()).toBeNull();
+		await expect.poll(draftKeys).toEqual([]);
+	});
+
+	it('removes the draft when the form is typed back to what it was', async () => {
+		open();
+		await title().fill('Changed');
+		await expect.poll(() => draftKeys().length).toBe(1);
+		await title().fill(event.name);
+		await expect.poll(draftKeys).toEqual([]);
+	});
+
+	it('flags a stale draft, and keeps what changed elsewhere in fields it did not touch', async () => {
+		const first = open();
+		await about().fill('My unsaved words.');
+		await expect.poll(() => draftKeys().length).toBe(1);
+		await first.screen.unmount();
+
+		const { adapter } = open({ eventData: { ...event, name: 'Renamed elsewhere' } });
+		await expect.element(notice()).toBeVisible();
+		await expect.element(stale()).toBeVisible();
+		await expect.element(title()).toHaveTextContent('Renamed elsewhere');
+		await expect.element(about()).toHaveTextContent('My unsaved words.');
+		await save().click();
+		await expect.poll(() => adapter.putRecord.mock.calls.length).toBe(1);
+		const { record } = adapter.putRecord.mock.calls[0][0];
+		expect(record).toMatchObject({ name: 'Renamed elsewhere', description: 'My unsaved words.' });
+	});
+
+	it('notices that the cover was replaced since', async () => {
+		const blob = (link: string) => ({ $type: 'blob' as const, ref: { $link: link } });
+		const withCover = (link: string) => ({
+			...event,
+			media: [{ role: 'thumbnail', content: blob(link) }]
+		});
+		const mediaUrl = () => 'data:image/gif;base64,R0lGODlhAQABAAAAACwAAAAAAQABAAA=';
+		const first = open({ eventData: withCover('one'), mediaUrl });
+		await page.getByRole('button', { name: 'Remove thumbnail', exact: true }).click();
+		await expect.poll(() => stored()[0]?.patch.cover).toEqual({ kind: 'none' });
+		await first.screen.unmount();
+
+		const second = open({ eventData: withCover('one'), mediaUrl });
+		await expect.element(notice()).toBeVisible();
+		expect(stale().query()).toBeNull();
+		await second.screen.unmount();
+
+		open({ eventData: withCover('two'), mediaUrl });
+		await expect.element(stale()).toBeVisible();
+	});
+
+	it('clears the draft after a save, and keeps it after a failed one', async () => {
+		vi.spyOn(console, 'error').mockImplementation(() => {});
+		const { adapter } = open();
+		adapter.putRecord.mockRejectedValueOnce(new Error('offline'));
+		await title().fill('A louder dinner');
+		await expect.poll(() => draftKeys().length).toBe(1);
+		await save().click();
+		await expect.element(page.getByRole('alert')).toBeVisible();
+		expect(stored()[0].patch.name).toBe('A louder dinner');
+
+		await save().click();
+		await expect.poll(() => adapter.onSaved.mock.calls.length).toBe(1);
+		expect(draftKeys()).toEqual([]);
+		// The form staying open after the save writes no draft of what was just saved.
+		await wait();
+		expect(draftKeys()).toEqual([]);
+		// An edit after the save is unsaved again.
+		await title().fill('Louder still');
+		await expect.poll(() => stored()[0]?.patch.name).toBe('Louder still');
+	});
+
+	it('keeps an edit made while the save was on its way', async () => {
+		const { adapter } = open();
+		let finish: (result: { uri: string }) => void = () => {};
+		adapter.putRecord.mockImplementationOnce(() => new Promise((done) => (finish = done)));
+		await title().fill('Saved title');
+		await save().click();
+		await expect.poll(() => adapter.putRecord.mock.calls.length).toBe(1);
+		await title().fill('Typed after');
+		finish({ uri: event.uri });
+		await expect.poll(() => adapter.onSaved.mock.calls.length).toBe(1);
+		await wait();
+		expect(stored()[0]?.patch.name).toBe('Typed after');
+	});
+
+	it('clears the draft after a delete', async () => {
+		const { adapter } = open();
+		await title().fill('A louder dinner');
+		await expect.poll(() => draftKeys().length).toBe(1);
+		await page.getByRole('button', { name: 'Delete event', exact: true }).click();
+		await page.getByRole('button', { name: 'Delete', exact: true }).click();
+		await expect.poll(() => adapter.onDeleted.mock.calls.length).toBe(1);
+		expect(draftKeys()).toEqual([]);
+	});
+
+	it('restores a new event with its times, timezone, location and links', async () => {
+		const prefill = {
+			name: 'Garden party',
+			startsAt: '2099-06-01T16:00:00.000Z',
+			endsAt: '2099-06-01T19:00:00.000Z',
+			timezone: 'Asia/Tokyo',
+			location: { locality: 'Kyoto', country: 'JP' },
+			links: [{ uri: 'https://example.com/tickets', name: 'Tickets' }],
+			additionalData: { source: 'https://example.com/import' }
+		};
+		const first = openNew({ prefill });
+		await about().fill('Bring snacks.');
+		await radio('Hybrid').click();
+		await expect.poll(() => stored()[0]?.patch.description).toBe('Bring snacks.');
+		expect(stored()[0].patch).toMatchObject({
+			name: 'Garden party',
+			startsAt: '2099-06-02T01:00',
+			endsAt: '2099-06-02T04:00',
+			timezone: 'Asia/Tokyo',
+			mode: 'hybrid',
+			location: { locality: 'Kyoto', country: 'JP' },
+			links: prefill.links
+		});
+		expect(stored()[0].additionalData).toEqual(prefill.additionalData);
+		await first.screen.unmount();
+
+		// After a reload the import is gone from the page, and the draft brings all of it back.
+		const { adapter } = openNew({ rkey: 'another-key' });
+		await expect.element(notice()).toBeVisible();
+		await expect.element(title()).toHaveTextContent('Garden party');
+		await expect.element(radio('Hybrid')).toHaveAttribute('aria-checked', 'true');
+		await expect.element(page.getByText('Kyoto')).toBeVisible();
+		await publish().click();
+		await expect.poll(() => adapter.putRecord.mock.calls.length).toBe(1);
+		const { record } = adapter.putRecord.mock.calls[0][0];
+		expect(record).toMatchObject({
+			startsAt: '2099-06-01T16:00:00.000Z',
+			endsAt: '2099-06-01T19:00:00.000Z',
+			timezone: 'Asia/Tokyo',
+			uris: prefill.links,
+			additionalData: prefill.additionalData
+		});
+		expect(draftKeys()).toEqual([]);
+	});
+
+	it('keeps drafts apart by key', async () => {
+		const write = async (props: Props, name: string) => {
+			const { screen } = openNew(props);
+			await title().fill(name);
+			await expect.poll(() => stored().some((draft) => draft.patch.name === name)).toBe(true);
+			await screen.unmount();
+		};
+		// The page names the account behind a group, not the group: two members stay apart.
+		const group = { ...viewer, did: 'did:plc:group' };
+		await write({ viewer: group, draftKey: 'did:plc:alice:group:did:plc:group:new' }, 'Alice');
+		await write({ viewer: group, draftKey: 'did:plc:bob:group:did:plc:group:new' }, 'Bob');
+		expect(draftKeys().length).toBe(2);
+
+		openNew({ viewer: group, draftKey: 'did:plc:alice:group:did:plc:group:new' });
+		await expect.element(title()).toHaveTextContent('Alice');
+		expect(page.getByText('Bob').query()).toBeNull();
+	});
+
+	it('shows an import rather than an older draft, and replaces it once the import is edited', async () => {
+		const first = openNew();
+		await title().fill('Older draft');
+		await expect.poll(() => draftKeys().length).toBe(1);
+		await first.screen.unmount();
+
+		const prefill = { name: 'Imported meetup', startsAt: '2099-10-24T18:30:00.000Z' };
+		const second = openNew({ prefill });
+		await expect.element(title()).toHaveTextContent('Imported meetup');
+		expect(notice().query()).toBeNull();
+		expect(offerLine().query()).toBeNull();
+		await wait();
+		expect(stored()[0].patch.name).toBe('Older draft');
+		await about().fill('From elsewhere.');
+		await expect.poll(() => stored()[0]?.patch.name).toBe('Imported meetup');
+		expect(draftKeys().length).toBe(1);
+		await second.screen.unmount();
+
+		// Published untouched, an import leaves an older draft where it is.
+		localStorage.clear();
+		const third = openNew();
+		await title().fill('Older draft');
+		await expect.poll(() => draftKeys().length).toBe(1);
+		await third.screen.unmount();
+		const { adapter } = openNew({ prefill });
+		await publish().click();
+		await expect.poll(() => adapter.onSaved.mock.calls.length).toBe(1);
+		expect(stored()[0].patch.name).toBe('Older draft');
+	});
+
+	it('asks for a picked cover image again, and stores no file', async () => {
+		const created = vi.spyOn(URL, 'createObjectURL');
+		const cover = new File(
+			['<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"></svg>'],
+			'cover.svg',
+			{ type: 'image/svg+xml' }
+		);
+		const first = openNew({ prefill: { name: 'With a cover', thumbnailFile: cover } });
+		await title().fill('With a cover image');
+		await expect.poll(() => stored()[0]?.patch.cover).toEqual({ kind: 'file' });
+		const raw = JSON.stringify({ ...localStorage });
+		expect(raw).not.toContain('cover.svg');
+		for (const url of created.mock.results) expect(raw).not.toContain(String(url.value));
+		await first.screen.unmount();
+
+		openNew();
+		await expect.element(page.getByText('Add the cover image again.')).toBeVisible();
+		await expect.element(title()).toHaveTextContent('With a cover image');
+	});
+
+	it('ignores a draft it cannot read, and works without storage', async () => {
+		localStorage.setItem(`${EVENT_DRAFT_PREFIX}${editKey}`, '{broken');
+		const first = open();
+		await expect.element(title()).toHaveTextContent(event.name);
+		expect(notice().query()).toBeNull();
+		await first.screen.unmount();
+
+		vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+			throw new DOMException('full', 'QuotaExceededError');
+		});
+		const { adapter } = open();
+		await title().fill('Still works');
+		await save().click();
+		await expect.poll(() => adapter.putRecord.mock.calls.length).toBe(1);
+		expect(adapter.putRecord.mock.calls[0][0].record.name).toBe('Still works');
+	});
+
+	it('restores a draft with dates that are not dates without its dates', async () => {
+		const first = open();
+		await title().fill('A louder dinner');
+		await expect.poll(() => draftKeys().length).toBe(1);
+		const key = draftKeys()[0];
+		const draft = JSON.parse(localStorage.getItem(key)!);
+		Object.assign(draft.patch, {
+			startsAt: '2099-13-45T99:99',
+			endsAt: '2099-02-30T10:00',
+			timezone: 'UTC'
+		});
+		localStorage.setItem(key, JSON.stringify(draft));
+		await first.screen.unmount();
+
+		const { adapter } = open();
+		await expect.element(title()).toHaveTextContent('A louder dinner');
+		await save().click();
+		await expect.poll(() => adapter.putRecord.mock.calls.length).toBe(1);
+		expect(adapter.putRecord.mock.calls[0][0].record.startsAt).toBe('2099-10-24T18:30:00.000Z');
+	});
+
+	it('stores the visibility it was written under, also the default', async () => {
+		openNew({ visibility: 'private', visibilityOptions: all });
+		await title().fill('Secret dinner');
+		await expect.poll(() => stored()[0]?.audience).toBe('private');
+		expect(stored()[0].patch).toEqual({ name: 'Secret dinner' });
+	});
+
+	it('keeps one draft per event across visibility changes', async () => {
+		openNew({ visibilityOptions: all });
+		await title().fill('Dinner');
+		await radio('Unlisted').click();
+		await expect.poll(() => stored()[0]?.audience).toBe('unlisted');
+		await radio('Private').click();
+		await expect.poll(() => stored()[0]?.audience).toBe('private');
+		expect(draftKeys().length).toBe(1);
+	});
+
+	it('offers a private draft on a public form, and restores it only when asked and confirmed', async () => {
+		const first = openNew({ visibility: 'private', visibilityOptions: all });
+		await title().fill('Secret dinner');
+		await about().fill('Secret words.');
+		await expect.poll(() => stored()[0]?.patch.description).toBe('Secret words.');
+		const before = localStorage.getItem(draftKeys()[0]);
+		await first.screen.unmount();
+
+		let answer: (ok: boolean) => void = () => {};
+		const asked: string[] = [];
+		const confirmVisibility = (next: string) => {
+			asked.push(next);
+			return new Promise<boolean>((done) => (answer = done));
+		};
+		openNew({ visibilityOptions: all, confirmVisibility });
+		await expect.element(offerLine()).toHaveTextContent('Unsaved changes found, set to Private.');
+		expect(asked).toEqual([]);
+		expect(titleText()).toBe('');
+		expect(page.getByText('Secret words.').query()).toBeNull();
+		expect(replaces().query()).toBeNull();
+
+		// Typing instead of answering: the offer stays and nothing is written or merged.
+		await title().fill('Something public');
+		await expect.element(replaces()).toBeVisible();
+		await wait();
+		expect(localStorage.getItem(draftKeys()[0])).toBe(before);
+		await expect.element(offerLine()).toBeVisible();
+
+		// Declined: the form and the offer stay as they were.
+		await restore().click();
+		await expect.poll(() => asked).toEqual(['private']);
+		answer(false);
+		await wait(100);
+		await expect.element(offerLine()).toBeVisible();
+		await expect.element(title()).toHaveTextContent('Something public');
+		await expect.element(radio('Public')).toHaveAttribute('aria-checked', 'true');
+		expect(localStorage.getItem(draftKeys()[0])).toBe(before);
+
+		// Confirmed: private, then the draft on the loaded values, and drafts work again.
+		await restore().click();
+		await expect.poll(() => asked).toEqual(['private', 'private']);
+		answer(true);
+		await expect.element(notice()).toBeVisible();
+		expect(offerLine().query()).toBeNull();
+		await expect.element(title()).toHaveTextContent('Secret dinner');
+		await expect.element(about()).toHaveTextContent('Secret words.');
+		await expect.element(radio('Private')).toHaveAttribute('aria-checked', 'true');
+		expect(page.getByText('Something public').query()).toBeNull();
+		await title().fill('Secret supper');
+		await expect.poll(() => stored()[0]?.patch.name).toBe('Secret supper');
+		expect(stored()[0].audience).toBe('private');
+	});
+
+	it('does not turn a private form public for a public draft, and discards it', async () => {
+		const first = openNew({ visibilityOptions: all });
+		await title().fill('Typed before going private');
+		await expect.poll(() => stored()[0]?.audience).toBe('public');
+		await first.screen.unmount();
+
+		const { adapter } = openNew({ visibilityOptions: all, visibility: 'private' });
+		await expect.element(offerLine()).toHaveTextContent('Unsaved changes found, set to Public.');
+		await expect.element(radio('Private')).toHaveAttribute('aria-checked', 'true');
+		expect(titleText()).toBe('');
+		expect(adapter.putRecord).not.toHaveBeenCalled();
+
+		await discard().click();
+		await expect.poll(draftKeys).toEqual([]);
+		await expect.element(radio('Private')).toHaveAttribute('aria-checked', 'true');
+		await title().fill('Private now');
+		await expect.poll(() => stored()[0]?.patch).toEqual({ name: 'Private now' });
+		expect(stored()[0].audience).toBe('private');
+	});
+
+	it('does not list an event again for a draft from when it was public', async () => {
+		const first = open();
+		await about().fill('Only the words changed.');
+		await expect.poll(() => stored()[0]?.audience).toBe('public');
+		await first.screen.unmount();
+
+		const unlisted = { ...event, preferences: { showInDiscovery: false } };
+		const { adapter } = open({ eventData: unlisted });
+		await expect.element(offerLine()).toHaveTextContent('Unsaved changes found, set to Public.');
+		await expect.element(radio('Unlisted')).toHaveAttribute('aria-checked', 'true');
+		await expect.element(about()).toHaveTextContent(event.description!);
+		await save().click();
+		await expect.poll(() => adapter.putRecord.mock.calls.length).toBe(1);
+		const record = adapter.putRecord.mock.calls[0][0].record as {
+			preferences?: { showInDiscovery?: boolean };
+		};
+		expect(record.preferences?.showInDiscovery).toBe(false);
+		// The save was of this form, so the offered draft is still there.
+		expect(stored()[0].patch.description).toBe('Only the words changed.');
+	});
+
+	it('only lets a draft be discarded where its visibility is not offered or unavailable', async () => {
+		const first = openNew({ visibility: 'private', visibilityOptions: all });
+		await title().fill('Secret dinner');
+		await expect.poll(() => draftKeys().length).toBe(1);
+		await first.screen.unmount();
+
+		const second = openNew();
+		await expect.element(offerLine()).toBeVisible();
+		expect(restore().query()).toBeNull();
+		await second.screen.unmount();
+
+		openNew({
+			visibilityOptions: ['public', 'unlisted', { value: 'private', unavailable: 'Not here.' }]
+		});
+		await expect.element(offerLine()).toBeVisible();
+		expect(restore().query()).toBeNull();
+		expect(titleText()).toBe('');
+		await discard().click();
+		await expect.poll(draftKeys).toEqual([]);
+	});
+
+	it('does not remove a newer draft another tab wrote', async () => {
+		const first = open();
+		await title().fill('This tab');
+		await expect.poll(() => draftKeys().length).toBe(1);
+		const key = draftKeys()[0];
+		// Another tab writes a newer draft of the same event.
+		const other = { ...stored()[0], rev: 'other-tab', patch: { name: 'Other tab' } };
+		localStorage.setItem(key, JSON.stringify(other));
+		// Undoing here would remove this tab's draft, but the stored one is not this tab's.
+		await title().fill(event.name);
+		await wait();
+		expect(stored()[0].patch.name).toBe('Other tab');
+		await first.screen.unmount();
+	});
+
+	it('stops touching drafts when the page changes the key', async () => {
+		const { screen } = open();
+		await title().fill('Under the first key');
+		await expect.poll(() => draftKeys().length).toBe(1);
+		await screen.rerender({ draftKey: `${account}:other` });
+		await title().fill('After the key changed');
+		await wait();
+		expect(draftKeys().length).toBe(1);
+		expect(stored()[0].patch.name).toBe('Under the first key');
+	});
+
+	it('asks before the page is left with changes no draft holds', async () => {
+		const leave = () => {
+			const unload = new Event('beforeunload', { cancelable: true });
+			window.dispatchEvent(unload);
+			return unload.defaultPrevented;
+		};
+		const first = open({ draftKey: undefined });
+		await expect.element(title()).toHaveTextContent(event.name);
+		expect(leave()).toBe(false);
+		await title().fill('Not stored');
+		await expect.poll(leave).toBe(true);
+		await first.screen.unmount();
+
+		const second = open();
+		await title().fill('Stored');
+		await expect.poll(() => draftKeys().length).toBe(1);
+		expect(leave()).toBe(false);
+		await second.screen.unmount();
+
+		vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+			throw new DOMException('denied', 'SecurityError');
+		});
+		open();
+		await title().fill('Storage refused');
+		await expect.poll(leave).toBe(true);
+	});
+
+	it('has no link in the form that leaves the page in the same tab', async () => {
+		const { screen } = open();
+		await expect.element(title()).toHaveTextContent(event.name);
+		const links = [...screen.container.querySelectorAll('form a[href]')];
+		expect(links.filter((link) => link.getAttribute('target') !== '_blank')).toEqual([]);
+		expect(page.getByText(/appear under a/).query()).toBeNull();
+		// The description's placeholder still mentions hashtags.
+		await about().fill('');
+		await expect
+			.poll(() =>
+				screen.container.querySelector('[data-placeholder]')?.getAttribute('data-placeholder')
+			)
+			.toContain('#hashtags');
+	});
+});

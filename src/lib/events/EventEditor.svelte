@@ -2,7 +2,7 @@
 	import { getCDNImageBlobUrl } from './atproto-helpers.js';
 	import { getEventThumbnail, type EventMediaUrl } from './event-media.js';
 	import { Avatar, Button, ToggleGroup, ToggleGroupItem } from '../index.js';
-	import { onMount, untrack } from 'svelte';
+	import { onMount, tick, untrack } from 'svelte';
 	import { InlineEditor, RichTextEditor, type Editor } from '../index.js';
 	import { linkEmbedOptions, selectLinkEmbeds } from '../embeds/context.js';
 	import { eventLinkEmbed } from './event-link-embed.js';
@@ -38,6 +38,8 @@
 	import { LocationValidationError } from './editor/location';
 	import { isEventSaveError } from './editor/adapter';
 	import type { EditorAdapter, EditorViewer } from './editor/adapter';
+	import { eventDraftStorageKey, recordVersion } from './editor/draft.js';
+	import { eventDrafts } from './editor/drafts.svelte.js';
 
 	let {
 		eventData = null,
@@ -50,7 +52,8 @@
 		mediaUrl = getCDNImageBlobUrl,
 		visibility = $bindable('public'),
 		visibilityOptions = ['public', 'unlisted'],
-		confirmVisibility
+		confirmVisibility,
+		draftKey
 	}: {
 		eventData: FlatEventRecord | null;
 		actorDid: string;
@@ -75,6 +78,14 @@
 		visibilityOptions?: readonly (Visibility | VisibilityOption)[];
 		/** Asked before the choice changes; returning false keeps the current one. */
 		confirmVisibility?: (next: Visibility) => boolean | Promise<boolean>;
+		/**
+		 * Keeps unsaved changes in this browser under this key, and offers them again when an editor
+		 * opens with the same key. Off without one. The key names the signed-in account, where the
+		 * event is posted and which event it is, such as `${account}:new` or `${account}:${uri}`.
+		 * Never build it from `viewer.did` alone, which can be a group. Read once, when the editor
+		 * mounts: render the editor again (`{#key}`) to change it.
+		 */
+		draftKey?: string;
 	} = $props();
 
 	let isNew = $derived(eventData === null);
@@ -161,15 +172,18 @@
 	}
 	// The page can change the bound prop too; the form follows it.
 	$effect.pre(() => setVisibility(visibility));
-	async function chooseVisibility(next: Visibility) {
-		if (next === form.values.visibility) return;
-		if (unavailableReason(next)) return;
-		if (confirmVisibility && !(await confirmVisibility(next))) return;
+	/** True when the visibility is `next` afterwards. */
+	async function chooseVisibility(next: Visibility): Promise<boolean> {
+		if (next === form.values.visibility) return true;
+		if (unavailableReason(next)) return false;
+		if (confirmVisibility && !(await confirmVisibility(next))) return false;
 		// The choice may have become unavailable while the page was asking.
-		if (unavailableReason(next)) return;
+		if (unavailableReason(next)) return false;
 		setVisibility(next);
+		return true;
 	}
 	let submitting = $state(false);
+	let deleting = $state(false);
 	let error: string | null = $state(null);
 	let titleEditor = $state<Editor | null>(null);
 	let showRecurringModal = $state(false);
@@ -191,6 +205,54 @@
 		form.apply({ location });
 	}
 
+	// Local drafts, when the page names a key for them. A new event opened with imported values
+	// keeps them as a whole, so its draft is taken against a blank form.
+	const importing = untrack(() => !eventData && !!prefill);
+	const blankValues = untrack(() =>
+		newEventValues({ timezone: viewerTimezone, visibility, theme: initialTheme })
+	);
+	const drafts = eventDrafts(form, {
+		key: untrack(() => (draftKey && viewer.isLoggedIn ? eventDraftStorageKey(draftKey) : null)),
+		base: untrack(() => (eventData ? recordVersion(eventData) : null)),
+		reference: () => (importing ? blankValues : form.loaded),
+		imported: importing,
+		additionalData: untrack(() => (eventData ? undefined : prefill?.additionalData)),
+		audience: () => form.values.visibility
+	});
+	const mountedKey = untrack(() => draftKey);
+	// Another key is another draft: this editor stops touching drafts, and the page renders a new
+	// editor for the new key.
+	$effect(() => {
+		if (draftKey !== mountedKey) untrack(() => drafts.detach());
+	});
+	/** The form has loaded and drafts follow it. */
+	let tracking = $state(false);
+	$effect(() => {
+		$state.snapshot(form.values);
+		void drafts.offer;
+		void drafts.readd;
+		if (tracking) untrack(() => drafts.sync());
+	});
+	/** The form has changes that are not stored and an offered draft would replace. */
+	let offerReplaces = $derived(
+		!!drafts.offer && form.changed.some((field) => field !== 'visibility')
+	);
+	let offerLabel = $derived.by(() => {
+		const audience = drafts.offer?.audience;
+		if (!audience) return '';
+		return (
+			switchOptions.find((option) => option.value === audience)?.label ??
+			VISIBILITY_LABELS[audience]
+		);
+	});
+	/** The offered draft's visibility is one the host can pick on the switch. */
+	let offerRestorable = $derived(
+		showVisibility &&
+			switchOptions.some((option) => option.value === drafts.offer?.audience && !option.unavailable)
+	);
+	const draftAction =
+		'cursor-pointer rounded-sm font-medium text-accent-700 underline underline-offset-2 dark:text-accent-300';
+
 	onMount(() => {
 		// The loaded values are what the form shows once it is ready: an existing event's record,
 		// or a new event's values with the dates its pickers settled on while mounting. Either way
@@ -201,7 +263,10 @@
 			: { ...shown, endsAt: endAfterStart(shown.startsAt, shown.endsAt) };
 		form.reset(opened);
 		setVisibility(opened.visibility);
+		drafts.open();
 		titleEditor?.commands.focus();
+		// Once anything the inputs adjust while mounting has settled.
+		void tick().then(() => (tracking = true));
 	});
 
 	let hostName = $derived(viewer.displayName || viewer.handle || viewer.did || '');
@@ -211,6 +276,7 @@
 	);
 
 	async function handleSubmit() {
+		if (submitting || deleting) return;
 		// One snapshot of the form, and of the props that say where it goes. The save reads nothing
 		// else, so an edit made while it runs is not saved by it.
 		const values = form.snapshot();
@@ -236,8 +302,9 @@
 				adapter: target,
 				images,
 				writeVisibility,
-				additionalData: prefill?.additionalData
+				additionalData: creating ? drafts.additionalData : undefined
 			});
+			drafts.saved(values);
 			await target.notifyUpdate?.(result.uri);
 			target.onSaved({ uri: result.uri, rkey, isNew: creating });
 		} catch (e) {
@@ -256,15 +323,16 @@
 	}
 
 	let showDeleteConfirm = $state(false);
-	let deleting = $state(false);
 
 	async function handleDelete() {
+		if (submitting || deleting) return;
 		deleting = true;
 		try {
 			await adapter.deleteRecord({
 				collection: 'community.lexicon.calendar.event',
 				rkey
 			});
+			drafts.deleted();
 			const eventUri =
 				eventData?.uri || `at://${viewer.did}/community.lexicon.calendar.event/${rkey}`;
 			await adapter.notifyUpdate?.(eventUri);
@@ -278,6 +346,14 @@
 		}
 	}
 </script>
+
+<svelte:window
+	onbeforeunload={(event) => {
+		if (!viewer.isLoggedIn || !drafts.unprotected) return;
+		event.preventDefault();
+		event.returnValue = '';
+	}}
+/>
 
 <ThemeApply accentColor={form.values.theme.accentColor} baseColor={form.values.theme.baseColor} />
 <div class="motion-reduce:hidden"><ThemeBackground theme={form.values.theme} /></div>
@@ -300,6 +376,34 @@
 					handleSubmit();
 				}}
 			>
+				{#if drafts.offer}
+					<p role="status" class="mb-6 text-sm text-base-600 dark:text-base-400">
+						Unsaved changes found, set to {offerLabel}.
+						{#if offerRestorable}
+							{#if offerReplaces}<strong class="font-medium text-base-900 dark:text-base-100"
+									>Restore replaces your current changes.</strong
+								>{/if}
+							<button
+								type="button"
+								class={draftAction}
+								disabled={drafts.answering}
+								onclick={() => drafts.restoreOffer(chooseVisibility)}>Restore</button
+							>
+						{/if}
+						<button type="button" class={draftAction} onclick={() => drafts.discardOffer()}
+							>Discard</button
+						>
+					</p>
+				{:else if drafts.notice || drafts.readd}
+					<p role="status" class="mb-6 text-sm text-base-600 dark:text-base-400">
+						Unsaved changes restored.
+						{#if drafts.notice?.stale}The event has changed since.{/if}
+						{#if drafts.readd}Add the cover image again.{/if}
+						<button type="button" class={draftAction} onclick={() => drafts.discard()}
+							>Discard</button
+						>
+					</p>
+				{/if}
 				<!-- Two-column layout mirroring detail page -->
 				<div
 					class="grid grid-cols-1 gap-8 md:grid-cols-[14rem_1fr] md:gap-x-10 md:gap-y-6 lg:grid-cols-[16rem_1fr]"
@@ -431,15 +535,6 @@
 								placeholder="What's this event about? @mentions, #hashtags and links will be detected automatically."
 								class="min-h-24 leading-relaxed text-base-700 focus-within:outline-none dark:text-base-300"
 							/>
-							<p class="mt-2 text-xs text-base-600 dark:text-base-400">
-								Add a hashtag like <span class="font-medium">#webdev</span> or
-								<span class="font-medium">#music</span>
-								to have this event appear under a
-								<a
-									href="/topics"
-									class="text-accent-700 underline underline-offset-2 dark:text-accent-300">topic</a
-								>.
-							</p>
 						</div>
 
 						{#if error}

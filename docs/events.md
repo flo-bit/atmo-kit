@@ -55,6 +55,32 @@ Event cards and covers prefer native `media` images, then an HTTPS `poster.url`,
 
 When a new event is created with the default cover the editor gives it, and the host hasn't chosen a cover, a failed upload of that cover saves the event without it, unless the adapter refused the upload with an `EventSaveError`. Any other cover that fails to upload, an image or a preset the host picked, fails the save, so it is never left out silently.
 
+### Local drafts
+
+`EventEditor` can keep unsaved changes in the browser's localStorage, so leaving the page, a reload or a closed tab doesn't lose them. It is off by default. Turn it on with `draftKey`, a string that names the signed-in account, where the event is posted and which event it is:
+
+```svelte
+<!-- A new event of your own. -->
+<EventEditor draftKey={`${account.did}:new`} eventData={null} ... />
+<!-- A new event posted as a group: the person, then the group. -->
+<EventEditor draftKey={`${account.did}:group:${group.did}:new`} eventData={null} ... />
+<!-- An existing event. -->
+<EventEditor draftKey={`${account.did}:${event.uri}`} eventData={event} ... />
+```
+
+`account.did` is the account that is signed in, never `viewer.did`, which can be a group several people post as. A new event's key has no record key in it when the page makes a new one each visit, so the draft is found again. Nothing is stored while `viewer.isLoggedIn` is false. Pass no `draftKey` where drafts must not be kept, for example a shared device.
+
+The key is read once, when the editor mounts. If the account, the group or the event changes, render a new editor with `{#key draftKey}`; the old one stops reading and writing drafts as soon as its key changes.
+
+There is one draft per key, whatever the visibility. It stores the fields that differ from what the editor loaded, the visibility they were written under, and which version of the event they were made to. Nothing is sent anywhere.
+
+- Same visibility: the draft is put onto the loaded values, with one line that says so and a Discard button. If the event was saved elsewhere since, its cover included, the line says so; fields the draft did not change show and save as the event has them now.
+- Another visibility: nothing of the draft is shown and the visibility does not change. The line offers Restore and Discard. Restore switches the visibility through the normal choice, `confirmVisibility` included, and then puts the draft onto the loaded values. Declined, the form and the offer stay as they were. Restore is left out when that visibility is not offered or `unavailable`. Changes typed while the offer shows are not merged into it or stored; the line warns that Restore replaces them, and the browser asks before the page is closed.
+- A `prefill` takes precedence over an older draft for the same key, which stays stored until the prefilled form is edited. The draft then holds all of the imported values, `additionalData` included.
+- A picked cover image is not stored. After a restore the line asks to add it again. A preset, the event's own cover and a removed cover are kept.
+
+The draft is removed after a successful save or a delete, on Discard, and when the form is back to its loaded values. It stays after a failed save, and edits made while a save ran stay stored. A tab removes only a draft it wrote, never a newer one from another tab. Drafts older than 30 days and beyond the 20 newest are dropped; unreadable ones are ignored. Where storage is unavailable or full, the editor works without drafts, and the browser asks before a page with unsaved changes is closed or reloaded.
+
 Apps implement `EditorAdapter` for authentication prompts, repository IO, uploads, save/delete navigation, and optional linked-record transport/indexing notifications. Keep sessions, Cloudflare bindings, app routes, server endpoints, caching and moderation in the app. The editor/view never imports a consumer's app state. See `EventViewData` and `EditorAdapter` in the public types for the data and callback contracts.
 
 To tell the person why a save was refused, for example that they may no longer post events there, the adapter's `putRecord` or `uploadBlob` throws `EventSaveError` from `events-data`. The editor stops the save and shows the message beside the save button, so word it for that person: what happened, and what they can do about it. Never pass raw upstream or server error text into it; write the message yourself. The editor puts it on one line and cuts it at about 300 characters. Other errors, and an `EventSaveError` with a blank message, get the editor's own message.
