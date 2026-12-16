@@ -1,0 +1,5 @@
+---
+'@atmo-dev/kit': patch
+---
+
+The event editor keeps its form in one model and saves from a snapshot of it, so an edit made while a save is running is no longer written by that save. No change to its props or adapter.
