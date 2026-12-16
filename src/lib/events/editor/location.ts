@@ -52,8 +52,9 @@ export function normalizeAddressLocation<T extends { country?: unknown }>(
 }
 
 export function normalizeEventLocations(locations: NonNullable<EventData['locations']>) {
+	// A legacy record can hold a null among its locations; it is kept as it is.
 	return locations.map((location) =>
-		location.$type === 'community.lexicon.location.address'
+		location?.$type === 'community.lexicon.location.address'
 			? normalizeAddressLocation({ ...location, country: location.country })
 			: location
 	);

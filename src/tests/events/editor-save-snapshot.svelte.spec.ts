@@ -76,4 +76,57 @@ describe('a save in the editor', () => {
 		expect(adapter.onSaved).toHaveBeenCalledTimes(1);
 		vi.restoreAllMocks();
 	});
+
+	it('keeps what a refreshed record gained when only the title is edited', async () => {
+		const adapter = createAdapter();
+		const props = { actorDid: event.did, rkey: event.rkey, adapter, viewer };
+		// Opened with no cover and no location.
+		const screen = render(EventEditor, { ...props, eventData: event });
+		await expect.element(title()).toHaveTextContent(event.name);
+
+		// Someone else gives the event a cover and a place, and the page loads the record again.
+		const media = [
+			{ role: 'header', content: { $type: 'blob' as const, ref: { $link: 'added-header' } } },
+			{ role: 'thumbnail', content: { $type: 'blob' as const, ref: { $link: 'added-cover' } } }
+		];
+		const locations = [
+			{
+				$type: 'community.lexicon.location.address',
+				name: 'The old library',
+				street: 'Main St 1',
+				locality: 'Berlin',
+				postalCode: '10115',
+				country: 'DE'
+			},
+			{ $type: 'community.lexicon.location.geo', latitude: '52.53', longitude: '13.38' }
+		];
+		const uris = [{ uri: 'https://example.com/tickets', name: 'Tickets' }];
+		await screen.rerender({ ...props, eventData: { ...event, media, locations, uris } });
+
+		await title().fill('Only the title');
+		await page.getByRole('button', { name: 'Save Changes', exact: true }).click();
+		await expect.poll(() => adapter.putRecord.mock.calls.length).toBe(1);
+		const { record } = adapter.putRecord.mock.calls[0][0];
+		expect(record).toMatchObject({ name: 'Only the title', media, locations, uris });
+		expect(record.description).toBe(event.description);
+		expect(adapter.uploadBlob).not.toHaveBeenCalled();
+	});
+
+	it('still writes a field the host changed over a refreshed record', async () => {
+		const adapter = createAdapter();
+		const props = { actorDid: event.did, rkey: event.rkey, adapter, viewer };
+		const cover = { role: 'thumbnail', content: { $type: 'blob' as const, ref: { $link: 'c' } } };
+		const first = { ...event, media: [cover] };
+		const screen = render(EventEditor, { ...props, eventData: first });
+		await expect
+			.element(page.getByRole('img', { name: 'Thumbnail preview', exact: true }))
+			.toBeVisible();
+		await page.getByRole('button', { name: 'Remove thumbnail', exact: true }).click();
+		await screen.rerender({ ...props, eventData: { ...first, name: 'Renamed elsewhere' } });
+		await page.getByRole('button', { name: 'Save Changes', exact: true }).click();
+		await expect.poll(() => adapter.putRecord.mock.calls.length).toBe(1);
+		const { record } = adapter.putRecord.mock.calls[0][0];
+		expect(record).not.toHaveProperty('media');
+		expect(record.name).toBe('Renamed elsewhere');
+	});
 });

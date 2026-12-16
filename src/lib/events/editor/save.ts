@@ -11,7 +11,13 @@ import { normalizeEventLocations } from './location.js';
 import type { EventData } from '../event-types.js';
 import { getEventThumbnail } from '../event-media.js';
 import { isEventSaveError, type EditorAdapter } from './adapter.js';
-import { coverDate, coverPreset, type EventFormValues } from './values.js';
+import {
+	changedFields,
+	changesOnRecord,
+	coverDate,
+	coverPreset,
+	type EventFormValues
+} from './values.js';
 
 export async function tokensToFacets(
 	tokens: Token[],
@@ -301,6 +307,11 @@ export async function valuesToRecord(
 		/** The record being edited, or null for a new event. */
 		eventData: FlatEventRecord | null;
 		media: Array<Record<string, unknown>> | undefined;
+		/**
+		 * True to write the form's location as all of the event's locations. False keeps the
+		 * record's locations as they are. A new event has none to keep.
+		 */
+		replaceLocations: boolean;
 		/** False when the editor offered no visibility choice: the discovery preference stays. */
 		writeVisibility: boolean;
 		/** Extra data a new event's prefill carries into its record. */
@@ -322,7 +333,7 @@ export async function valuesToRecord(
 		theme: values.theme,
 		links: values.links,
 		location: values.location,
-		locationChanged: values.replaceLocations,
+		locationChanged: context.replaceLocations,
 		media: context.media,
 		resolveHandle: context.resolveHandle
 	});
@@ -336,11 +347,17 @@ export async function valuesToRecord(
 /**
  * Saves the event from one set of values: uploads its cover, builds the record and writes it.
  * Everything it reads is in its arguments, so an edit made while it runs changes nothing it saves.
+ *
+ * For an existing event, only the fields that changed since the form loaded are written from the
+ * form. Every other field is saved as `eventData` has it, which may be newer than what the form
+ * loaded.
  */
 export async function saveEvent(
 	values: EventFormValues,
 	context: {
-		/** The record being edited, or null for a new event. */
+		/** The values the form loaded with, which `values` is compared to. */
+		loaded: EventFormValues;
+		/** The record being edited, as it is now, or null for a new event. */
 		eventData: FlatEventRecord | null;
 		rkey: string;
 		adapter: Pick<EditorAdapter, 'uploadBlob' | 'putRecord' | 'resolveHandle'>;
@@ -351,8 +368,13 @@ export async function saveEvent(
 	}
 ): Promise<{ uri: string }> {
 	const { eventData, rkey, adapter } = context;
+	const changed = eventData ? changedFields(context.loaded, values) : [];
+	const toSave = eventData
+		? // A record that names no timezone keeps the one the form opened with.
+			changesOnRecord(values, changed, eventData, { timezone: context.loaded.timezone })
+		: values;
 	const media = context.images
-		? await buildCoverMedia(values, {
+		? await buildCoverMedia(toSave, {
 				eventData,
 				rkey,
 				uploadBlob: (blob) => adapter.uploadBlob(blob)
@@ -360,9 +382,10 @@ export async function saveEvent(
 		: eventData?.media?.length
 			? (eventData.media as Array<Record<string, unknown>>)
 			: undefined;
-	const record = await valuesToRecord(values, {
+	const record = await valuesToRecord(toSave, {
 		eventData,
 		media,
+		replaceLocations: !eventData || changed.includes('location'),
 		writeVisibility: context.writeVisibility,
 		additionalData: context.additionalData,
 		resolveHandle: (handle) => adapter.resolveHandle(handle)

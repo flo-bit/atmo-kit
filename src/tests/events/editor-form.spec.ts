@@ -45,10 +45,10 @@ describe('the event form', () => {
 		const form = eventForm(initial());
 		const file = new File(['x'], 'cover.png', { type: 'image/png' });
 		form.apply({ cover: { kind: 'file', file } });
-		form.apply({ location: null, replaceLocations: true });
+		form.apply({ location: null });
 		expect(form.changed).toEqual(['location', 'cover']);
-		form.apply({ cover: { kind: 'preset', preset: 'plain' } });
-		form.apply({ location: { country: 'DE', locality: 'Berlin' }, replaceLocations: true });
+		form.apply({ cover: { kind: 'default' } });
+		form.apply({ location: { country: 'de', locality: 'Berlin' } });
 		expect(form.dirty).toBe(false);
 	});
 

@@ -2,4 +2,4 @@
 '@atmo-dev/kit': patch
 ---
 
-The event editor keeps its form in one model and saves from a snapshot of it, so an edit made while a save is running is no longer written by that save. No change to its props or adapter.
+The event editor keeps its form in one model and saves from a snapshot of it, so an edit made while a save is running is no longer written by that save. No change to its props or adapter. A save writes only the fields that were changed in the form; everything else is kept as the event's record has it.

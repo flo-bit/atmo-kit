@@ -188,17 +188,18 @@
 
 	/** The location dialog's one way in: the host chose an address, or took it away. */
 	function commitLocation(location: EventLocation | null) {
-		form.apply({ location, replaceLocations: true });
+		form.apply({ location });
 	}
 
 	onMount(() => {
 		// The loaded values are what the form shows once it is ready: an existing event's record,
 		// or a new event's values with the dates its pickers settled on while mounting. Either way
 		// the editor shows, and saves, an end after the start.
+		const shown = form.snapshot();
 		const opened = eventData
 			? recordToValues(eventData, { timezone: viewerTimezone, visibility })
-			: form.snapshot();
-		form.reset({ ...opened, endsAt: endAfterStart(opened.startsAt, opened.endsAt) });
+			: { ...shown, endsAt: endAfterStart(shown.startsAt, shown.endsAt) };
+		form.reset(opened);
 		setVisibility(opened.visibility);
 		titleEditor?.commands.focus();
 	});
@@ -213,6 +214,7 @@
 		// One snapshot of the form, and of the props that say where it goes. The save reads nothing
 		// else, so an edit made while it runs is not saved by it.
 		const values = form.snapshot();
+		const loaded = form.loaded;
 		const target = adapter;
 		const creating = eventData === null;
 		const writeVisibility = showVisibility;
@@ -228,6 +230,7 @@
 		submitting = true;
 		try {
 			const result = await saveEvent(values, {
+				loaded,
 				eventData,
 				rkey,
 				adapter: target,
@@ -539,7 +542,7 @@
 	location={form.values.location}
 	{thumbnailDateStr}
 	thumbnailFile={form.values.cover.kind === 'file' ? form.values.cover.file : null}
-	thumbnailChanged={form.values.cover.kind !== 'existing'}
+	thumbnailChanged={isNew || form.changed.includes('cover')}
 	selectedPreset={coverPreset(form.values.cover)}
 	{adapter}
 	{viewer}

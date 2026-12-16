@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import type { FlatEventRecord } from '../../lib/events/contrail.js';
-import { valuesToRecord } from '../../lib/events/editor/save.js';
+import { saveEvent, valuesToRecord } from '../../lib/events/editor/save.js';
 import {
 	changedFields,
+	changesOnRecord,
 	copyValues,
 	coverPreset,
 	endAfterStart,
@@ -38,13 +39,33 @@ const record: FlatEventRecord = {
 };
 const load = (data: FlatEventRecord, visibility: EventFormValues['visibility'] = 'public') =>
 	recordToValues(data, { timezone: 'America/New_York', visibility });
-const save = (values: EventFormValues, eventData: FlatEventRecord | null) =>
-	valuesToRecord(values, {
+/** The record an edit of `loaded` into `values` saves, against the record as it is now. */
+async function save(
+	values: EventFormValues,
+	eventData: FlatEventRecord | null,
+	loaded: EventFormValues = eventData ? load(eventData) : values
+) {
+	let saved: Record<string, unknown> = {};
+	await saveEvent(values, {
+		loaded,
 		eventData,
-		media: eventData?.media,
+		rkey: 'test-event',
+		// With no cover to offer, the record's media pass through and nothing is drawn.
+		images: false,
 		writeVisibility: true,
-		resolveHandle: async () => did
+		adapter: {
+			uploadBlob: async () => {
+				throw new Error('nothing to upload');
+			},
+			resolveHandle: async () => did,
+			putRecord: async ({ record }) => {
+				saved = record;
+				return { uri: 'at://saved' };
+			}
+		}
 	});
+	return saved;
+}
 
 describe("a new event's values", () => {
 	it('are empty, with the default cover and the viewer timezone', () => {
@@ -59,7 +80,6 @@ describe("a new event's values", () => {
 			theme: defaultTheme,
 			links: [],
 			location: null,
-			replaceLocations: true,
 			cover: { kind: 'default' }
 		});
 	});
@@ -122,7 +142,6 @@ describe("an existing event's values", () => {
 				{ uri: 'https://example.com', name: '' }
 			],
 			location: { street: 'Main St 1', locality: 'Berlin', country: 'DE' },
-			replaceLocations: true,
 			cover: { kind: 'existing' }
 		});
 	});
@@ -139,14 +158,14 @@ describe("an existing event's values", () => {
 		expect(load(bare)).toMatchObject({
 			description: '',
 			startsAt: '2099-10-24T14:30',
-			endsAt: '',
+			// The editor shows, and saves, an end an hour after the start.
+			endsAt: '2099-10-24T15:30',
 			timezone: 'America/New_York',
 			mode: 'inperson',
 			visibility: 'public',
 			theme: defaultTheme,
 			links: [],
 			location: null,
-			replaceLocations: true,
 			cover: { kind: 'none' }
 		});
 	});
@@ -162,22 +181,21 @@ describe("an existing event's values", () => {
 		expect(load({ ...record, media: [{ role: 'header', content }] }).cover.kind).toBe('none');
 	});
 
-	it.each([
-		[
-			'an address with fields the editor does not show',
-			[{ $type: address, name: 'Venue', country: 'DE' }]
-		],
-		['a location of another kind', [{ $type: 'community.lexicon.location.geo', latitude: '1' }]],
-		[
-			'more than one location',
-			[
-				{ $type: address, country: 'DE' },
-				{ $type: address, country: 'AT' }
-			]
-		],
-		['an empty list', []]
-	])('leave the locations of a record with %s untouched', (_, locations) => {
-		expect(load({ ...record, locations }).replaceLocations).toBe(false);
+	it('show the first address, and skip a null a legacy record holds', () => {
+		const locations = [
+			null,
+			{ $type: 'community.lexicon.location.geo', latitude: '1' },
+			{ $type: address, name: 'Venue', locality: 'Berlin', country: 'DE' }
+		] as unknown as FlatEventRecord['locations'];
+		expect(load({ ...record, locations }).location).toEqual({ locality: 'Berlin', country: 'DE' });
+		expect(load({ ...record, locations: [] }).location).toBeNull();
+	});
+
+	it('save again with a null among their locations', async () => {
+		const locations = [null, { $type: address, locality: 'Berlin', country: 'Germany' }];
+		const eventData = { ...record, locations } as unknown as FlatEventRecord;
+		const saved = await save({ ...load(eventData), name: 'Renamed' }, eventData);
+		expect(saved.locations).toEqual([null, { $type: address, locality: 'Berlin', country: 'DE' }]);
 	});
 });
 
@@ -214,17 +232,15 @@ describe('the record saved from values', () => {
 		];
 		const eventData = { ...record, locations };
 		const values = load(eventData);
-		expect((await save(values, eventData)).locations).toEqual(locations);
-		const moved = {
-			...values,
-			location: { locality: 'Wien', country: 'AT' },
-			replaceLocations: true
-		};
+		expect((await save({ ...values, name: 'Renamed' }, eventData)).locations).toEqual(locations);
+		// Taken away and chosen again, the location is unchanged, so the record keeps all it has.
+		const again = { ...values, location: { street: 'Main St 1', country: 'de' } };
+		expect((await save(again, eventData)).locations).toEqual(locations);
+		const moved = { ...values, location: { locality: 'Wien', country: 'AT' } };
 		expect((await save(moved, eventData)).locations).toEqual([
 			{ $type: address, locality: 'Wien', country: 'AT' }
 		]);
-		const removed = { ...values, location: null, replaceLocations: true };
-		expect(await save(removed, eventData)).not.toHaveProperty('locations');
+		expect(await save({ ...values, location: null }, eventData)).not.toHaveProperty('locations');
 	});
 
 	it('writes edited fields, in the timezone of the values', async () => {
@@ -256,6 +272,7 @@ describe('the record saved from values', () => {
 		const saved = await valuesToRecord(values, {
 			eventData: record,
 			media: undefined,
+			replaceLocations: false,
 			writeVisibility: false,
 			resolveHandle: async () => did
 		});
@@ -272,6 +289,7 @@ describe('the record saved from values', () => {
 		};
 		const context = {
 			media: undefined,
+			replaceLocations: false,
 			writeVisibility: true,
 			additionalData: { rsvpMode: 'external' },
 			resolveHandle: async () => did
@@ -281,6 +299,114 @@ describe('the record saved from values', () => {
 		expect(created.preferences).toEqual({ showInDiscovery: false });
 		const edited = await valuesToRecord(load(record), { ...context, eventData: record });
 		expect(edited.additionalData).toEqual({ source: 'import' });
+	});
+});
+
+describe('a save against a record that changed since the form loaded', () => {
+	const blob = (cid: string) => ({ $type: 'blob' as const, ref: { $link: cid } });
+	const opened: FlatEventRecord = {
+		did,
+		rkey: 'test-event',
+		uri: 'at://x',
+		name: 'Opened',
+		startsAt: '2099-10-24T18:30:00Z',
+		endsAt: '2099-10-24T21:00:00Z',
+		timezone: 'UTC',
+		createdAt: '2026-10-01T12:00:00Z',
+		locations: [{ $type: address, locality: 'Berlin', country: 'DE' }]
+	};
+	// What someone else saved in the meantime, in every field the editor shows.
+	const refreshed = {
+		...opened,
+		name: 'Renamed elsewhere',
+		description: 'Now with @someone.example.com',
+		startsAt: '2099-11-01T10:00:00Z',
+		endsAt: '2099-11-01T12:00:00Z',
+		timezone: 'Europe/Berlin',
+		mode: 'community.lexicon.calendar.event#virtual',
+		theme: { name: 'blobs', accentColor: 'teal', baseColor: 'slate' },
+		uris: [
+			{ uri: 'https://example.com/new', name: 'New' },
+			{ uri: 'https://grain.social/profile/x/gallery/y', name: 'Grain photo album' }
+		],
+		locations: [
+			{ $type: address, name: 'New venue', locality: 'Hamburg', country: 'DE' },
+			{ $type: 'community.lexicon.location.geo', latitude: '53.5', longitude: '10' }
+		],
+		media: [
+			{ role: 'thumbnail', content: blob('new-cover') },
+			{ role: 'header', content: blob('new-header') }
+		],
+		additionalData: { added: 'elsewhere' },
+		somethingUnknown: { kept: true }
+	} as FlatEventRecord;
+	const loaded = load(opened);
+
+	it('writes only the changed field, and keeps the rest of the newer record', async () => {
+		const saved = await save({ ...loaded, mode: 'hybrid' }, refreshed, loaded);
+		expect(saved).toMatchObject({
+			name: 'Renamed elsewhere',
+			description: 'Now with @someone.example.com',
+			startsAt: '2099-11-01T10:00:00.000Z',
+			endsAt: '2099-11-01T12:00:00.000Z',
+			timezone: 'Europe/Berlin',
+			mode: 'community.lexicon.calendar.event#hybrid',
+			theme: refreshed.theme,
+			uris: refreshed.uris,
+			locations: refreshed.locations,
+			media: refreshed.media,
+			additionalData: { added: 'elsewhere' },
+			somethingUnknown: { kept: true }
+		});
+		expect(saved.facets).toEqual([
+			{
+				index: { byteStart: 9, byteEnd: 29 },
+				features: [{ $type: 'app.bsky.richtext.facet#mention', did }]
+			}
+		]);
+	});
+
+	it('writes every field the host did change', async () => {
+		const edited: EventFormValues = {
+			...loaded,
+			name: 'Mine',
+			description: 'My text',
+			startsAt: '2099-12-01T09:00',
+			endsAt: '2099-12-01T10:00',
+			theme: { name: 'warp', accentColor: 'red', baseColor: 'zinc' },
+			links: [{ uri: 'https://example.com/mine', name: 'Mine' }],
+			location: { locality: 'Wien', country: 'AT' }
+		};
+		const saved = await save(edited, refreshed, loaded);
+		expect(saved).toMatchObject({
+			name: 'Mine',
+			description: 'My text',
+			// The moment the host chose, in the timezone they chose it in.
+			startsAt: '2099-12-01T09:00:00.000Z',
+			endsAt: '2099-12-01T10:00:00.000Z',
+			timezone: 'UTC',
+			theme: edited.theme,
+			uris: edited.links,
+			locations: [{ $type: address, locality: 'Wien', country: 'AT' }],
+			media: refreshed.media,
+			somethingUnknown: { kept: true }
+		});
+	});
+
+	it('takes the changed fields from the form and the others from the record', () => {
+		const values = { ...loaded, name: 'Mine', visibility: 'private' as const };
+		const merged = changesOnRecord(values, ['name'], refreshed, { timezone: 'UTC' });
+		expect(merged).toEqual({
+			...load(refreshed),
+			name: 'Mine',
+			// The page owns the visibility, so the form's always stands.
+			visibility: 'private'
+		});
+		expect(merged.cover).toEqual({ kind: 'existing' });
+	});
+
+	it('gives an unchanged form the values it loaded when the record is the same', () => {
+		expect(changesOnRecord(loaded, [], opened, { timezone: 'UTC' })).toEqual(loaded);
 	});
 });
 
@@ -304,6 +430,7 @@ describe('which fields changed', () => {
 		expect(edit({ visibility: 'public' })).toEqual(['visibility']);
 		expect(edit({ cover: { kind: 'none' } })).toEqual(['cover']);
 		expect(edit({ location: null })).toEqual(['location']);
+		expect(edit({ cover: { kind: 'preset', preset: 'plain' } })).toEqual(['cover']);
 	});
 
 	it('ignores what saving would not write differently', () => {
@@ -314,9 +441,15 @@ describe('which fields changed', () => {
 		).toEqual([]);
 	});
 
-	it('tells a kept location from one that replaces what the record has', () => {
-		const kept = { ...base, replaceLocations: false };
-		expect(changedFields(kept, { ...kept, replaceLocations: true })).toEqual(['replaceLocations']);
+	it('compares a country by its code', () => {
+		const here = { locality: 'Berlin', country: 'DE' };
+		const at = (country: string) =>
+			changedFields({ ...base, location: here }, { ...base, location: { ...here, country } });
+		expect(at('de')).toEqual([]);
+		expect(at('Germany')).toEqual([]);
+		expect(at('DEU')).toEqual([]);
+		expect(at('AT')).toEqual(['location']);
+		expect(at('Atlantis')).toEqual(['location']);
 	});
 
 	it('compares covers by what is saved', () => {
@@ -324,8 +457,11 @@ describe('which fields changed', () => {
 		const cover = (value: EventFormValues['cover']) =>
 			changedFields(fresh, { ...fresh, cover: value });
 		const file = new File(['x'], 'a.png');
-		// Picking the default preset by hand saves the image the event had coming anyway.
-		expect(cover({ kind: 'preset', preset: coverPreset(fresh.cover)! })).toEqual([]);
+		// The default preset picked by hand draws the same image, but it is the host's choice now:
+		// it fails the save when it does not upload, and a restored form has to know that.
+		expect(coverPreset(fresh.cover)).toBe('plain');
+		expect(cover({ kind: 'preset', preset: 'plain' })).toEqual(['cover']);
+		expect(cover({ kind: 'default' })).toEqual([]);
 		expect(cover({ kind: 'preset', preset: 'gradient' })).toEqual(['cover']);
 		expect(cover({ kind: 'none' })).toEqual(['cover']);
 		expect(cover({ kind: 'file', file })).toEqual(['cover']);

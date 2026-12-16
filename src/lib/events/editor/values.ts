@@ -10,6 +10,7 @@ import { isoToDatetimeLocalInTz } from '../date-format.js';
 import { getEventThumbnail } from '../event-media.js';
 import { defaultTheme, type EventTheme } from '../theme.js';
 import { DEFAULT_PRESET } from '../thumbnails/designs.js';
+import { normalizeCountryCode } from './location.js';
 import {
 	stripModePrefix,
 	type EventEditorPrefill,
@@ -46,14 +47,11 @@ export type EventFormValues = {
 	visibility: Visibility;
 	theme: EventTheme;
 	links: Array<{ uri: string; name: string }>;
-	/** The address the editor shows. */
-	location: EventLocation | null;
 	/**
-	 * True when saving writes `location` as all of the event's locations. False keeps an existing
-	 * record's locations untouched, with the other kinds of location and the extra address fields
-	 * the editor does not show.
+	 * The address the editor shows. A record can hold more: other kinds of location, and address
+	 * fields the editor has no input for. Saving keeps those unless this field changed.
 	 */
-	replaceLocations: boolean;
+	location: EventLocation | null;
 	cover: EventCover;
 };
 
@@ -121,23 +119,10 @@ export function newEventValues(options: {
 		},
 		links: prefill?.links ? prefill.links.map((link) => ({ ...link })) : [],
 		location: prefill?.location ? { ...prefill.location } : null,
-		// A new event has no locations to keep.
-		replaceLocations: true,
 		cover: prefill?.thumbnailFile
 			? { kind: 'file', file: prefill.thumbnailFile }
 			: { kind: 'default' }
 	};
-}
-
-/** True when the record's locations are exactly what the editor would write for its address. */
-function editorWroteLocations(locations: FlatEventRecord['locations']): boolean {
-	if (locations === undefined) return true;
-	if (locations.length !== 1 || locations[0].$type !== ADDRESS) return false;
-	return Object.entries(locations[0]).every(
-		([key, value]) =>
-			key === '$type' ||
-			((ADDRESS_FIELDS as readonly string[]).includes(key) && typeof value === 'string' && !!value)
-	);
 }
 
 /** An existing event's values, read from its record. */
@@ -152,15 +137,19 @@ export function recordToValues(
 ): EventFormValues {
 	// The authored timezone, so the wall-clock fields land in that zone and not the viewer's.
 	const timezone = record.timezone || options.timezone;
-	const address = record.locations?.find((location) => location.$type === ADDRESS) as
+	// A legacy record can hold a null in its locations.
+	const address = record.locations?.find((location) => location?.$type === ADDRESS) as
 		EventLocation | undefined;
 	const location: EventLocation = {};
 	for (const field of ADDRESS_FIELDS) if (address?.[field]) location[field] = address[field];
+	const startsAt = record.startsAt ? isoToDatetimeLocalInTz(record.startsAt, timezone) : '';
+	const endsAt = record.endsAt ? isoToDatetimeLocalInTz(record.endsAt, timezone) : '';
 	return {
 		name: record.name || '',
 		description: record.description || '',
-		startsAt: record.startsAt ? isoToDatetimeLocalInTz(record.startsAt, timezone) : '',
-		endsAt: record.endsAt ? isoToDatetimeLocalInTz(record.endsAt, timezone) : '',
+		startsAt,
+		// The editor always shows an end after the start, and saves the one it shows.
+		endsAt: endAfterStart(startsAt, endsAt),
 		timezone,
 		mode: record.mode ? stripModePrefix(record.mode) : 'inperson',
 		visibility:
@@ -172,9 +161,6 @@ export function recordToValues(
 		theme: { ...(record.theme ?? defaultTheme) },
 		links: record.uris ? record.uris.map((link) => ({ uri: link.uri, name: link.name || '' })) : [],
 		location: address ? location : null,
-		// Writing the address back changes nothing when it is all the record has, so the form can
-		// return to unchanged after a location is removed and added again.
-		replaceLocations: editorWroteLocations(record.locations),
 		cover: getEventThumbnail(record.media) ? { kind: 'existing' } : { kind: 'none' }
 	};
 }
@@ -195,7 +181,6 @@ export function copyValues<T extends Partial<EventFormValues>>(values: T): T {
 /** What each field stands for in the saved record, as something `===` can compare. */
 function meaning(values: EventFormValues): Record<keyof EventFormValues, unknown> {
 	const { theme, location, cover } = values;
-	const preset = coverPreset(cover);
 	return {
 		name: values.name.trim(),
 		description: values.description.trim(),
@@ -206,17 +191,30 @@ function meaning(values: EventFormValues): Record<keyof EventFormValues, unknown
 		visibility: values.visibility,
 		theme: JSON.stringify([theme.name, theme.accentColor, theme.baseColor]),
 		links: JSON.stringify(values.links.map((link) => [link.uri, link.name])),
-		location: JSON.stringify(location && ADDRESS_FIELDS.map((field) => location[field] || '')),
-		replaceLocations: values.replaceLocations,
-		// A new event's default cover and the same preset picked by hand save the same image.
-		cover: cover.kind === 'file' ? cover.file : preset ? `preset:${preset}` : cover.kind
+		// The country as it is saved, so "de", "DE" and "Germany" are one country.
+		location: JSON.stringify(
+			location && [
+				location.street || '',
+				location.locality || '',
+				location.region || '',
+				normalizeCountryCode(location.country) ?? (location.country || '')
+			]
+		),
+		// The automatic default and the same preset picked by hand draw the same image, but they
+		// are different choices: only the picked one fails the save when it does not upload.
+		cover:
+			cover.kind === 'file'
+				? cover.file
+				: cover.kind === 'preset'
+					? `preset:${cover.preset}`
+					: cover.kind
 	};
 }
 
 /**
  * The fields whose saved meaning differs between two sets of values, in the order of
- * `EventFormValues`. Empty when saving either would write the same event. Whitespace the record
- * trims does not count, and a picked image is the same only when it is the same file.
+ * `EventFormValues`. Whitespace the record trims does not count, a country is compared by its
+ * code, and a picked image is the same only when it is the same file.
  */
 export function changedFields(
 	a: EventFormValues,
@@ -227,4 +225,29 @@ export function changedFields(
 	return (Object.keys(before) as Array<keyof EventFormValues>).filter(
 		(field) => before[field] !== after[field]
 	);
+}
+
+const WHEN = ['startsAt', 'endsAt', 'timezone'] as const;
+
+/**
+ * The values to save for an existing event: the fields that changed since the form loaded, taken
+ * from the form, over everything else as the record has it now. The record may be newer than the
+ * one the form loaded, so a field the host did not touch is never written from the form.
+ *
+ * Two exceptions. The start, end and timezone are one moment, so when any of them changed all
+ * three come from the form. And the page owns the visibility, so the form's value always stands.
+ */
+export function changesOnRecord(
+	values: EventFormValues,
+	changed: ReadonlyArray<keyof EventFormValues>,
+	record: FlatEventRecord,
+	options: {
+		/** For a record that names no timezone: the one the form loaded with. */
+		timezone: string;
+	}
+): EventFormValues {
+	const fields = new Set<keyof EventFormValues>([...changed, 'visibility']);
+	if (WHEN.some((field) => fields.has(field))) for (const field of WHEN) fields.add(field);
+	const current = recordToValues(record, { ...options, visibility: values.visibility });
+	return { ...current, ...Object.fromEntries([...fields].map((field) => [field, values[field]])) };
 }
