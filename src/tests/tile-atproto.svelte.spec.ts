@@ -14,15 +14,15 @@ const pointer = parseTilePointer({
 	cid: 'b' + 'a'.repeat(58)
 })!;
 const target = { collection: 'app.example.answer', rkey: 'answer' };
-const atproto: TileAtproto = { network: 'restricted', account, access: 'context', params: {} };
+const atproto: TileAtproto = { network: 'standard', account, access: 'context', params: {} };
 const support = { supported: true, contained: true };
 
-it('refuses autoplay with no isolated host or a floating pointer', async () => {
+it('refuses autoplay without an explicit network policy or a pinned pointer', async () => {
 	const { host, calls } = fakeHost();
 	const onerror = vi.fn();
 	await render(TilePlayer, { host, pointer, atproto, autoplay: true, onerror, support });
 	await render(TilePlayer, {
-		host: { ...host, network: 'restricted' },
+		host: { ...host, network: 'standard' },
 		pointer: { ...pointer, cid: undefined },
 		atproto,
 		autoplay: true,
@@ -57,7 +57,7 @@ it('confirms outside the frame, never opens links, and revokes a pending request
 	const load = vi.fn(async () => ({ tile, kit }));
 	const host: TileHost = {
 		...fakeHost().host,
-		network: 'restricted',
+		network: 'standard',
 		scrollGuard: false,
 		load: load as unknown as TileHost['load']
 	};

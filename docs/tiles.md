@@ -83,7 +83,7 @@ navigation leaves behind.
 ## Connected tiles (opt in)
 
 `@atmo-dev/kit/tiles` exports `TILE_ATPROTO_VERSION = 1`, `TileAtproto`, `TileWrite` and
-`TileNetwork`. Leave `atproto` off to disable the protocol, even on a restricted host. Never
+`TileNetwork`. Leave `atproto` off to disable the protocol regardless of network policy. Never
 mount an older player expecting these props to enforce isolation. Keep a native view available.
 
 ```svelte
@@ -96,10 +96,10 @@ mount an older player expecting these props to enforce isolation. Keep a native 
 	} from '@atmo-dev/kit/tiles';
 
 	let { pageRef, publisher, record, cid, value, showNative } = $props();
-	const host = createTileHost({ loadDomain: 'load.restricted.example', network: 'restricted' });
+	const host = createTileHost({ loadDomain: 'load.atmotiles.party', network: 'standard' });
 	const pointer = $derived(parseTilePointer(pageRef));
 	const atproto: TileAtproto = $derived({
-		network: 'restricted',
+		network: 'standard',
 		access: 'context',
 		params: { record, cid, value }
 	});
@@ -116,20 +116,19 @@ start that reached the running state. Connected tiles always require a pinned re
 an exact URL and CID match after loading. The app checks who may publish the page.
 
 **Network policy is separate from permissions.** Without `network`, playback retains the
-ordinary loader and link prompt, and connected players refuse to start. When set, the host
-requires Chromium with credentialless frames, uses fresh random origins, disables host link
-opening and checks the trusted load origin before each load. Serve
-`/.well-known/web-tiles/restricted.json` over HTTPS with CORS, no redirects and JSON
-`{"version":1,"network":"restricted","atproto":true}`. Allow the probe in the app's
-`connect-src`. The runtime supplies `/.well-known/web-tiles/atproto.js` on tile origins.
+ordinary loader and link prompt, and connected players refuse to start. Both policies require an
+explicit trusted HTTPS `loadDomain` on a separate origin. The loader uses fresh random origins.
+Kit requests credentialless frames, disables forms and does not open links for the tile.
 
-- `restricted` is a runtime profile, **not proof of no network**. Use only with data suitable
-  for disclosure to the tile. The loader still contacts the service and public repository
-  infrastructure. A manifest and a bridge refusal cannot isolate a browser.
+- `standard` uses the ordinary DASL runtime with `/.well-known/web-tiles/atproto.js` on tile
+  origins, without a custom profile or capability probe. This is **not network isolation**.
+  Use it for public events only. The loader contacts the service and public repository
+  infrastructure. Assume anything sent to the tile can leave the frame. Kit rejects explicit
+  private visibility and Space bindings, but cannot infer whether arbitrary JSON is private.
 - `none` also requires the app's `verifyIsolation(origin)` to resolve `true` based on independent
   enforcement covering the tile and its frames for the whole run. No such enforcement is built
   into Kit. Without it, refuse private playback. Never return a constant or infer isolation from
-  browser detection or the profile endpoint. Custom `TileHost` implementations are trusted to
+  browser detection or a bridge refusal. Custom `TileHost` implementations are trusted to
   perform the same checks. Host and player network policies must match.
 
 **Data policy.** The app supplies only JSON safe to send in `params`. The tile declares
@@ -139,6 +138,9 @@ put returns the standard record URI (which includes the writer DID) and CID. Rep
 object to send a new context and revoke pending approvals. Account, resource, Space, host or
 pointer changes stop playback. Stop all runs before navigating. No handshake within 20 seconds
 is a failure.
+
+Kit matches the scope strings below exactly, including parameter order. Reordered actions,
+extra parameters and equivalent encodings do not grant access.
 
 - `access: 'context'` sends params only. No operations are granted.
 - `'read'` permits only `getRecord` for one configured `read: {repo, collection, rkey, get}`.
@@ -161,8 +163,9 @@ and ownership. Return `null` to refuse or trusted, specific plain text for Kit's
 rechecks it after confirmation. `commit(request, signal)` must enforce the same checks with the
 current authenticated account and appropriate grants on the server. Construct records there;
 do not forward arbitrary tile data. Return `{uri,cid}` for put or nothing for delete. Respect
-abort signals. Stopping cannot undo a write already submitted. Per run Kit accepts 64 request
-IDs, one operation at a time and six confirmation prompts. Declared permissions are not OAuth
+abort signals. Stopping cannot undo a write already submitted. Per run Kit accepts 64 unique
+IDs across requests and access requests, one operation at a time and six confirmation prompts.
+Declared permissions are not OAuth
 grants; the app must supply adapters only when authorized.
 
 ## The theme

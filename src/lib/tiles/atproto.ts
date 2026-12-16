@@ -53,13 +53,19 @@ export function pinnedTile(pointer: TilePointer, tile?: Pick<Tile, 'cid' | 'url'
 export function validPolicy(policy: TileAtproto, network?: TileNetwork) {
 	const { params, read, write } = policy;
 	if (
-		!network ||
+		(network !== 'standard' && network !== 'none') ||
 		policy.network !== network ||
 		!['context', 'read', 'write'].includes(policy.access) ||
 		!object(params)
 	)
 		return false;
 	if (policy.account !== undefined && !isDid(policy.account)) return false;
+	if (
+		network !== 'none' &&
+		(params.visibility === 'private' ||
+			(object(params.value) && params.value.visibility === 'private'))
+	)
+		return false;
 	const space = params.space;
 	if (space !== undefined && (network !== 'none' || !isSpaceRef(space))) return false;
 	if (
@@ -130,7 +136,8 @@ function grants(policy: TileAtproto, declared: string[], author: string) {
 			states.set(scope, 'ready');
 			for (const op of ops) allowed.add(op);
 			if (auth) scopes.push(scope);
-			if (typeof params.space === 'string') spaces[scope] = params.space;
+			if (scope.startsWith('space:') && typeof params.space === 'string')
+				spaces[scope] = params.space;
 		}
 	}
 	return {
@@ -205,10 +212,11 @@ export function attachAtproto(
 			if (!object(payload) || (kind !== 'request' && kind !== 'access-request')) return;
 			const { id, op, args } = payload;
 			if (typeof id !== 'string' || !id || id.length > 128 || seen.has(id)) return;
-			if (kind === 'access-request') return send('access-result', { id, result: 'not-offered' });
 			const reply = (result: string, value?: unknown) => send('result', { id, result, value });
-			if (!rev || seen.size >= 64) return reply('not-offered');
-			seen.add(id);
+			const available = seen.size < 64;
+			if (available) seen.add(id);
+			if (kind === 'access-request') return send('access-result', { id, result: 'not-offered' });
+			if (!rev || !available) return reply('not-offered');
 			if (
 				!only(payload, ['id', 'op', 'args']) ||
 				!object(args) ||

@@ -13,7 +13,7 @@ export type TileHostOptions = {
 	 * 443. It serves the sandbox every tile runs in, so it is trusted with that.
 	 */
 	loadDomain?: string;
-	/** Require a dedicated restricted runtime for every load. Omit for ordinary playback. */
+	/** Opt into a network policy for every load. Requires an explicit trusted loadDomain. */
 	network?: TileNetwork;
 	/** Required for `none`: check independent network enforcement for this runtime and its frames. */
 	verifyIsolation?: (origin: string) => Promise<boolean>;
@@ -102,7 +102,7 @@ export class TileHostError extends Error {
 
 export function createTileHost(options: TileHostOptions = {}): TileHost {
 	const loadDomain = options.loadDomain || DEFAULT_TILE_LOAD_DOMAIN;
-	const { network, verifyIsolation } = options;
+	const { network, verifyIsolation, loadDomain: trustedDomain } = options;
 	const runs = new TileRuns<object>(options.maxRunning ?? 2);
 	const stops = new Map<object, (unwind: boolean) => Promise<void> | void>();
 	let booting: Promise<{ mothership: TileMothership; kit: TileToolkit }> | undefined;
@@ -151,7 +151,7 @@ export function createTileHost(options: TileHostOptions = {}): TileHost {
 		async load(pointer, { pinned = true } = {}) {
 			if (network !== undefined) {
 				try {
-					await checkTileNetwork(loadDomain, network, verifyIsolation);
+					await checkTileNetwork(trustedDomain, network, verifyIsolation);
 				} catch {
 					throw new TileHostError('isolation');
 				}

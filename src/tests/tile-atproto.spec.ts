@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { attachAtproto, pinnedTile, validPolicy, type TileAtproto } from '../lib/tiles/atproto.js';
 import { checkTileNetwork } from '../lib/tiles/network.js';
+import { createTileHost } from '../lib/tiles/host.js';
 import { parseTilePointer } from '../lib/tiles/pointer.js';
 
 const author = 'did:plc:izttpdp3l6vss5crelt5kcux';
@@ -36,7 +37,7 @@ function run(overrides: Partial<TileAtproto> = {}, scopes = [repoScope, spaceSco
 	const get = vi.fn(async () => ({ uri, cid: 'version', value: put.record, secret: 'private' }));
 	const confirm = vi.fn(async () => true);
 	const policy: TileAtproto = {
-		network: 'restricted',
+		network: 'standard',
 		access: 'write',
 		params: { record: uri },
 		account,
@@ -114,6 +115,28 @@ describe('tp-atproto', () => {
 		expect(t.last().result).toBe('not-offered');
 		expect(t.confirm).not.toHaveBeenCalled();
 	});
+	it('counts access requests toward the same 64 unique IDs as operations', async () => {
+		const t = run();
+		t.send('ready');
+		for (let i = 0; i < 63; i++) t.send('access-request', { id: `access${i}` });
+		t.send('access-request', { id: 'access0' });
+		expect(t.sendProtocol).toHaveBeenCalledTimes(64);
+		expect((await t.request('deleteRecord', target)).result).toBe('ready');
+		expect((await t.request('deleteRecord', target)).result).toBe('not-offered');
+		expect(t.commit).toHaveBeenCalledTimes(1);
+	});
+	it('refuses private context on a standard host even without a write adapter', () => {
+		for (const params of [
+			{ record: `${space}/${account}/${target.collection}/answer` },
+			{ visibility: 'private' },
+			{ value: { visibility: 'private' } },
+			{ space }
+		]) {
+			expect(validPolicy({ network: 'standard', access: 'context', params }, 'standard')).toBe(
+				false
+			);
+		}
+	});
 	it('reads only one declared record and filters adapter output', async () => {
 		const t = run({ access: 'read' });
 		t.send('ready');
@@ -138,7 +161,8 @@ describe('tp-atproto', () => {
 			run({ account: undefined }),
 			run({}, []),
 			run({}, ['repo:*?' + actions]),
-			run({}, [`repo:${target.collection}?action=create`])
+			run({}, [`repo:${target.collection}?action=create`]),
+			run({}, [`repo:${target.collection}?action=update&action=create`])
 		]) {
 			t.send('ready');
 			expect((await t.request('putRecord', put)).result).toBe('not-offered');
@@ -179,8 +203,8 @@ describe('tp-atproto', () => {
 			read: undefined,
 			write: { ...target, space, commit, describe: () => 'Remove?' }
 		});
-		expect(validPolicy(t.policy, 'restricted')).toBe(false);
-		expect(validPolicy({ ...t.policy, network: 'restricted' }, 'restricted')).toBe(false);
+		expect(validPolicy(t.policy, 'standard')).toBe(false);
+		expect(validPolicy({ ...t.policy, network: 'standard' }, 'standard')).toBe(false);
 		expect(validPolicy({ ...t.policy, params: {} }, 'none')).toBe(false);
 		t.send('ready');
 		expect(t.last().spaces).toEqual({ [spaceScope]: space });
@@ -223,25 +247,32 @@ describe('tp-atproto', () => {
 	});
 });
 
-it('requires a matching restricted runtime, supported browser and independent isolation for none', async () => {
-	const domain = 'load.restricted.example';
-	const profile = { version: 1, network: 'restricted', atproto: true };
-	const fetch = vi.fn(async () => Response.json(profile));
+it('uses standard DASL without probing a custom endpoint and requires independent isolation for none', async () => {
+	const domain = 'load.atmotiles.party';
+	const fetch = vi.fn();
 	vi.stubGlobal('fetch', fetch);
-	vi.stubGlobal('navigator', { userAgent: 'Chrome/150' });
-	vi.stubGlobal('HTMLIFrameElement', { prototype: { credentialless: false } });
+	vi.stubGlobal('location', { origin: 'https://load.app.example' });
+	await checkTileNetwork(domain, 'standard');
+	for (const invalid of [
+		undefined,
+		'',
+		'http://' + domain,
+		'load.app.example',
+		domain + '/path',
+		'user@' + domain
+	])
+		await expect(checkTileNetwork(invalid, 'standard')).rejects.toThrow();
 	await expect(checkTileNetwork(domain, 'none')).rejects.toThrow();
 	await expect(checkTileNetwork(domain, 'none', async () => false)).rejects.toThrow();
-	await expect(checkTileNetwork('http://' + domain, 'restricted')).rejects.toThrow();
+	const verify = vi.fn(async () => true);
+	await checkTileNetwork(domain, 'none', verify);
+	expect(verify).toHaveBeenCalledWith(`https://${domain}`);
+	const pointer = parseTilePointer(`at://${author}/ing.dasl.masl/demo`)!;
+	await expect(createTileHost({ network: 'standard' }).load(pointer)).rejects.toMatchObject({
+		code: 'isolation'
+	});
+	await expect(
+		createTileHost({ network: 'none', loadDomain: domain }).load(pointer)
+	).rejects.toMatchObject({ code: 'isolation' });
 	expect(fetch).not.toHaveBeenCalled();
-	await checkTileNetwork(domain, 'restricted');
-	expect(fetch).toHaveBeenCalledWith(
-		`https://${domain}/.well-known/web-tiles/restricted.json`,
-		expect.objectContaining({ cache: 'no-store', redirect: 'error', credentials: 'omit' })
-	);
-	await checkTileNetwork(domain, 'none', async () => true);
-	fetch.mockResolvedValueOnce(Response.json({ ...profile, atproto: false }));
-	await expect(checkTileNetwork(domain, 'restricted')).rejects.toThrow();
-	vi.stubGlobal('navigator', { userAgent: 'Firefox/150' });
-	await expect(checkTileNetwork(domain, 'restricted')).rejects.toThrow();
 });

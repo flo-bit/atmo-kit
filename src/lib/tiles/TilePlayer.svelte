@@ -64,7 +64,7 @@
 		 * what is read. `false`: nothing is sent.
 		 */
 		theme?: Partial<TileTheme> | false;
-		/** Opt into tp-atproto for a pinned tile on a matching restricted host. */
+		/** Opt into tp-atproto for a pinned tile on a host with a matching network policy. */
 		atproto?: TileAtproto;
 		/** Start once on mount, unless blocked or under a content warning. */
 		autoplay?: boolean;
