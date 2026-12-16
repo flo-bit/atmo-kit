@@ -4,25 +4,26 @@
 	import Avatar from 'svelte-boring-avatars';
 	import ThumbnailPresets from '../ThumbnailPresets.svelte';
 	import { designs, hashSeed, resolveAccentColor } from '../thumbnails/designs.js';
+	import { coverPreset, type EventCover } from './values.js';
 
 	let {
 		rkey,
 		name,
 		dateStr,
 		accent,
-		thumbnailFile = $bindable(),
-		thumbnailPreview = $bindable(),
-		thumbnailChanged = $bindable(),
-		selectedPreset = $bindable()
+		cover,
+		existingPreview,
+		onchange
 	}: {
 		rkey: string;
 		name: string;
 		dateStr: string;
 		accent: string;
-		thumbnailFile: File | null;
-		thumbnailPreview: string | null;
-		thumbnailChanged: boolean;
-		selectedPreset: string | null;
+		cover: EventCover;
+		/** Where the cover the event already has loads from, or null when it can't be shown. */
+		existingPreview: string | null;
+		/** The host picked an image or a preset, or took the cover away. */
+		onchange: (cover: EventCover) => void;
 	} = $props();
 
 	let fileInput: HTMLInputElement | undefined = $state();
@@ -31,13 +32,31 @@
 	let isDragOver = $state(false);
 
 	const seed = $derived(hashSeed(rkey));
+	let selectedPreset = $derived(coverPreset(cover));
+
+	// A picked image shows from an object URL, which is let go once another cover takes its place
+	// or the editor closes.
+	let pickedFile = $derived(cover.kind === 'file' ? cover.file : null);
+	let picked = $state.raw<{ file: File; url: string } | null>(null);
+	$effect.pre(() => {
+		const file = pickedFile;
+		if (!file) return;
+		const url = URL.createObjectURL(file);
+		picked = { file, url };
+		return () => URL.revokeObjectURL(url);
+	});
+	let thumbnailPreview = $derived(
+		pickedFile
+			? picked?.file === pickedFile
+				? picked.url
+				: null
+			: cover.kind === 'existing'
+				? existingPreview
+				: null
+	);
 
 	function setThumbnail(file: File) {
-		thumbnailFile = file;
-		thumbnailChanged = true;
-		selectedPreset = null;
-		if (thumbnailPreview) URL.revokeObjectURL(thumbnailPreview);
-		thumbnailPreview = URL.createObjectURL(file);
+		onchange({ kind: 'file', file });
 	}
 
 	function onFileChange(e: Event) {
@@ -68,13 +87,7 @@
 	}
 
 	function removeThumbnail() {
-		thumbnailFile = null;
-		thumbnailChanged = true;
-		selectedPreset = null;
-		if (thumbnailPreview) {
-			URL.revokeObjectURL(thumbnailPreview);
-			thumbnailPreview = null;
-		}
+		onchange({ kind: 'none' });
 		if (fileInput) fileInput.value = '';
 	}
 
@@ -169,13 +182,13 @@
 			{dateStr}
 			{accent}
 			{seed}
-			bind:selected={selectedPreset}
-			onselect={() => {
-				showModal = false;
-				thumbnailPreview = null;
-				thumbnailFile = null;
-				thumbnailChanged = true;
-			}}
+			bind:selected={
+				() => selectedPreset,
+				(preset) => {
+					if (preset) onchange({ kind: 'preset', preset });
+				}
+			}
+			onselect={() => (showModal = false)}
 		/>
 	</div>
 </Modal>

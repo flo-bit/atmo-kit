@@ -3,13 +3,21 @@ import type { Token } from '@atcute/bluesky-richtext-parser';
 import { detectTokens } from '../../richtext/detect.js';
 import type { Facet } from '../../index.js';
 import { datetimeLocalToISO } from '../date-format.js';
-import { designs, resolveAccentColor } from '../thumbnails/designs.js';
+import { designs, hashSeed, resolveAccentColor } from '../thumbnails/designs.js';
 import type { FlatEventRecord } from '../contrail.js';
 import type { EventTheme } from '../theme.js';
 import type { EventLocation, EventMode, Visibility } from './types.js';
 import { normalizeEventLocations } from './location.js';
 import type { EventData } from '../event-types.js';
 import { getEventThumbnail } from '../event-media.js';
+import { isEventSaveError, type EditorAdapter } from './adapter.js';
+import {
+	changedFields,
+	changesOnRecord,
+	coverDate,
+	coverPreset,
+	type EventFormValues
+} from './values.js';
 
 export async function tokensToFacets(
 	tokens: Token[],
@@ -197,7 +205,14 @@ export async function buildEventRecord(args: {
 		record.description = trimmedDescription;
 		const tokens = detectTokens(trimmedDescription);
 		const facets = await tokensToFacets(tokens, resolveHandle);
+		// The facets are always those of the text being saved: none when it has no tags, links
+		// or mentions left.
 		if (facets.length > 0) record.facets = facets;
+		else delete record.facets;
+	} else {
+		// A cleared description is saved as none, and takes the facets that pointed into it along.
+		delete record.description;
+		delete record.facets;
 	}
 
 	if (endsAt) record.endsAt = datetimeLocalToISO(endsAt, timezone);
@@ -241,4 +256,146 @@ export async function buildEventRecord(args: {
 	}
 
 	return record;
+}
+
+/**
+ * The `media` to save for the form's cover: draws a preset, uploads a new image, and leaves the
+ * event's other media as they are. Undefined when the event has no media left.
+ */
+export async function buildCoverMedia(
+	values: EventFormValues,
+	context: {
+		/** The record being edited, or null for a new event. */
+		eventData: FlatEventRecord | null;
+		rkey: string;
+		uploadBlob: (blob: Blob) => Promise<unknown>;
+	}
+): Promise<Array<Record<string, unknown>> | undefined> {
+	const { cover } = values;
+	const isNew = context.eventData === null;
+	const preset = coverPreset(cover);
+	const file = preset
+		? await renderPresetThumbnail({
+				design: preset,
+				seed: hashSeed(context.rkey),
+				name: values.name,
+				dateStr: coverDate(values.startsAt),
+				accent: values.theme.accentColor
+			})
+		: cover.kind === 'file'
+			? cover.file
+			: null;
+	// The default cover a new event gets without asking isn't worth losing the event over, so
+	// if it doesn't upload the event is saved without it. A cover the host chose, a preset as
+	// much as an image, fails the save instead, so it is never left out without their knowing.
+	// An EventSaveError fails the save whatever the cover: the adapter refused it on purpose.
+	const optional = isNew && cover.kind === 'default';
+	return buildThumbnailMedia({
+		isNew,
+		thumbnailChanged: cover.kind !== 'existing',
+		thumbnailFile: file,
+		existingMedia: (context.eventData?.media ?? []) as Array<Record<string, unknown>>,
+		uploadBlob: async (blob) => {
+			try {
+				return (await context.uploadBlob(blob)) as Record<string, unknown>;
+			} catch (e) {
+				if (!optional || isEventSaveError(e)) throw e;
+				console.warn('Generated cover not uploaded; saving the event without it:', e);
+				return null;
+			}
+		}
+	});
+}
+
+/** The record to save for the form's values, with the media `buildCoverMedia` returned. */
+export async function valuesToRecord(
+	values: EventFormValues,
+	context: {
+		/** The record being edited, or null for a new event. */
+		eventData: FlatEventRecord | null;
+		media: Array<Record<string, unknown>> | undefined;
+		/**
+		 * True to write the form's location as all of the event's locations. False keeps the
+		 * record's locations as they are. A new event has none to keep.
+		 */
+		replaceLocations: boolean;
+		/** False when the editor offered no visibility choice: the discovery preference stays. */
+		writeVisibility: boolean;
+		/** Extra data a new event's prefill carries into its record. */
+		additionalData?: Record<string, unknown>;
+		resolveHandle: (handle: string) => Promise<string>;
+	}
+): Promise<Record<string, unknown>> {
+	const isNew = context.eventData === null;
+	const record = await buildEventRecord({
+		eventData: context.eventData,
+		isNew,
+		name: values.name,
+		description: values.description,
+		startsAt: values.startsAt,
+		endsAt: values.endsAt,
+		timezone: values.timezone,
+		mode: values.mode,
+		visibility: context.writeVisibility ? values.visibility : null,
+		theme: values.theme,
+		links: values.links,
+		location: values.location,
+		locationChanged: context.replaceLocations,
+		media: context.media,
+		resolveHandle: context.resolveHandle
+	});
+	if (isNew && context.additionalData) {
+		const existing = (record.additionalData ?? {}) as Record<string, unknown>;
+		record.additionalData = { ...existing, ...context.additionalData };
+	}
+	return record;
+}
+
+/**
+ * Saves the event from one set of values: uploads its cover, builds the record and writes it.
+ * Everything it reads is in its arguments, so an edit made while it runs changes nothing it saves.
+ *
+ * For an existing event, only the fields that changed since the form loaded are written from the
+ * form. Every other field is saved as `eventData` has it, which may be newer than what the form
+ * loaded.
+ */
+export async function saveEvent(
+	values: EventFormValues,
+	context: {
+		/** The values the form loaded with, which `values` is compared to. */
+		loaded: EventFormValues;
+		/** The record being edited, as it is now, or null for a new event. */
+		eventData: FlatEventRecord | null;
+		rkey: string;
+		adapter: Pick<EditorAdapter, 'uploadBlob' | 'putRecord' | 'resolveHandle'>;
+		/** False when the editor offers no cover: the event's media stay as they are. */
+		images: boolean;
+		writeVisibility: boolean;
+		additionalData?: Record<string, unknown>;
+	}
+): Promise<{ uri: string }> {
+	const { eventData, rkey, adapter } = context;
+	const changed = eventData ? changedFields(context.loaded, values) : [];
+	const toSave = eventData
+		? // A record that names no timezone keeps the one the form opened with.
+			changesOnRecord(values, changed, eventData, { timezone: context.loaded.timezone })
+		: values;
+	const media = context.images
+		? await buildCoverMedia(toSave, {
+				eventData,
+				rkey,
+				uploadBlob: (blob) => adapter.uploadBlob(blob)
+			})
+		: eventData?.media?.length
+			? (eventData.media as Array<Record<string, unknown>>)
+			: undefined;
+	const record = await valuesToRecord(toSave, {
+		eventData,
+		media,
+		replaceLocations: !eventData || changed.includes('location'),
+		writeVisibility: context.writeVisibility,
+		additionalData: context.additionalData,
+		resolveHandle: (handle) => adapter.resolveHandle(handle)
+	});
+	return adapter.putRecord({ collection: 'community.lexicon.calendar.event', rkey, record });
 }

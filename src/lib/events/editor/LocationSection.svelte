@@ -4,11 +4,12 @@
 	import { getLocationDisplayString, type EventLocation } from './types';
 
 	let {
-		location = $bindable(),
-		locationChanged = $bindable()
+		location,
+		oncommit
 	}: {
 		location: EventLocation | null;
-		locationChanged: boolean;
+		/** The host chose a location, or took it away with null. */
+		oncommit: (location: EventLocation | null) => void;
 	} = $props();
 
 	let showModal = $state(false);
@@ -56,19 +57,11 @@
 	}
 
 	function confirm() {
-		if (result) {
-			location = result.location;
-			locationChanged = true;
-		}
+		if (result) oncommit(result.location);
 		showModal = false;
 		searchText = '';
 		result = null;
 		error = '';
-	}
-
-	function remove() {
-		location = null;
-		locationChanged = true;
 	}
 </script>
 
@@ -86,7 +79,7 @@
 			variant="ghost"
 			size="icon"
 			aria-label="Remove location"
-			onclick={remove}
+			onclick={() => oncommit(null)}
 			class="shrink-0"
 		>
 			<Icon img={X} size={14} />

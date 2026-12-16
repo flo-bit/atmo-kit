@@ -8,30 +8,35 @@
 	import { eventLinkEmbed } from './event-link-embed.js';
 	import DateTimePicker from '../components/DateTimePicker.svelte';
 	import TimezonePicker from '../components/TimezonePicker.svelte';
-	import { parseDateTime } from '@internationalized/date';
-	import { isoToDatetimeLocalInTz } from './date-format.js';
 	import type { FlatEventRecord } from './contrail.js';
 	import ThemeApply from './ThemeApply.svelte';
 	import ThemeBackground from './ThemeBackground.svelte';
-	import { defaultTheme, type EventTheme } from './theme.js';
+	import type { EventTheme } from './theme.js';
 
 	import ThumbnailSection from './editor/ThumbnailSection.svelte';
 	import LocationSection from './editor/LocationSection.svelte';
 	import LinksSection from './editor/LinksSection.svelte';
 	import ThemeSection from './editor/ThemeSection.svelte';
 	import RecurringModal from './editor/RecurringModal.svelte';
-	import {
-		stripModePrefix,
-		type EventEditorPrefill,
-		type EventLocation,
-		type EventMode,
-		type Visibility,
-		type VisibilityOption
+	import type {
+		EventEditorPrefill,
+		EventLocation,
+		EventMode,
+		Visibility,
+		VisibilityOption
 	} from './editor/types';
-	import { buildEventRecord, buildThumbnailMedia, renderPresetThumbnail } from './editor/save';
+	import { eventForm } from './editor/form.svelte.js';
+	import {
+		coverDate,
+		coverPreset,
+		endAfterStart,
+		invalidReason,
+		newEventValues,
+		recordToValues
+	} from './editor/values.js';
+	import { saveEvent } from './editor/save';
 	import { LocationValidationError } from './editor/location';
 	import { isEventSaveError } from './editor/adapter';
-	import { DEFAULT_PRESET, hashSeed } from './thumbnails/designs';
 	import type { EditorAdapter, EditorViewer } from './editor/adapter';
 
 	let {
@@ -74,51 +79,23 @@
 
 	let isNew = $derived(eventData === null);
 
-	// svelte-ignore state_referenced_locally
-	let thumbnailChanged = $state(eventData === null && (prefill?.thumbnailFile ?? null) !== null);
-
-	// Initial values: prefer prefill (only honored for brand-new events) so the
-	// title editor and date inputs see the imported values on their first render
-	// — TipTap reads `content` only once at mount.
-	// svelte-ignore state_referenced_locally
-	const initialPrefill = eventData === null ? prefill : null;
-	const initialTimezone =
-		initialPrefill?.timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
-
-	// svelte-ignore state_referenced_locally
-	let name = $state(initialPrefill?.name ?? eventData?.name ?? '');
-	let description = $state(initialPrefill?.description ?? '');
-	let startsAt = $state(
-		initialPrefill?.startsAt ? isoToDatetimeLocalInTz(initialPrefill.startsAt, initialTimezone) : ''
+	// The form opens with a new event's values, from the prefill if there is one, so the title
+	// editor and date inputs see them on their first render. An existing event shows its name at
+	// once and loads the rest of its record on mount.
+	const viewerTimezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+	const form = eventForm(
+		untrack(() => {
+			const blank = newEventValues({
+				timezone: viewerTimezone,
+				visibility,
+				prefill: eventData ? null : prefill,
+				theme: eventData ? undefined : initialTheme
+			});
+			return eventData
+				? { ...blank, name: eventData.name ?? '', cover: { kind: 'none' as const } }
+				: blank;
+		})
 	);
-	let endsAt = $state(
-		initialPrefill?.endsAt ? isoToDatetimeLocalInTz(initialPrefill.endsAt, initialTimezone) : ''
-	);
-	let timezone = $state(initialTimezone);
-	let mode: EventMode = $state(initialPrefill?.mode ?? 'inperson');
-	// svelte-ignore state_referenced_locally
-	let eventTheme: EventTheme = $state(
-		eventData === null
-			? {
-					...defaultTheme,
-					accentColor: initialTheme?.accentColor ?? defaultTheme.accentColor,
-					...(initialTheme?.baseColor ? { baseColor: initialTheme.baseColor } : {})
-				}
-			: { ...defaultTheme }
-	);
-	const initialThumbnailFile = initialPrefill?.thumbnailFile ?? null;
-	let thumbnailFile: File | null = $state(initialThumbnailFile);
-	let thumbnailPreview: string | null = $state(
-		initialThumbnailFile ? URL.createObjectURL(initialThumbnailFile) : null
-	);
-	// svelte-ignore state_referenced_locally
-	let selectedPreset: string | null = $state(
-		initialThumbnailFile ? null : eventData === null ? DEFAULT_PRESET : null
-	);
-	/** The cover drawn from the selected preset, once it is drawn for a save. */
-	let generatedThumbnail: File | null = null;
-	/** The host chose a cover, or took it away, rather than leaving a new event's default. */
-	let coverChosen = false;
 	let images = $derived(adapter.features.images !== false);
 	const embedOptions = linkEmbedOptions();
 	/** As on the event page: the app's embeds, plus cards for links to other events. */
@@ -163,8 +140,8 @@
 		})
 	);
 	let visibilityDescription = $derived(
-		switchOptions.find((option) => option.value === visibility)?.description ??
-			VISIBILITY_DESCRIPTIONS[visibility]
+		switchOptions.find((option) => option.value === form.values.visibility)?.description ??
+			VISIBILITY_DESCRIPTIONS[form.values.visibility]
 	);
 	// Each reason shows once, even when several choices share it.
 	let unavailableReasons = $derived([
@@ -173,215 +150,98 @@
 	const uid = $props.id();
 	const unavailableReason = (value: Visibility) =>
 		switchOptions.find((option) => option.value === value)?.unavailable;
+	/**
+	 * The one way the visibility changes. The page reads the bound prop and a save reads the form,
+	 * so the two are only ever written here, together. Anything that sets the visibility, such as
+	 * restoring saved values, calls this and never writes `form.values.visibility` itself.
+	 */
+	function setVisibility(next: Visibility) {
+		if (visibility !== next) visibility = next;
+		form.values.visibility = next;
+	}
+	// The page can change the bound prop too; the form follows it.
+	$effect.pre(() => setVisibility(visibility));
 	async function chooseVisibility(next: Visibility) {
-		if (next === visibility) return;
+		if (next === form.values.visibility) return;
 		if (unavailableReason(next)) return;
 		if (confirmVisibility && !(await confirmVisibility(next))) return;
 		// The choice may have become unavailable while the page was asking.
 		if (unavailableReason(next)) return;
-		visibility = next;
+		setVisibility(next);
 	}
 	let submitting = $state(false);
 	let error: string | null = $state(null);
 	let titleEditor = $state<Editor | null>(null);
-
-	let location: EventLocation | null = $state(
-		initialPrefill?.location ? { ...initialPrefill.location } : null
-	);
-	let locationChanged = $state(initialPrefill?.location != null);
-
-	let links: Array<{ uri: string; name: string }> = $state(
-		initialPrefill?.links ? initialPrefill.links.map((l) => ({ ...l })) : []
-	);
-
 	let showRecurringModal = $state(false);
 
-	function populateLocationFromEventData() {
-		if (!eventData) return;
-		if (eventData.locations && eventData.locations.length > 0) {
-			const loc = eventData.locations.find(
-				(v) => v.$type === 'community.lexicon.location.address'
-			) as { street?: string; locality?: string; region?: string; country?: string } | undefined;
-			if (loc) {
-				const street = loc.street || undefined;
-				const locality = loc.locality || undefined;
-				const region = loc.region || undefined;
-				const country = loc.country || undefined;
-				location = {
-					...(street && { street }),
-					...(locality && { locality }),
-					...(region && { region }),
-					...(country && { country })
-				};
-			}
-		}
-		locationChanged = false;
+	/** Where the cover the event already has loads from; null when the page leaves it out. */
+	let existingCover = $derived.by(() => {
+		const media = getEventThumbnail(eventData?.media);
+		return (media?.content && mediaUrl({ did: actorDid, blob: media.content })) || null;
+	});
+
+	// Only a changed start moves the end. Watching the end as well would overwrite intermediate
+	// keystrokes (e.g. entering 6 before switching to PM).
+	function changeStart(startsAt: string) {
+		form.apply({ startsAt, endsAt: endAfterStart(startsAt, form.values.endsAt) });
 	}
 
-	function populateThumbnailFromEventData() {
-		if (!eventData || !images) return;
-		if (eventData.media && eventData.media.length > 0) {
-			const media = getEventThumbnail(eventData.media);
-			if (media?.content) {
-				const url = mediaUrl({ did: actorDid, blob: media.content });
-				if (url) {
-					thumbnailPreview = url;
-					thumbnailChanged = false;
-				}
-			}
-		}
-	}
-
-	function populateFromEventData() {
-		if (!eventData) return;
-		name = eventData.name || '';
-		description = eventData.description || '';
-		// Restore the event's authored timezone first so the wall-clock fields we
-		// populate below land in that zone (not the viewer's browser zone).
-		if (eventData.timezone) timezone = eventData.timezone;
-		startsAt = eventData.startsAt ? isoToDatetimeLocalInTz(eventData.startsAt, timezone) : '';
-		endsAt = eventData.endsAt ? isoToDatetimeLocalInTz(eventData.endsAt, timezone) : '';
-		mode = eventData.mode ? stripModePrefix(eventData.mode) : 'inperson';
-		const prefs = (eventData as unknown as { preferences?: { showInDiscovery?: boolean } })
-			.preferences;
-		// The record only tells Public from Unlisted, so a page's 'private' stays.
-		if (visibility !== 'private')
-			visibility = prefs && prefs.showInDiscovery === false ? 'unlisted' : 'public';
-		links = eventData.uris ? eventData.uris.map((l) => ({ uri: l.uri, name: l.name || '' })) : [];
-		if (eventData.theme) eventTheme = { ...eventData.theme };
-		populateLocationFromEventData();
-		populateThumbnailFromEventData();
+	/** The location dialog's one way in: the host chose an address, or took it away. */
+	function commitLocation(location: EventLocation | null) {
+		form.apply({ location });
 	}
 
 	onMount(() => {
-		if (!isNew) populateFromEventData();
+		// The loaded values are what the form shows once it is ready: an existing event's record,
+		// or a new event's values with the dates its pickers settled on while mounting. Either way
+		// the editor shows, and saves, an end after the start.
+		const shown = form.snapshot();
+		const opened = eventData
+			? recordToValues(eventData, { timezone: viewerTimezone, visibility })
+			: { ...shown, endsAt: endAfterStart(shown.startsAt, shown.endsAt) };
+		form.reset(opened);
+		setVisibility(opened.visibility);
 		titleEditor?.commands.focus();
 	});
 
 	let hostName = $derived(viewer.displayName || viewer.handle || viewer.did || '');
-
-	let thumbnailDateStr = $derived.by(() => {
-		if (!startsAt) return '';
-		const d = new Date(startsAt);
-		if (isNaN(d.getTime())) return '';
-		return d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
-	});
-
-	// Trim a CalendarDateTime.toString() ("YYYY-MM-DDTHH:mm:ss[.sss]") down to
-	// the "YYYY-MM-DDTHH:mm" shape that <input type="datetime-local"> expects.
-	function cdtToDatetimeLocal(s: string): string {
-		return s.slice(0, 16);
-	}
-
-	// Only a changed start should move the end. Watching endsAt as well would
-	// overwrite intermediate keystrokes (e.g. entering 6 before switching to PM).
-	$effect(() => {
-		const start = startsAt;
-		untrack(() => {
-			if (!start) return;
-			const s = parseDateTime(start);
-			if (!endsAt || s.compare(parseDateTime(endsAt)) >= 0) {
-				endsAt = cdtToDatetimeLocal(s.add({ hours: 1 }).toString());
-			}
-		});
-	});
+	let thumbnailDateStr = $derived(coverDate(form.values.startsAt));
+	let incomplete = $derived(
+		!form.values.name.trim() || !form.values.startsAt || !form.values.endsAt
+	);
 
 	async function handleSubmit() {
-		error = null;
+		// One snapshot of the form, and of the props that say where it goes. The save reads nothing
+		// else, so an edit made while it runs is not saved by it.
+		const values = form.snapshot();
+		const loaded = form.loaded;
+		const target = adapter;
+		const creating = eventData === null;
+		const writeVisibility = showVisibility;
 
-		if (!name.trim()) return void (error = 'Name is required.');
-		if (!startsAt) return void (error = 'Start date is required.');
-		if (!endsAt) return void (error = 'End date is required.');
-		if (parseDateTime(endsAt).compare(parseDateTime(startsAt)) <= 0)
-			return void (error = 'End time must be after the start time.');
-		if (!viewer.isLoggedIn || !viewer.did) return void (error = 'You must be logged in.');
-		// A choice the host can't pick can still be the current one, such as the default Public.
-		const refused = showVisibility ? unavailableReason(visibility) : undefined;
-		if (refused) return void (error = refused);
+		error =
+			invalidReason(values) ??
+			(!viewer.isLoggedIn || !viewer.did ? 'You must be logged in.' : null) ??
+			// A choice the host can't pick can still be the current one, such as the default Public.
+			(writeVisibility ? unavailableReason(values.visibility) : null) ??
+			null;
+		if (error) return;
 
 		submitting = true;
-
 		try {
-			// Generate thumbnail from preset if selected and no custom upload
-			if (images && selectedPreset && !thumbnailFile) {
-				const rendered = await renderPresetThumbnail({
-					design: selectedPreset,
-					seed: hashSeed(rkey),
-					name,
-					dateStr: thumbnailDateStr,
-					accent: eventTheme.accentColor
-				});
-				if (rendered) {
-					thumbnailFile = rendered;
-					generatedThumbnail = rendered;
-					thumbnailChanged = true;
-				}
-			}
-			// The default cover a new event gets without asking isn't worth losing the event over, so
-			// if it doesn't upload the event is saved without it. A cover the host chose, a preset as
-			// much as an image, fails the save instead, so it is never left out without their knowing.
-			// An EventSaveError fails the save whatever the cover: the adapter refused it on purpose.
-			const defaultCover =
-				isNew &&
-				!coverChosen &&
-				selectedPreset === DEFAULT_PRESET &&
-				thumbnailFile !== null &&
-				thumbnailFile === generatedThumbnail;
-
-			const existingMedia = (eventData?.media ?? []) as Array<Record<string, unknown>>;
-			const media = images
-				? await buildThumbnailMedia({
-						isNew,
-						thumbnailChanged,
-						thumbnailFile,
-						existingMedia,
-						uploadBlob: async (blob) => {
-							try {
-								return (await adapter.uploadBlob(blob)) as unknown as Record<string, unknown>;
-							} catch (e) {
-								if (!defaultCover || isEventSaveError(e)) throw e;
-								console.warn('Generated cover not uploaded; saving the event without it:', e);
-								return null;
-							}
-						}
-					})
-				: existingMedia.length > 0
-					? existingMedia
-					: undefined;
-
-			const record = await buildEventRecord({
+			const result = await saveEvent(values, {
+				loaded,
 				eventData,
-				isNew,
-				name,
-				description,
-				startsAt,
-				endsAt,
-				timezone,
-				mode,
-				visibility: showVisibility ? visibility : null,
-				theme: eventTheme,
-				links,
-				location,
-				locationChanged,
-				media,
-				resolveHandle: (handle) => adapter.resolveHandle(handle)
-			});
-
-			if (isNew && prefill?.additionalData) {
-				const existing = (record.additionalData ?? {}) as Record<string, unknown>;
-				record.additionalData = { ...existing, ...prefill.additionalData };
-			}
-
-			const result = await adapter.putRecord({
-				collection: 'community.lexicon.calendar.event',
 				rkey,
-				record
+				adapter: target,
+				images,
+				writeVisibility,
+				additionalData: prefill?.additionalData
 			});
-
-			await adapter.notifyUpdate?.(result.uri);
-			adapter.onSaved({ uri: result.uri, rkey, isNew });
+			await target.notifyUpdate?.(result.uri);
+			target.onSaved({ uri: result.uri, rkey, isNew: creating });
 		} catch (e) {
-			console.error(`Failed to ${isNew ? 'create' : 'save'} event:`, e);
+			console.error(`Failed to ${creating ? 'create' : 'save'} event:`, e);
 			// One line and not too long. A blank reason would show nothing, so it gets the editor's own line.
 			const reason = isEventSaveError(e) ? e.message.replace(/\s+/g, ' ').trim() : '';
 			error =
@@ -389,7 +249,7 @@
 					? e.message
 					: reason.length > 300
 						? `${reason.slice(0, 299).trimEnd()}…`
-						: reason || `Failed to ${isNew ? 'create' : 'save'} event. Please try again.`;
+						: reason || `Failed to ${creating ? 'create' : 'save'} event. Please try again.`;
 		} finally {
 			submitting = false;
 		}
@@ -419,8 +279,8 @@
 	}
 </script>
 
-<ThemeApply accentColor={eventTheme.accentColor} baseColor={eventTheme.baseColor} />
-<div class="motion-reduce:hidden"><ThemeBackground theme={eventTheme} /></div>
+<ThemeApply accentColor={form.values.theme.accentColor} baseColor={form.values.theme.baseColor} />
+<div class="motion-reduce:hidden"><ThemeBackground theme={form.values.theme} /></div>
 
 <div class="px-6 py-12 sm:py-12">
 	<div class="mx-auto max-w-3xl">
@@ -447,19 +307,12 @@
 					{#if images}
 						<ThumbnailSection
 							{rkey}
-							{name}
+							name={form.values.name}
 							dateStr={thumbnailDateStr}
-							accent={eventTheme.accentColor}
-							bind:thumbnailFile
-							bind:thumbnailPreview
-							bind:thumbnailChanged
-							bind:selectedPreset={
-								() => selectedPreset,
-								(preset) => {
-									selectedPreset = preset;
-									coverChosen = true;
-								}
-							}
+							accent={form.values.theme.accentColor}
+							cover={form.values.cover}
+							existingPreview={existingCover}
+							onchange={(cover) => form.apply({ cover })}
 						/>
 					{/if}
 
@@ -468,7 +321,7 @@
 						<!-- Name -->
 						<div class="mb-2 min-h-14">
 							<InlineEditor
-								bind:value={name}
+								bind:value={form.values.name}
 								bind:editor={titleEditor}
 								label="Event name"
 								singleLine
@@ -482,9 +335,9 @@
 							<ToggleGroup
 								type="single"
 								bind:value={
-									() => mode,
+									() => form.values.mode,
 									(val) => {
-										if (val) mode = val;
+										if (val) form.values.mode = val as EventMode;
 									}
 								}
 								class="w-fit"
@@ -502,7 +355,7 @@
 								<ToggleGroup
 									type="single"
 									bind:value={
-										() => visibility,
+										() => form.values.visibility,
 										(val) => {
 											if (val) void chooseVisibility(val as Visibility);
 										}
@@ -540,23 +393,27 @@
 						<div class="mb-5 grid min-w-0 gap-2">
 							<div class="flex min-w-0 items-center gap-2">
 								<span class="w-9 shrink-0 text-sm text-base-600 dark:text-base-400">Start</span>
-								<DateTimePicker bind:value={startsAt} label="Start" required />
+								<DateTimePicker
+									bind:value={() => form.values.startsAt, changeStart}
+									label="Start"
+									required
+								/>
 							</div>
 							<div class="flex min-w-0 items-center gap-2">
 								<span class="w-9 shrink-0 text-sm text-base-600 dark:text-base-400">End</span>
 								<DateTimePicker
-									bind:value={endsAt}
+									bind:value={form.values.endsAt}
 									label="End"
-									minValue={startsAt}
-									referenceTime={startsAt}
+									minValue={form.values.startsAt}
+									referenceTime={form.values.startsAt}
 								/>
 							</div>
 							<div class="min-w-0 pl-11">
-								<TimezonePicker bind:value={timezone} />
+								<TimezonePicker bind:value={form.values.timezone} />
 							</div>
 						</div>
 
-						<LocationSection bind:location bind:locationChanged />
+						<LocationSection location={form.values.location} oncommit={commitLocation} />
 
 						<!-- About Event -->
 						<div class="mt-8 mb-8">
@@ -567,7 +424,7 @@
 							</p>
 							<RichTextEditor
 								label="Event description"
-								bind:value={description}
+								bind:value={form.values.description}
 								markdown
 								embeds={descriptionEmbeds}
 								socialClient={viewer.preferredSocialClient}
@@ -591,7 +448,7 @@
 							</p>
 						{/if}
 
-						<Button type="submit" disabled={submitting || !name.trim() || !startsAt || !endsAt}>
+						<Button type="submit" disabled={submitting || incomplete}>
 							{submitting
 								? isNew
 									? 'Publishing...'
@@ -604,7 +461,7 @@
 							<Button
 								type="button"
 								variant="secondary"
-								disabled={submitting || !name.trim() || !startsAt || !endsAt}
+								disabled={submitting || incomplete}
 								onclick={() => (showRecurringModal = true)}
 							>
 								Add recurring events
@@ -628,8 +485,8 @@
 					</div>
 
 					<div class="order-4 space-y-6 md:order-0 md:col-start-1">
-						<LinksSection bind:links {adapter} {viewer} />
-						<ThemeSection bind:theme={eventTheme} />
+						<LinksSection bind:links={form.values.links} {adapter} {viewer} />
+						<ThemeSection bind:theme={form.values.theme} />
 					</div>
 				</div>
 
@@ -675,22 +532,22 @@
 	{rkey}
 	{eventData}
 	{isNew}
-	{name}
-	{startsAt}
-	{endsAt}
-	{mode}
-	{timezone}
-	{description}
-	{links}
-	{location}
+	name={form.values.name}
+	startsAt={form.values.startsAt}
+	endsAt={form.values.endsAt}
+	mode={form.values.mode}
+	timezone={form.values.timezone}
+	description={form.values.description}
+	links={form.values.links}
+	location={form.values.location}
 	{thumbnailDateStr}
-	{thumbnailFile}
-	{thumbnailChanged}
-	{selectedPreset}
+	thumbnailFile={form.values.cover.kind === 'file' ? form.values.cover.file : null}
+	thumbnailChanged={isNew || form.changed.includes('cover')}
+	selectedPreset={coverPreset(form.values.cover)}
 	{adapter}
 	{viewer}
-	accent={eventTheme.accentColor}
+	accent={form.values.theme.accentColor}
 	showInDiscovery={showVisibility
-		? visibility === 'public'
+		? form.values.visibility === 'public'
 		: eventData?.preferences?.showInDiscovery}
 />
