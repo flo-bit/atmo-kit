@@ -205,7 +205,10 @@ export async function buildEventRecord(args: {
 		record.description = trimmedDescription;
 		const tokens = detectTokens(trimmedDescription);
 		const facets = await tokensToFacets(tokens, resolveHandle);
+		// The facets are always those of the text being saved: none when it has no tags, links
+		// or mentions left.
 		if (facets.length > 0) record.facets = facets;
+		else delete record.facets;
 	} else {
 		// A cleared description is saved as none, and takes the facets that pointed into it along.
 		delete record.description;

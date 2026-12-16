@@ -286,6 +286,19 @@ describe('the record saved from values', () => {
 		}
 	});
 
+	it('saves the facets of the new text when a description changes', async () => {
+		const tag = (byteStart: number, byteEnd: number, name: string) => ({
+			index: { byteStart, byteEnd },
+			features: [{ $type: 'app.bsky.richtext.facet#tag', tag: name }]
+		});
+		const eventData = { ...record, description: '#webdev tonight', facets: [tag(0, 7, 'webdev')] };
+		const plain = await save({ ...load(eventData), description: 'Just words now' }, eventData);
+		expect(plain.description).toBe('Just words now');
+		expect(plain).not.toHaveProperty('facets');
+		const moved = await save({ ...load(eventData), description: 'Tonight: #music' }, eventData);
+		expect(moved.facets).toEqual([tag(9, 15, 'music')]);
+	});
+
 	it('leaves the discovery preference alone when no choice was offered', async () => {
 		const values = { ...load(record), visibility: 'public' as const };
 		const saved = await valuesToRecord(values, {
