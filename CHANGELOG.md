@@ -1,5 +1,15 @@
 # @atmo-dev/kit
 
+## 0.48.0
+
+### Minor Changes
+
+- 76a1aaf: Add `BookskySticker` at `@atmo-dev/kit/stickers` to show `app.booksky.sticker.design` collectibles from their preview and light their finish, layers and white die-cut edge from the clean image on hover, focus or touch. `@atmo-dev/kit/stickers-data` gains `readBookskyLook`, `stickerDesignRecipe` and `stickerCdnUrl`, and `@atmo-dev/kit/stickers-render` gains `createBookskySurface`. `Sticker` gains `booksky` and `StickerBookItem` an optional `booksky` (`{ look, preview, image }`), so sticker book pages and the pocket draw Booksky finishes live under the book's light, with curls, peeling and fallbacks.
+- 76a1aaf: Add `StickerBook`, `StickerPage` and `StickerPocket` at `@atmo-dev/kit/stickers`: a paper book for `app.booksky.sticker.book` records with draggable page turns, a pocket of loose stickers, and owner editing (place, move, two-finger turn and resize, favorites, pages, undo and redo) that keeps unknown fields and unresolved placements. Pure book edits are at `@atmo-dev/kit/stickers-data`. `Sticker` gains `fallbackSrc`, a fixed shared `light` and `curl`. Sparkle, Confetti and Prismatic now size their flakes and facets by the displayed size of the sticker.
+- 76a1aaf: Add `StickerPicker` and its provider and selection types at `@atmo-dev/kit/stickers` for app-supplied sticker search, browsing and uploads.
+- 76a1aaf: Add `Sticker` and `StickerMaterialPicker` at `@atmo-dev/kit/stickers` with twelve materials and optional tilt and peel, Bluemoji record parsing and material recipes at `@atmo-dev/kit/stickers-data`, and a framework-free canvas renderer with spot material regions at `@atmo-dev/kit/stickers-render`.
+- 76a1aaf: `StickerBook` leans a few degrees toward the pointer as one object, with the paper, the spine, its shadow and every finish lit by the same lean. It holds still under a hand, during page turns and with reduced motion. New `orientation` prop and `requestStickerOrientation` for following a phone's tilt on secure pages, opt-in. The light on a turning page now fades into the page instead of switching off, dark paper is matte, and the stickers on the turning sheet catch the light as it turns (`driveSticker` at `@atmo-dev/kit/stickers-render`).
+
 ## 0.47.3
 
 ### Patch Changes
