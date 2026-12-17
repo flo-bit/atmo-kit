@@ -2,7 +2,7 @@
 	import { getCDNImageBlobUrl } from './atproto-helpers.js';
 	import { getEventThumbnail, type EventMediaUrl } from './event-media.js';
 	import { Avatar, Button, ToggleGroup, ToggleGroupItem } from '../index.js';
-	import { onMount, tick, untrack } from 'svelte';
+	import { onMount, tick, untrack, type Snippet } from 'svelte';
 	import { InlineEditor, RichTextEditor, type Editor } from '../index.js';
 	import { linkEmbedOptions, selectLinkEmbeds } from '../embeds/context.js';
 	import { eventLinkEmbed } from './event-link-embed.js';
@@ -56,6 +56,7 @@
 		visibility = $bindable('public'),
 		visibilityOptions = ['public', 'unlisted'],
 		confirmVisibility,
+		headerAction,
 		draftKey
 	}: {
 		eventData: FlatEventRecord | null;
@@ -89,6 +90,8 @@
 		 * mounts: render the editor again (`{#key}`) to change it.
 		 */
 		draftKey?: string;
+		/** Action at the right of the draft notice, inside the editor form. */
+		headerAction?: Snippet;
 	} = $props();
 
 	let isNew = $derived(eventData === null);
@@ -531,7 +534,7 @@
 <ThemeApply accentColor={form.values.theme.accentColor} baseColor={form.values.theme.baseColor} />
 <div class="motion-reduce:hidden"><ThemeBackground theme={form.values.theme} /></div>
 
-<div class="px-6 py-12 sm:py-12">
+<div class={headerAction && viewer.isLoggedIn ? 'px-6 pt-4 pb-12' : 'px-6 py-12'}>
 	<div class="mx-auto max-w-3xl">
 		{#if !viewer.isLoggedIn}
 			<div
@@ -551,33 +554,41 @@
 					handleSubmit();
 				}}
 			>
-				{#if drafts.offer}
-					<p role="status" class="mb-6 text-sm text-base-600 dark:text-base-400">
-						Unsaved changes found, set to {offerLabel}.
-						{#if offerRestorable}
-							{#if offerReplaces}<strong class="font-medium text-base-900 dark:text-base-100"
-									>Restore replaces your current changes.</strong
-								>{/if}
-							<button
-								type="button"
-								class={draftAction}
-								disabled={drafts.answering}
-								onclick={() => drafts.restoreOffer(askVisibility, setVisibility)}>Restore</button
-							>
+				{#if headerAction || drafts.offer || drafts.notice || drafts.readd}
+					<div class={headerAction ? 'mb-4 flex items-center gap-3' : 'mb-6'}>
+						{#if drafts.offer}
+							<p role="status" class="min-w-0 text-sm text-base-600 dark:text-base-400">
+								Unsaved changes found, set to {offerLabel}.
+								{#if offerRestorable}
+									{#if offerReplaces}<strong class="font-medium text-base-900 dark:text-base-100"
+											>Restore replaces your current changes.</strong
+										>{/if}
+									<button
+										type="button"
+										class={draftAction}
+										disabled={drafts.answering}
+										onclick={() => drafts.restoreOffer(askVisibility, setVisibility)}
+										>Restore</button
+									>
+								{/if}
+								<button type="button" class={draftAction} onclick={() => drafts.discardOffer()}
+									>Discard</button
+								>
+							</p>
+						{:else if drafts.notice || drafts.readd}
+							<p role="status" class="min-w-0 text-sm text-base-600 dark:text-base-400">
+								Unsaved changes restored.
+								{#if drafts.notice?.stale}The event has changed since.{/if}
+								{#if drafts.readd}Add the cover image again.{/if}
+								<button type="button" class={draftAction} onclick={() => drafts.discard()}
+									>Discard</button
+								>
+							</p>
 						{/if}
-						<button type="button" class={draftAction} onclick={() => drafts.discardOffer()}
-							>Discard</button
-						>
-					</p>
-				{:else if drafts.notice || drafts.readd}
-					<p role="status" class="mb-6 text-sm text-base-600 dark:text-base-400">
-						Unsaved changes restored.
-						{#if drafts.notice?.stale}The event has changed since.{/if}
-						{#if drafts.readd}Add the cover image again.{/if}
-						<button type="button" class={draftAction} onclick={() => drafts.discard()}
-							>Discard</button
-						>
-					</p>
+						{#if headerAction}
+							<div class="ml-auto shrink-0">{@render headerAction()}</div>
+						{/if}
+					</div>
 				{/if}
 				<!-- Two-column layout mirroring detail page -->
 				<div
