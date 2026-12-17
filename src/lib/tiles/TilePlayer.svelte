@@ -217,6 +217,7 @@
 			viewport,
 			atproto?.network,
 			atproto?.trustedEventAuthor,
+			atproto?.trustedTilePublisher,
 			atproto?.account,
 			atproto?.params.space,
 			atproto?.params.record
@@ -398,6 +399,8 @@
 		};
 		end = close;
 		if (atproto) {
+			// Check again after settling and on remount, before attaching private context.
+			if (!pinnedTile(pointer, tile)) return void stop(tileProblem('record-changed'));
 			updateContext = attachAtproto(
 				tile,
 				pointer.did,

@@ -207,9 +207,16 @@ This exception is off by default. Check `TILE_TRUSTED_EVENT_VERSION === 1` from
 `@atmo-dev/kit/tiles` before mounting or fall back to the native view. On a `standard` host,
 set `atproto.trustedEventAuthor` to the **host-verified** event author DID, never a tile parameter.
 The app must verify access, the source URI and CID, and the event's pinned tile reference. Kit
-checks the loaded tile URL and CID against the pin and requires the tile repository, Space
-authority and event writer to match that DID. This trusts the template code and loading service
-with the supplied details. It does not isolate the network or change the `none` policy.
+checks the loaded tile URL and CID against the pin. The Space authority and event writer must
+match that DID. By default the tile must also come from that author's repository.
+
+For a preset published by someone else, also require `TILE_TRUSTED_PUBLISHER_VERSION === 1`
+from `@atmo-dev/kit/tiles`. Only after checking the pinned publisher DID against your app's
+allowlist, set `atproto.trustedTilePublisher` to that exact DID. Never substitute another tile
+or take this grant from event or tile data. `context.author` remains the tile publisher;
+`trustedEventAuthor` remains the event host. Changing either trust field stops the player.
+This trusts the template code and loading service with the supplied details. It does not
+isolate the network or change the `none` policy.
 
 Use `access: 'context'` and only these `params`:
 

@@ -25,7 +25,8 @@ function run(
 	overrides: Partial<TileAtproto> = {},
 	scopes = [repoScope, spaceScope, readScope],
 	canPrompt?: () => boolean,
-	loadedAuthor = author
+	loadedAuthor = author,
+	pointerAuthor = author
 ) {
 	const stop = new AbortController();
 	stops.push(stop);
@@ -56,7 +57,7 @@ function run(
 	const failure = vi.fn();
 	const update = attachAtproto(
 		channel as unknown as Parameters<typeof attachAtproto>[0],
-		author,
+		pointerAuthor,
 		policy,
 		stop.signal,
 		confirm,
@@ -156,6 +157,41 @@ describe('trusted private event', () => {
 			);
 	});
 
+	const publisher = 'did:web:presets.example';
+	it('requires both the verified host and the exact trusted publisher', () => {
+		const preset = { ...context, trustedTilePublisher: publisher };
+		expect(validPolicy(preset, 'standard', publisher)).toBe(true);
+		expect(validPolicy(preset, 'standard', author)).toBe(false);
+		expect(validPolicy(preset, 'standard', account)).toBe(false);
+		expect(validPolicy({ ...preset, network: 'none' }, 'none', publisher)).toBe(false);
+		expect(
+			validPolicy({ ...preset, params: {}, trustedEventAuthor: undefined }, 'standard', publisher)
+		).toBe(false);
+		for (const patch of [
+			{ trustedTilePublisher: 'presets.example' },
+			{ trustedEventAuthor: publisher },
+			{
+				params: {
+					...params,
+					space: space.replace(author, publisher),
+					record: record.replace(author, publisher)
+				}
+			},
+			{ params: { ...params, record: `${space}/${publisher}/${event}/party` } },
+			{ read: { ...slot, repo: account, get: vi.fn() } }
+		])
+			expect(validPolicy({ ...preset, ...patch }, 'standard', publisher)).toBe(false);
+		expect(() =>
+			run({ ...preset, read: undefined, write: undefined }, undefined, undefined, author, publisher)
+		).toThrow('Invalid event tile');
+	});
+
+	it('revokes a channel even when changing to explicit trust of the same publisher', () => {
+		const t = run({ ...context, read: undefined, write: undefined });
+		t.update({ ...t.policy, trustedTilePublisher: author });
+		expect(t.failure).toHaveBeenCalledOnce();
+	});
+
 	it('only supplies a valid own RSVP to an authenticated viewer', () => {
 		const rsvp = { status: 'going', rkey: 'party' };
 		const answered = { ...context, params: { ...params, rsvp } };
@@ -208,36 +244,43 @@ describe('trusted private event', () => {
 			expect(validPolicy({ ...policy, ...patch }, 'standard', author)).toBe(false);
 	});
 
-	it('checks the subject before confirmation and acknowledges without identifying the writer', async () => {
-		const write = writer();
-		const readSelf = 'space:community.lexicon.calendar.collection?authority=*&action=read_self';
-		const t = run({ ...context, access: 'write', read: undefined, write }, [
-			spaceScope,
-			repoScope,
-			readSelf
-		]);
-		t.send('ready');
-		expect(t.last()).toMatchObject({
-			params,
-			scopes: [spaceScope],
-			spaces: { [spaceScope]: space }
-		});
-		expect((await t.request('getRecord', slot)).result).toBe('not-offered');
-		for (const subject of [undefined, { uri, cid }, { uri: record, cid: 'stale' }]) {
-			expect(
-				(await t.request('putRecord', { ...slot, record: { ...answer, subject } })).result
-			).toBe('invalid');
+	it.each([undefined, publisher])(
+		'checks the subject and hides the writer with publisher %s',
+		async (trustedTilePublisher) => {
+			const write = writer();
+			const readSelf = 'space:community.lexicon.calendar.collection?authority=*&action=read_self';
+			const did = trustedTilePublisher ?? author;
+			const t = run(
+				{ ...context, trustedTilePublisher, access: 'write', read: undefined, write },
+				[spaceScope, repoScope, readSelf],
+				undefined,
+				did,
+				did
+			);
+			t.send('ready');
+			expect(t.last()).toMatchObject({
+				author: { did },
+				params,
+				scopes: [spaceScope],
+				spaces: { [spaceScope]: space }
+			});
+			expect((await t.request('getRecord', slot)).result).toBe('not-offered');
+			for (const subject of [undefined, { uri, cid }, { uri: record, cid: 'stale' }]) {
+				expect(
+					(await t.request('putRecord', { ...slot, record: { ...answer, subject } })).result
+				).toBe('invalid');
+			}
+			expect(t.confirm).not.toHaveBeenCalled();
+			expect(await t.request('putRecord', { ...slot, record: answer })).toEqual({
+				id: 'a5',
+				result: 'ready'
+			});
+			expect(t.confirm).toHaveBeenCalledWith('Go?', account, space, expect.any(AbortSignal));
+			expect(write.commit).toHaveBeenCalledOnce();
+			expect((await t.request('deleteRecord', slot)).result).toBe('ready');
+			expect(JSON.stringify(t.sendProtocol.mock.calls)).not.toContain(account);
 		}
-		expect(t.confirm).not.toHaveBeenCalled();
-		expect(await t.request('putRecord', { ...slot, record: answer })).toEqual({
-			id: 'a5',
-			result: 'ready'
-		});
-		expect(t.confirm).toHaveBeenCalledWith('Go?', account, space, expect.any(AbortSignal));
-		expect(write.commit).toHaveBeenCalledOnce();
-		expect((await t.request('deleteRecord', slot)).result).toBe('ready');
-		expect(JSON.stringify(t.sendProtocol.mock.calls)).not.toContain(account);
-	});
+	);
 });
 
 describe('tp-atproto', () => {

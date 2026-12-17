@@ -54,47 +54,62 @@ it('refuses a pinned pointer belonging to another DID before loading a trusted e
 	expect(calls.load).toBe(0);
 });
 
-it('binds trusted event context to the actual pinned player and stops on revocation', async () => {
-	const author = pointer.did;
-	const cid = 'bafyrei' + 'a'.repeat(52);
-	const space = `at:space/${author}/community.lexicon.calendar.collection/party`;
-	const value = { $type: 'community.lexicon.calendar.event', name: 'Dinner' };
-	const params = { space, record: `${space}/${author}/${value.$type}/party`, cid, value };
-	const frame = document.createElement('iframe');
-	const tile = Object.assign(new EventTarget(), {
-		manifest: { protocols: { atproto: {} } },
-		cid,
-		url: pointer.uri,
-		renderContent: () => frame,
-		sendProtocol: vi.fn(),
-		close: async () => frame.remove()
-	});
-	const kit = { refusable: [], guardFocus: () => ({ stop: vi.fn() }) };
-	const host: TileHost = {
-		...fakeHost().host,
-		network: 'standard',
-		scrollGuard: false,
-		load: vi.fn().mockResolvedValue({ tile, kit })
-	};
-	const props = {
-		pointer: { ...pointer, cid },
-		host,
-		support,
-		viewport: true,
-		atproto: { ...atproto, trustedEventAuthor: author, params }
-	};
-	const { rerender } = await render(TilePlayer, props);
-	await expect.poll(() => frame.isConnected).toBe(true);
-	tile.dispatchEvent(new Event('load'));
-	tile.dispatchEvent(Object.assign(new Event('protocol'), { protocol: 'atproto', kind: 'ready' }));
-	expect(tile.sendProtocol).toHaveBeenCalledWith(
-		'atproto',
-		'context',
-		expect.objectContaining({ params })
-	);
-	await rerender({ ...props, atproto: { ...props.atproto, trustedEventAuthor: undefined } });
-	await expect.poll(() => frame.isConnected).toBe(false);
-});
+it.each(['host', 'preset', 'wrong CID', 'wrong publisher'])(
+	'binds trusted event context to the pinned player: %s',
+	async (scenario) => {
+		const author = scenario === 'host' ? pointer.did : 'did:web:host.example';
+		const trustedTilePublisher = scenario === 'host' ? undefined : pointer.did;
+		const cid = 'bafyrei' + 'a'.repeat(52);
+		const space = `at:space/${author}/community.lexicon.calendar.collection/party`;
+		const value = { $type: 'community.lexicon.calendar.event', name: 'Dinner' };
+		const params = { space, record: `${space}/${author}/${value.$type}/party`, cid, value };
+		const frame = document.createElement('iframe');
+		const tile = Object.assign(new EventTarget(), {
+			manifest: { protocols: { atproto: {} } },
+			cid: scenario === 'wrong CID' ? 'bafyrei' + 'b'.repeat(51) + 'a' : cid,
+			url: scenario === 'wrong publisher' ? pointer.uri.replace(pointer.did, author) : pointer.uri,
+			renderContent: () => frame,
+			sendProtocol: vi.fn(),
+			close: async () => frame.remove()
+		});
+		const kit = { refusable: [], guardFocus: () => ({ stop: vi.fn() }) };
+		const host: TileHost = {
+			...fakeHost().host,
+			network: 'standard',
+			scrollGuard: false,
+			load: vi.fn().mockResolvedValue({ tile, kit })
+		};
+		const props = {
+			pointer: { ...pointer, cid },
+			host,
+			support,
+			viewport: true,
+			onerror: vi.fn(),
+			atproto: { ...atproto, trustedEventAuthor: author, trustedTilePublisher, params }
+		};
+		const { rerender } = await render(TilePlayer, props);
+		if (scenario === 'wrong CID' || scenario === 'wrong publisher') {
+			await expect.poll(() => props.onerror.mock.calls.length).toBe(1);
+			expect(frame.isConnected).toBe(false);
+			expect(tile.sendProtocol).not.toHaveBeenCalled();
+			return;
+		}
+		await expect.poll(() => frame.isConnected).toBe(true);
+		tile.dispatchEvent(new Event('load'));
+		tile.dispatchEvent(
+			Object.assign(new Event('protocol'), { protocol: 'atproto', kind: 'ready' })
+		);
+		expect(tile.sendProtocol).toHaveBeenCalledWith(
+			'atproto',
+			'context',
+			expect.objectContaining({ params })
+		);
+		const revoke =
+			scenario === 'host' ? { trustedEventAuthor: undefined } : { trustedTilePublisher: undefined };
+		await rerender({ ...props, atproto: { ...props.atproto, ...revoke } });
+		await expect.poll(() => frame.isConnected).toBe(false);
+	}
+);
 
 it('keeps an unconnected viewport closed without a poster or play button', async () => {
 	const { host, calls } = fakeHost();
