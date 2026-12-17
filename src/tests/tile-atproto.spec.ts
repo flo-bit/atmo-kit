@@ -146,13 +146,32 @@ describe('trusted private event', () => {
 			{ cid: 'invalid' },
 			{ value: { $type: target.collection } },
 			{ visibility: 'public' },
+			{ value: { ...params.value, visibility: 'public' } },
+			{ counts: { going: 1, interested: 0 } },
 			{ rsvpRkey: 'other' },
-			{ account },
-			{ rsvp: { status: 'going', rkey: 'party', account } }
+			{ account }
 		])
 			expect(validPolicy({ ...context, params: { ...params, ...patch } }, 'standard', author)).toBe(
 				false
 			);
+	});
+
+	it('only supplies a valid own RSVP to an authenticated viewer', () => {
+		const rsvp = { status: 'going', rkey: 'party' };
+		const answered = { ...context, params: { ...params, rsvp } };
+		expect(validPolicy(answered, 'standard', author)).toBe(false);
+		expect(validPolicy({ ...answered, account }, 'standard', author)).toBe(true);
+		for (const patch of [{ status: 'invalid' }, { rkey: 'other' }, { account }]) {
+			const invalid = { ...params, rsvp: { ...rsvp, ...patch } };
+			expect(validPolicy({ ...context, account, params: invalid }, 'standard', author)).toBe(false);
+		}
+	});
+
+	it('refuses sign-in alongside an account or a write adapter', () => {
+		const signIn = { scope: spaceScope, prompt: vi.fn() };
+		const write = writer();
+		for (const patch of [{ account }, { write }, { access: 'write' as const, account, write }])
+			expect(validPolicy({ ...context, signIn, ...patch }, 'standard', author)).toBe(false);
 	});
 
 	it('offers only the exact sign-in scope to a guest and stops on trust changes', async () => {

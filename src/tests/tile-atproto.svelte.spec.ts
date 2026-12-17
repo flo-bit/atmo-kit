@@ -34,6 +34,26 @@ it('refuses autoplay without an explicit network policy or a pinned pointer', as
 	expect(calls.load).toBe(0);
 });
 
+it('refuses a pinned pointer belonging to another DID before loading a trusted event', async () => {
+	const author = 'did:plc:izttpdp3l6vss5crelt5kcux';
+	const cid = 'bafyrei' + 'a'.repeat(52);
+	const space = `at:space/${author}/community.lexicon.calendar.collection/party`;
+	const value = { $type: 'community.lexicon.calendar.event' };
+	const params = { space, record: `${space}/${author}/${value.$type}/party`, cid, value };
+	const { host, calls } = fakeHost();
+	const onerror = vi.fn();
+	await render(TilePlayer, {
+		pointer: { ...pointer, cid },
+		host: { ...host, network: 'standard' },
+		atproto: { ...atproto, trustedEventAuthor: author, params },
+		viewport: true,
+		support,
+		onerror
+	});
+	expect(onerror).toHaveBeenCalledOnce();
+	expect(calls.load).toBe(0);
+});
+
 it('binds trusted event context to the actual pinned player and stops on revocation', async () => {
 	const author = pointer.did;
 	const cid = 'bafyrei' + 'a'.repeat(52);

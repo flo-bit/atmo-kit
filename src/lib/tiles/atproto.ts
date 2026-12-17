@@ -128,7 +128,8 @@ function trustedEvent(policy: TileAtproto, author?: string) {
 		record !== `${space}/${author}/${EVENT}/${skey}` ||
 		(rsvpRkey !== undefined && rsvpRkey !== skey) ||
 		(rsvp != null &&
-			(!object(rsvp) ||
+			(!account ||
+				!object(rsvp) ||
 				!only(rsvp, ['rkey', 'status']) ||
 				rsvp.rkey !== skey ||
 				(rsvp.status !== 'going' && rsvp.status !== 'interested')))

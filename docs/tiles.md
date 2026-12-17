@@ -167,7 +167,8 @@ extra parameters and equivalent encodings do not grant access.
   `repo:community.lexicon.calendar.rsvp?action=create&action=update&action=delete`. Both create
   and update are required for `putRecord`; omit either the pair or delete if not needed.
   The host chooses the exact key. No tile-chosen repo, swap conditions or blob uploads.
-- For a Space use `none`, set `params.space` and the same `space` on every target. Bind only the
+- For a Space use `none` unless explicitly opting into the [trusted event exception](#trust-a-private-event-author-instead-of-requiring-network-isolation).
+  Set `params.space` and the same `space` on every target. Bind only the
   authenticated account's own records. Use
   `space:community.lexicon.calendar.collection?authority=*&collection=community.lexicon.calendar.rsvp&action=create&action=update&action=delete`
   for writes, or `space:community.lexicon.calendar.collection?authority=*&action=read_self`
@@ -218,7 +219,8 @@ Use `access: 'context'` and only these `params`:
   `visibility` on params or value must be `private`. Kit does not sanitize the projection. Never
   include viewer or guest identities, invitation credentials, private assets or session data.
 - Optional `rsvpRkey` (the same key) and `rsvp` (`null` or `{rkey, status}` for that key with
-  `going` or `interested`). For guest sign-in use the exact Space write scope shown above.
+  `going` or `interested`). Without `account`, omit `rsvp` or set it to `null`. For guest sign-in
+  use the exact Space write scope shown above.
 
 No reads are allowed. For an authorized member, `access: 'write'` requires `account` and the
 same Space and key on a `community.lexicon.calendar.rsvp` write adapter. A put must name the
