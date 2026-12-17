@@ -401,12 +401,11 @@
 				signal,
 				confirmWrite,
 				() => void stop(tileProblem('timeout')),
-				viewport
-					? ({ dock }) =>
-							!document.hidden &&
-							navigator.userActivation?.isActive === true &&
-							dock?.activated !== false
-					: undefined
+				({ dock }, kind) =>
+					(kind === 'write' && !viewport) ||
+					(!document.hidden &&
+						navigator.userActivation?.isActive === true &&
+						dock?.activated !== false)
 			);
 		}
 		const frame = tile.renderContent(height, {

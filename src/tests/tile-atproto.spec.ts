@@ -20,7 +20,11 @@ afterEach(() => {
 	vi.unstubAllGlobals();
 });
 
-function run(overrides: Partial<TileAtproto> = {}, scopes = [repoScope, spaceScope, readScope]) {
+function run(
+	overrides: Partial<TileAtproto> = {},
+	scopes = [repoScope, spaceScope, readScope],
+	canPrompt?: () => boolean
+) {
 	const stop = new AbortController();
 	stops.push(stop);
 	const sendProtocol = vi.fn();
@@ -52,7 +56,8 @@ function run(overrides: Partial<TileAtproto> = {}, scopes = [repoScope, spaceSco
 		policy,
 		stop.signal,
 		confirm,
-		failure
+		failure,
+		canPrompt
 	);
 	const send = (kind: string, payload?: unknown) =>
 		channel.dispatchEvent(
@@ -114,6 +119,112 @@ describe('tp-atproto', () => {
 		t.send('access-request', { id: 'consent' });
 		expect(t.last().result).toBe('not-offered');
 		expect(t.confirm).not.toHaveBeenCalled();
+	});
+	it('answers the deployed client requestAccess([scope]) without granting or writing', async () => {
+		const prompt = vi
+			.fn<NonNullable<TileAtproto['signIn']>['prompt']>()
+			.mockResolvedValue('declined');
+		const t = run(
+			{ access: 'context', account: undefined, signIn: { scope: repoScope, prompt } },
+			undefined,
+			() => true
+		);
+		t.send('ready');
+		expect(t.last()).toMatchObject({
+			scopes: [],
+			describe: { scopes: { [repoScope]: 'not-signed-in', [spaceScope]: 'not-offered' } }
+		});
+		expect(prompt).not.toHaveBeenCalled();
+		const ask = (id: string) => t.send('access-request', { id, scopes: [repoScope] });
+		ask('a1');
+		ask('busy');
+		expect(t.last()).toEqual({ id: 'busy', result: 'deferred' });
+		await vi.waitFor(() =>
+			expect(t.sendProtocol).toHaveBeenLastCalledWith('atproto', 'access-result', {
+				id: 'a1',
+				result: 'declined'
+			})
+		);
+		ask('a1');
+		expect(prompt).toHaveBeenCalledOnce();
+		prompt.mockRejectedValueOnce(new Error('private')).mockResolvedValueOnce('granted' as never);
+		for (let i = 2; i <= 7; i++) {
+			const id = `a${i}`;
+			ask(id);
+			await vi.waitFor(() =>
+				expect(t.last()).toEqual({ id, result: i <= 3 || i === 7 ? 'deferred' : 'declined' })
+			);
+		}
+		expect(prompt).toHaveBeenCalledTimes(6);
+		expect((await t.request('putRecord', put, 'a8')).result).toBe('not-offered');
+		expect(t.commit).not.toHaveBeenCalled();
+	});
+	it('requires a ready signed-out context, explicit exact declaration, one scope and a gesture gate', () => {
+		const prompt = vi.fn(async () => 'declined' as const);
+		const policy = {
+			access: 'context' as const,
+			account: undefined,
+			signIn: { scope: repoScope, prompt }
+		};
+		const request = { id: 'a1', scopes: [repoScope] };
+		for (const t of [
+			run(policy, [], () => true),
+			run({ ...policy, account }, undefined, () => true),
+			run(policy)
+		]) {
+			t.send('ready');
+			t.send('access-request', request);
+		}
+		const t = run(policy, undefined, () => true);
+		t.send('access-request', request);
+		t.send('ready');
+		let id = 1;
+		for (const scopes of [
+			undefined,
+			[],
+			[null],
+			repoScope,
+			[spaceScope],
+			[repoScope, repoScope],
+			[repoScope, readScope]
+		]) {
+			t.send('access-request', { id: `a${++id}`, scopes });
+			expect(t.last().result).toBe('not-offered');
+		}
+		t.send('access-request', { id: 'extra', scopes: [repoScope], returnUrl: '/' });
+		expect(t.last().result).toBe('not-offered');
+		t.send('access-request', { id: 'other', scopes: [repoScope + '&action=read'] });
+		expect(t.last().result).toBe('not-declared');
+		expect(prompt).not.toHaveBeenCalled();
+	});
+	it('cancels stalled sign-in on timeout, policy replacement and teardown', async () => {
+		const timeout = new AbortController();
+		const timer = vi.spyOn(AbortSignal, 'timeout').mockReturnValueOnce(timeout.signal);
+		try {
+			const prompt = vi.fn<(signal: AbortSignal) => Promise<never>>(() => new Promise(() => {}));
+			const t = run(
+				{ access: 'context', account: undefined, signIn: { scope: repoScope, prompt } },
+				undefined,
+				() => true
+			);
+			t.send('ready');
+			const ask = (id: string) => t.send('access-request', { id, scopes: [repoScope] });
+			ask('timeout');
+			expect(timer).toHaveBeenCalledWith(120000);
+			timeout.abort();
+			await vi.waitFor(() => expect(t.last()).toEqual({ id: 'timeout', result: 'deferred' }));
+			ask('replace');
+			t.update({ ...t.policy });
+			await vi.waitFor(() => expect(t.last()).toEqual({ id: 'replace', result: 'deferred' }));
+			ask('stop');
+			t.stop.abort();
+			await new Promise((resolve) => setTimeout(resolve, 0));
+			expect(prompt).toHaveBeenCalledTimes(3);
+			for (const [signal] of prompt.mock.calls) expect(signal.aborted).toBe(true);
+			expect(t.last().id).toBe('replace');
+		} finally {
+			timer.mockRestore();
+		}
 	});
 	it('counts access requests toward the same 64 unique IDs as operations', async () => {
 		const t = run();

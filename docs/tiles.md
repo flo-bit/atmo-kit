@@ -178,9 +178,26 @@ rechecks it after confirmation. `commit(request, signal)` must enforce the same 
 current authenticated account and appropriate grants on the server. Construct records there;
 do not forward arbitrary tile data. Return `{uri,cid}` for put or nothing for delete. Respect
 abort signals. Stopping cannot undo a write already submitted. Per run Kit accepts 64 unique
-IDs across requests and access requests, one operation at a time and six confirmation prompts.
-Declared permissions are not OAuth
-grants; the app must supply adapters only when authorized.
+IDs across requests and access requests, one operation at a time and six prompts total.
+Declared permissions are not OAuth grants; the app must supply adapters only when authorized.
+
+### Offer sign-in from a tile
+
+For an eligible signed-out visitor, the app can set `access: 'context'`, omit `account` and add
+`signIn: { scope, prompt }`. Use a single host-chosen scope exactly as declared in the manifest.
+Only that declaration appears as `not-signed-in` in `context.describe.scopes`. Without this
+option a context-only player offers no sign-in.
+
+In the tile, show the action only for that state and call `await api.requestAccess([scope])`
+from its click handler. Omitting the list, adding other scopes or sending extra parameters
+cannot open a prompt. Kit checks page visibility and recent user activation as for viewport
+writes. The app's `prompt(signal)` opens its own sign-in UI and resolves to `'declined'` on
+dismissal or `'deferred'` if not prompting now. Close it on abort (hidden page, policy change,
+teardown or two-minute timeout). A new click can retry after dismissal.
+
+Kit never returns `granted` or runs OAuth. The app owns the return location and credentials.
+After sign-in, start a new authenticated player with the appropriate policy. Do not replay
+any action: writes still require a separate request and confirmation.
 
 ## The theme
 

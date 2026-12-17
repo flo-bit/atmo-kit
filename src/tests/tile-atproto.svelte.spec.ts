@@ -49,6 +49,67 @@ it('keeps an unconnected viewport closed without a poster or play button', async
 	expect(calls.load).toBe(0);
 });
 
+it('requires visible user activation for sign-in and aborts on hide before frame teardown', async () => {
+	const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(false);
+	const activation = vi.spyOn(navigator.userActivation, 'isActive', 'get').mockReturnValue(false);
+	try {
+		const scope = 'repo:app.example.answer?action=delete';
+		const frame = document.createElement('iframe');
+		const tile = Object.assign(new EventTarget(), {
+			manifest: { protocols: { atproto: { scopes: [scope] } } },
+			cid: pointer.cid,
+			url: pointer.uri,
+			renderContent: () => frame,
+			sendProtocol: vi.fn(),
+			close: async () => frame.remove()
+		});
+		const kit = { refusable: [], guardFocus: () => ({ stop: vi.fn() }) };
+		const host: TileHost = {
+			...fakeHost().host,
+			network: 'standard',
+			scrollGuard: false,
+			load: vi.fn().mockResolvedValue({ tile, kit })
+		};
+		const prompt = vi.fn<(signal: AbortSignal) => Promise<never>>(() => new Promise(() => {}));
+		await render(TilePlayer, {
+			pointer,
+			host,
+			support,
+			viewport: true,
+			atproto: { ...atproto, account: undefined, signIn: { scope, prompt } }
+		});
+		await expect.poll(() => frame.isConnected).toBe(true);
+		tile.dispatchEvent(new Event('load'));
+		tile.dispatchEvent(
+			Object.assign(new Event('protocol'), { protocol: 'atproto', kind: 'ready' })
+		);
+		const ask = (id: string, activated = true) =>
+			tile.dispatchEvent(
+				Object.assign(new Event('protocol'), {
+					protocol: 'atproto',
+					kind: 'access-request',
+					payload: { id, scopes: [scope] },
+					dock: { activated }
+				})
+			);
+		ask('inactive');
+		activation.mockReturnValue(true);
+		ask('dock', false);
+		hidden.mockReturnValue(true);
+		ask('hidden');
+		expect(prompt).not.toHaveBeenCalled();
+		hidden.mockReturnValue(false);
+		ask('active');
+		expect(prompt).toHaveBeenCalledOnce();
+		hidden.mockReturnValue(true);
+		document.dispatchEvent(new Event('visibilitychange'));
+		expect(prompt.mock.calls[0][0].aborted).toBe(true);
+	} finally {
+		hidden.mockRestore();
+		activation.mockRestore();
+	}
+});
+
 it('fills the viewport with only the frame and resumes a fresh session without replaying writes', async () => {
 	const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(false);
 	const activation = vi.spyOn(navigator.userActivation, 'isActive', 'get').mockReturnValue(true);
