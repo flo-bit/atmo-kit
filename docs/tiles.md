@@ -115,6 +115,20 @@ receives a plain message on launch or runtime failure. `onstop` still runs after
 start that reached the running state. Connected tiles always require a pinned record, including
 an exact URL and CID match after loading. The app checks who may publish the page.
 
+For a custom page occupying the whole route, use
+`<TilePlayer viewport {pointer} {host} {atproto} onerror={showNative} onstop={showNative} />`.
+`viewport` requires a pinned, playable connected tile without an outstanding content warning.
+It starts on mount and fills the dynamic viewport without a poster, header, buttons, padding,
+loading message, aspect ratio or browser fullscreen request. The frame owns scrolling. The app
+should render it without other page UI or a transformed ancestor, and provide a native fallback
+for failures. A write requires recent user activation and Kit's confirmation outside the tile.
+
+Hiding the tab dismisses any pending prompt. A hidden viewport can release its frame after the
+host timeout, immediately if still loading. Returning reloads the same pin with fresh context
+and no replay of requests or approvals. These pauses do not fire `onstop` or another `onplay`.
+An explicit stop, navigation, permission change that invalidates the run or actual failure still
+ends the page. A write already submitted may finish; refresh authoritative state in the app.
+
 **Network policy is separate from permissions.** Without `network`, playback retains the
 ordinary loader and link prompt, and connected players refuse to start. Both policies require an
 explicit trusted HTTPS `loadDomain` on a separate origin. The loader uses fresh random origins.

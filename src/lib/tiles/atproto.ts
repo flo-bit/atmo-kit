@@ -176,7 +176,8 @@ export function attachAtproto(
 	initial: TileAtproto,
 	signal: AbortSignal,
 	confirm: Confirm,
-	failure: () => void
+	failure: () => void,
+	canPrompt?: (event: ProtocolEvent) => boolean
 ) {
 	if (signal.aborted || !validPolicy(initial, initial.network)) throw new Error('Invalid policy');
 	const declared = declarations(tile.manifest);
@@ -272,6 +273,7 @@ export function attachAtproto(
 					if (!recordData(args.record) || args.record.$type !== collection) return reply('invalid');
 					request.record = structuredClone(args.record);
 				}
+				if (canPrompt && !canPrompt(event as ProtocolEvent)) return reply('declined');
 				const text = write.describe(request);
 				if (typeof text !== 'string' || !text.trim()) return reply('invalid');
 				if (++prompts > 6) return reply('not-offered');
