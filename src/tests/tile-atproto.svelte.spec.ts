@@ -1,0 +1,258 @@
+import { expect, it, vi } from 'vitest';
+import { page } from 'vitest/browser';
+import { render } from 'vitest-browser-svelte';
+import '../routes/layout.css';
+import TilePlayer from '../lib/tiles/TilePlayer.svelte';
+import { parseTilePointer } from '../lib/tiles/pointer.js';
+import { fakeHost } from './fake-tile-host.js';
+import type { TileAtproto } from '../lib/tiles/atproto.js';
+import type { TileHost } from '../lib/tiles/host.js';
+
+const account = 'did:plc:aaaaaaaaaaaaaaaaaaaaaaaa';
+const pointer = parseTilePointer({
+	uri: `at://${account}/ing.dasl.masl/demo`,
+	cid: 'b' + 'a'.repeat(58)
+})!;
+const target = { collection: 'app.example.answer', rkey: 'answer' };
+const atproto: TileAtproto = { network: 'standard', account, access: 'context', params: {} };
+const support = { supported: true, contained: true };
+
+it('refuses autoplay without an explicit network policy or a pinned pointer', async () => {
+	const { host, calls } = fakeHost();
+	const onerror = vi.fn();
+	await render(TilePlayer, { host, pointer, atproto, autoplay: true, onerror, support });
+	await render(TilePlayer, {
+		host: { ...host, network: 'standard' },
+		pointer: { ...pointer, cid: undefined },
+		atproto,
+		autoplay: true,
+		onerror,
+		support
+	});
+	expect(onerror).toHaveBeenCalledTimes(2);
+	expect(calls.load).toBe(0);
+});
+
+it('keeps an unconnected viewport closed without a poster or play button', async () => {
+	const { host, calls } = fakeHost();
+	const onerror = vi.fn();
+	const { container } = await render(TilePlayer, {
+		host,
+		pointer,
+		viewport: true,
+		onerror,
+		support
+	});
+	expect(container.querySelector('button, iframe')).toBeNull();
+	expect(container.querySelector('[role=alert]')).not.toBeNull();
+	expect(onerror).toHaveBeenCalledOnce();
+	expect(calls.load).toBe(0);
+});
+
+it('fills the viewport with only the frame and resumes a fresh session without replaying writes', async () => {
+	const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(false);
+	const activation = vi.spyOn(navigator.userActivation, 'isActive', 'get').mockReturnValue(true);
+	const visibility = (value: boolean) => {
+		hidden.mockReturnValue(value);
+		document.dispatchEvent(new Event('visibilitychange'));
+	};
+	try {
+		const kit = {
+			refusable: [],
+			tileSize: vi.fn(),
+			engage: vi.fn(),
+			guardFocus: vi.fn(() => ({ stop: vi.fn() }))
+		};
+		const makeTile = () => {
+			const frame = document.createElement('iframe');
+			frame.style.cssText = 'display:block;border:none;height:120px';
+			const tile = Object.assign(new EventTarget(), {
+				manifest: {
+					name: 'Custom',
+					sizing: { aspectRatio: 2, maxHeight: 120 },
+					protocols: { atproto: { scopes: ['repo:app.example.answer?action=delete'] } }
+				},
+				cid: pointer.cid,
+				url: pointer.uri,
+				renderContent: () => frame,
+				sendProtocol: vi.fn(),
+				close: vi.fn(async () => frame.remove())
+			});
+			const send = (kind: string, payload?: unknown, activated = true) =>
+				tile.dispatchEvent(
+					Object.assign(new Event('protocol'), {
+						kind,
+						protocol: 'atproto',
+						payload,
+						dock: { activated }
+					})
+				);
+			return { tile, frame, send };
+		};
+		const first = makeTile(),
+			second = makeTile();
+		const load = vi
+			.fn()
+			.mockResolvedValueOnce({ tile: first.tile, kit })
+			.mockResolvedValueOnce({ tile: second.tile, kit });
+		const host: TileHost = {
+			...fakeHost().host,
+			network: 'standard',
+			scrollGuard: false,
+			closeAfterHidden: 0,
+			load
+		};
+		const commit = vi.fn(async () => {});
+		const policy: TileAtproto = {
+			...atproto,
+			access: 'write',
+			write: { ...target, describe: () => 'Remove?', commit }
+		};
+		const onstop = vi.fn(),
+			onerror = vi.fn(),
+			onplay = vi.fn();
+		const props = {
+			pointer,
+			atproto: policy,
+			host,
+			viewport: true,
+			support,
+			onstop,
+			onerror,
+			onplay
+		};
+		const { container, rerender } = await render(TilePlayer, props);
+		await expect.poll(() => first.frame.isConnected).toBe(true);
+		const rect = first.frame.getBoundingClientRect();
+		expect([rect.x, rect.y, rect.width, rect.height]).toEqual([
+			0,
+			0,
+			window.innerWidth,
+			window.innerHeight
+		]);
+		expect(first.frame.hasAttribute('title')).toBe(false);
+		expect(container.textContent?.trim()).toBe('');
+		expect(container.querySelector('dialog,button,header')).toBeNull();
+		expect(kit.tileSize).not.toHaveBeenCalled();
+		expect(kit.engage).not.toHaveBeenCalled();
+		expect(kit.guardFocus).toHaveBeenCalledWith(first.tile, first.frame, {
+			tabOrder: 'keep',
+			pick: false
+		});
+		first.tile.dispatchEvent(new Event('load'));
+		first.send('ready');
+		const request = { op: 'deleteRecord', args: target, id: 'first' };
+		first.send('request', { ...request, id: 'inactive' }, false);
+		expect(first.tile.sendProtocol).toHaveBeenCalledWith(
+			'atproto',
+			'result',
+			expect.objectContaining({ result: 'declined' })
+		);
+		first.send('request', request);
+		await expect.element(page.getByRole('dialog', { name: 'Confirm change' })).toBeVisible();
+		visibility(true);
+		await expect.poll(() => first.frame.isConnected).toBe(false);
+		expect(container.querySelector('dialog')).toBeNull();
+		expect(onstop).not.toHaveBeenCalled();
+		await rerender({ ...props, atproto: { ...policy, params: { updated: true } } });
+		visibility(false);
+		await expect.poll(() => second.frame.isConnected).toBe(true);
+		expect(load).toHaveBeenLastCalledWith(pointer, { pinned: true });
+		second.send('ready');
+		expect(second.tile.sendProtocol).toHaveBeenCalledWith(
+			'atproto',
+			'context',
+			expect.objectContaining({ params: { updated: true }, rev: 1 })
+		);
+		activation.mockReturnValue(false);
+		second.send('request', request);
+		expect(container.querySelector('dialog')).toBeNull();
+		expect(commit).not.toHaveBeenCalled();
+		expect(onplay).toHaveBeenCalledOnce();
+		expect(onerror).not.toHaveBeenCalled();
+		visibility(true);
+		await rerender({ ...props, playable: false });
+		visibility(false);
+		expect(load).toHaveBeenCalledTimes(2);
+		expect(onstop).toHaveBeenCalledOnce();
+	} finally {
+		hidden.mockRestore();
+		activation.mockRestore();
+	}
+});
+
+it('confirms outside the frame, never opens links, and revokes a pending request on account change', async () => {
+	const frame = document.createElement('iframe');
+	const close = vi.fn(async () => {
+		frame.remove();
+	});
+	const tile = Object.assign(new EventTarget(), {
+		manifest: { protocols: { atproto: { scopes: ['repo:app.example.answer?action=delete'] } } },
+		cid: pointer.cid,
+		url: pointer.uri,
+		renderContent: vi.fn(() => frame),
+		close,
+		sendProtocol: vi.fn()
+	});
+	const stop = () => {};
+	const kit = {
+		refusable: [],
+		tileSize: () => ({ stop, setLimits: stop }),
+		tileLinks: vi.fn(),
+		guardFocus: () => ({ stop }),
+		engage: () => ({ stop })
+	};
+	const load = vi.fn(async () => ({ tile, kit }));
+	const host: TileHost = {
+		...fakeHost().host,
+		network: 'standard',
+		scrollGuard: false,
+		load: load as unknown as TileHost['load']
+	};
+	const commit = vi.fn(async () => {});
+	const policy: TileAtproto = {
+		...atproto,
+		access: 'write',
+		write: { ...target, describe: () => 'Remove answer?', commit }
+	};
+	const props = { pointer, atproto: policy, host, autoplay: true, support };
+	const { rerender } = await render(TilePlayer, props);
+	await expect.poll(() => frame.isConnected).toBe(true);
+	expect(load).toHaveBeenCalledWith(pointer, { pinned: true });
+	expect(kit.tileLinks).not.toHaveBeenCalled();
+	expect(frame.referrerPolicy).toBe('no-referrer');
+	expect(tile.renderContent).toHaveBeenCalledWith(
+		expect.any(Number),
+		expect.objectContaining({ credentialless: true, sandbox: 'allow-scripts allow-same-origin' })
+	);
+	const send = (kind: string, payload?: unknown) =>
+		tile.dispatchEvent(
+			Object.assign(new Event('protocol'), { kind, protocol: 'atproto', payload })
+		);
+	send('ready');
+	const ask = (id: string) => send('request', { op: 'deleteRecord', args: target, id });
+	ask('cancel');
+	const modal = page.getByRole('dialog', { name: 'Confirm change' });
+	await expect.element(modal).toBeVisible();
+	await expect.element(modal).toHaveTextContent(account);
+	const allow = page.getByRole('button', { name: 'Confirm', exact: true });
+	await expect.element(allow).toBeDisabled();
+	await page.getByRole('button', { name: 'Cancel' }).click();
+	expect(commit).not.toHaveBeenCalled();
+	ask('ok');
+	await expect.element(allow).toBeEnabled();
+	await allow.click();
+	expect(commit).toHaveBeenCalledTimes(1);
+	await rerender({ ...props, atproto: { ...policy, params: { rsvp: null } } });
+	expect(tile.sendProtocol).toHaveBeenCalledWith(
+		'atproto',
+		'context',
+		expect.objectContaining({ rev: 2, params: { rsvp: null } })
+	);
+	ask('stop');
+	await expect.element(modal).toBeVisible();
+	await rerender({ ...props, atproto: { ...policy, account: undefined } });
+	await expect.element(modal).not.toBeInTheDocument();
+	expect(close).toHaveBeenCalledTimes(1);
+	expect(commit).toHaveBeenCalledTimes(1);
+});

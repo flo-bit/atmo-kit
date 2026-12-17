@@ -1,5 +1,7 @@
 /** DASL web tiles (mini-apps) played inside a page. Apps own data, moderation and routes. */
 export * from './tiles-data.js';
+export { TILE_ATPROTO_VERSION, type TileAtproto, type TileWrite } from './tiles/atproto.js';
+export type { TileNetwork } from './tiles/network.js';
 export {
 	DEFAULT_TILE_LOAD_DOMAIN,
 	TileHostError,

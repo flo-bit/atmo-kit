@@ -57,6 +57,7 @@
 		visibilityOptions = ['public', 'unlisted'],
 		confirmVisibility,
 		headerAction,
+		eventPage,
 		draftKey
 	}: {
 		eventData: FlatEventRecord | null;
@@ -64,6 +65,8 @@
 		rkey: string;
 		adapter: EditorAdapter;
 		viewer: EditorViewer;
+		/** App-owned page options. The adapter persists any additional record fields. */
+		eventPage?: Snippet;
 		/** Override default theme for new events (e.g. inherit embedder's palette). */
 		initialTheme?: Partial<EventTheme>;
 		/** Autofill payload for new events (e.g. imported from Luma/Meetup). */
@@ -773,6 +776,7 @@
 							{adapter}
 							{viewer}
 						/>
+						{@render eventPage?.()}
 						<ThemeSection bind:theme={() => form.values.theme, (theme) => edit({ theme })} />
 					</div>
 				</div>

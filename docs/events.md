@@ -47,6 +47,8 @@ A link to a profile on one of those clients, alone on its line, is shown as a sm
 
 A link to another event page (`/p/<handle or DID>/e/<rkey>` on `https://atmo.rsvp` or the page's own origin), also alone on its line, is shown as an `EventCard` when the adapter's `linkedRecords` supplies `getEvent(actor, rkey)`. The host decides which events that returns; anything it rejects stays a link. `parseEventLink` from `@atmo-dev/kit/events-data` recognizes these links.
 
+`EventEditor` accepts an optional `eventPage` snippet after linked records. The app owns the controls and their state, validates the selected page, and adds or preserves its record field in `adapter.putRecord`. Edits start from `eventData`, so an existing `atmoPage` present there is retained unless the adapter removes or replaces it. If the app supplies a projection without that field, restore the original reference in the adapter. Recurrences are new records with new keys and `recurringEventOf`; they do not inherit custom fields automatically. Decide explicitly whether `adapter.putRecord` should add a reference to each occurrence. See [connected tiles](tiles.md#connected-tiles-opt-in).
+
 Semble collections in `uris` get a **Collections** tab, loaded on its first visit, when the adapter's `linkedRecords` supplies `getSembleCollection`; `listSembleCollections` adds the viewer's own collections to the editor's picker. Without them, collection links stay ordinary links. See [Photos and linked media](media.md).
 
 Event components read Bluesky's public AppView and CDN by default. Apps using other services call `configureAtproto({ appview, cdn })` from `events-data` once, before rendering, on both the server and the client (for example at the top of the root layout).
