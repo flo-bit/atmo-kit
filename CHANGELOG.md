@@ -1,5 +1,11 @@
 # @atmo-dev/kit
 
+## 0.52.1
+
+### Patch Changes
+
+- 470d603: Let WebTile hosts provide a separate subject, account handle and action labels for write confirmations. Existing plain-text prompts still work.
+
 ## 0.52.0
 
 ### Minor Changes
