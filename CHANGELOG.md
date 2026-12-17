@@ -1,5 +1,11 @@
 # @atmo-dev/kit
 
+## 0.51.0
+
+### Minor Changes
+
+- 3d3b8c4: `EventEditor` can import an event into a new event's open form: `getImportState()` says whether an import would replace work, and `importEvent(prefill, allowReplace)` replaces the whole form, keeping the visibility. With a `draftKey`, the import is stored at once as the draft.
+
 ## 0.50.0
 
 ### Minor Changes
