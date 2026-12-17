@@ -34,6 +34,48 @@ it('refuses autoplay without an explicit network policy or a pinned pointer', as
 	expect(calls.load).toBe(0);
 });
 
+it('binds trusted event context to the actual pinned player and stops on revocation', async () => {
+	const author = pointer.did;
+	const cid = 'bafyrei' + 'a'.repeat(52);
+	const space = `at:space/${author}/community.lexicon.calendar.collection/party`;
+	const value = { $type: 'community.lexicon.calendar.event', name: 'Dinner' };
+	const params = { space, record: `${space}/${author}/${value.$type}/party`, cid, value };
+	const frame = document.createElement('iframe');
+	const tile = Object.assign(new EventTarget(), {
+		manifest: { protocols: { atproto: {} } },
+		cid,
+		url: pointer.uri,
+		renderContent: () => frame,
+		sendProtocol: vi.fn(),
+		close: async () => frame.remove()
+	});
+	const kit = { refusable: [], guardFocus: () => ({ stop: vi.fn() }) };
+	const host: TileHost = {
+		...fakeHost().host,
+		network: 'standard',
+		scrollGuard: false,
+		load: vi.fn().mockResolvedValue({ tile, kit })
+	};
+	const props = {
+		pointer: { ...pointer, cid },
+		host,
+		support,
+		viewport: true,
+		atproto: { ...atproto, trustedEventAuthor: author, params }
+	};
+	const { rerender } = await render(TilePlayer, props);
+	await expect.poll(() => frame.isConnected).toBe(true);
+	tile.dispatchEvent(new Event('load'));
+	tile.dispatchEvent(Object.assign(new Event('protocol'), { protocol: 'atproto', kind: 'ready' }));
+	expect(tile.sendProtocol).toHaveBeenCalledWith(
+		'atproto',
+		'context',
+		expect.objectContaining({ params })
+	);
+	await rerender({ ...props, atproto: { ...props.atproto, trustedEventAuthor: undefined } });
+	await expect.poll(() => frame.isConnected).toBe(false);
+});
+
 it('keeps an unconnected viewport closed without a poster or play button', async () => {
 	const { host, calls } = fakeHost();
 	const onerror = vi.fn();

@@ -136,19 +136,20 @@ Kit requests credentialless frames, disables forms and does not open links for t
 
 - `standard` uses the ordinary DASL runtime with `/.well-known/web-tiles/atproto.js` on tile
   origins, without a custom profile or capability probe. This is **not network isolation**.
-  Use it for public events only. The loader contacts the service and public repository
-  infrastructure. Assume anything sent to the tile can leave the frame. Kit rejects explicit
-  private visibility and Space bindings, but cannot infer whether arbitrary JSON is private.
+  Use it for public events unless you explicitly trust a private event author as described below.
+  The loader contacts the service and public repository infrastructure. Assume anything sent
+  to the tile can leave the frame. By default Kit rejects explicit private visibility and Space
+  bindings, but cannot infer whether arbitrary JSON is private.
 - `none` also requires the app's `verifyIsolation(origin)` to resolve `true` based on independent
   enforcement covering the tile and its frames for the whole run. No such enforcement is built
-  into Kit. Without it, refuse private playback. Never return a constant or infer isolation from
+  into Kit. Without it, refuse isolated playback. Never return a constant or infer isolation from
   browser detection or a bridge refusal. Custom `TileHost` implementations are trusted to
   perform the same checks. Host and player network policies must match.
 
 **Data policy.** The app supplies only JSON safe to send in `params`. The tile declares
 `protocols.atproto` in its manifest, registers a context handler and calls `listen()` in the
 standard module. Kit sends the publisher DID, not a visitor identity or credentials. A successful
-put returns the standard record URI (which includes the writer DID) and CID. Replace the prop
+put normally returns the standard record URI (which includes the writer DID) and CID. Replace the prop
 object to send a new context and revoke pending approvals. Account, resource, Space, host or
 pointer changes stop playback. Stop all runs before navigating. No handshake within 20 seconds
 is a failure.
@@ -198,6 +199,34 @@ do not forward arbitrary tile data. Return `{uri,cid}` for put or nothing for de
 abort signals. Stopping cannot undo a write already submitted. Per run Kit accepts 64 unique
 IDs across requests and access requests, one operation at a time and six prompts total.
 Declared permissions are not OAuth grants; the app must supply adapters only when authorized.
+
+### Trust a private event author instead of requiring network isolation
+
+This exception is off by default. Check `TILE_TRUSTED_EVENT_VERSION === 1` from
+`@atmo-dev/kit/tiles` before mounting or fall back to the native view. On a `standard` host,
+set `atproto.trustedEventAuthor` to the **host-verified** event author DID, never a tile parameter.
+The app must verify access, the source URI and CID, and the event's pinned tile reference. Kit
+checks the loaded tile URL and CID against the pin and requires the tile repository, Space
+authority and event writer to match that DID. This trusts the template code and loading service
+with the supplied details. It does not isolate the network or change the `none` policy.
+
+Use `access: 'context'` and only these `params`:
+
+- `space`: `at:space/{did}/community.lexicon.calendar.collection/{key}`.
+- `record`: `{space}/{did}/community.lexicon.calendar.event/{key}` and `cid`: the event record CID.
+- `value`: a host-selected projection with `$type: 'community.lexicon.calendar.event'`. If supplied,
+  `visibility` on params or value must be `private`. Kit does not sanitize the projection. Never
+  include viewer or guest identities, invitation credentials, private assets or session data.
+- Optional `rsvpRkey` (the same key) and `rsvp` (`null` or `{rkey, status}` for that key with
+  `going` or `interested`). For guest sign-in use the exact Space write scope shown above.
+
+No reads are allowed. For an authorized member, `access: 'write'` requires `account` and the
+same Space and key on a `community.lexicon.calendar.rsvp` write adapter. A put must name the
+exact event URI and CID in `subject`. Keep the confirmation, validation and live server checks
+above, including current membership and ownership on cancellation. The adapter still returns
+a strong ref for a put. Kit verifies the address but sends only `ready` without a value to the
+tile, because the URI would identify the viewer. Use refreshed context for the saved answer;
+templates that require a returned strong ref are not compatible with this mode.
 
 ### Offer sign-in from a tile
 

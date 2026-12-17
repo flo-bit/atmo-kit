@@ -24,13 +24,16 @@ afterEach(() => {
 function run(
 	overrides: Partial<TileAtproto> = {},
 	scopes = [repoScope, spaceScope, readScope],
-	canPrompt?: () => boolean
+	canPrompt?: () => boolean,
+	loadedAuthor = author
 ) {
 	const stop = new AbortController();
 	stops.push(stop);
 	const sendProtocol = vi.fn();
 	const channel = Object.assign(new EventTarget(), {
 		sendProtocol,
+		url: `at://${loadedAuthor}/ing.dasl.masl/demo`,
+		cid: 'bafyrei' + 'a'.repeat(52),
 		manifest: { protocols: { atproto: { scopes } } }
 	});
 	const describe = vi.fn<NonNullable<TileAtproto['write']>['describe']>(() => 'Go?');
@@ -86,6 +89,137 @@ function run(
 		failure
 	};
 }
+
+describe('trusted private event', () => {
+	const event = 'community.lexicon.calendar.event';
+	const record = `${space}/${author}/${event}/party`;
+	const cid = 'bafyrei' + 'b'.repeat(51) + 'a';
+	const params = {
+		space,
+		record,
+		cid,
+		value: { $type: event, name: 'Dinner' },
+		rsvpRkey: 'party',
+		rsvp: null
+	};
+	const context: TileAtproto = {
+		network: 'standard',
+		access: 'context',
+		trustedEventAuthor: author,
+		params
+	};
+	const slot = { space, collection: target.collection, rkey: 'party' };
+	const answer = {
+		$type: slot.collection,
+		status: `${slot.collection}#going`,
+		subject: { uri: record, cid }
+	};
+	const writer = () => ({
+		...slot,
+		describe: vi.fn(() => 'Go?'),
+		commit: vi.fn(async () => ({
+			uri: `${space}/${account}/${slot.collection}/party`,
+			cid: 'saved'
+		}))
+	});
+
+	it('requires explicit trust, a matching loaded author and exact single-event binding', () => {
+		expect(validPolicy(context, 'standard', author)).toBe(true);
+		expect(validPolicy(context, 'standard', account)).toBe(false);
+		expect(validPolicy(context, 'none', author)).toBe(false);
+		expect(validPolicy({ ...context, trustedEventAuthor: undefined }, 'standard', author)).toBe(
+			false
+		);
+		expect(() =>
+			run({ ...context, read: undefined, write: undefined }, undefined, undefined, account)
+		).toThrow('Invalid event tile');
+		const foreign = space.replace(author, account);
+		for (const patch of [
+			{ space: undefined },
+			{ space: foreign, record: record.replace(space, foreign) },
+			{ space: space.replace('calendar', 'other'), record: record.replace('calendar', 'other') },
+			{ record: record.replace(`/${event}/party`, `/${event}/other`) },
+			{ record: `${space}/${account}/${event}/party` },
+			{ record: record + '?x' },
+			{ record: uri },
+			{ cid: undefined },
+			{ cid: 'invalid' },
+			{ value: { $type: target.collection } },
+			{ visibility: 'public' },
+			{ rsvpRkey: 'other' },
+			{ account },
+			{ rsvp: { status: 'going', rkey: 'party', account } }
+		])
+			expect(validPolicy({ ...context, params: { ...params, ...patch } }, 'standard', author)).toBe(
+				false
+			);
+	});
+
+	it('offers only the exact sign-in scope to a guest and stops on trust changes', async () => {
+		const prompt = vi.fn(async () => 'deferred' as const);
+		const guest = { ...context, account: undefined, read: undefined, write: undefined };
+		expect(
+			validPolicy({ ...guest, signIn: { scope: repoScope, prompt } }, 'standard', author)
+		).toBe(false);
+		const t = run({ ...guest, signIn: { scope: spaceScope, prompt } }, undefined, () => true);
+		t.send('ready');
+		expect(t.last()).toMatchObject({
+			params,
+			scopes: [],
+			describe: { scopes: { [spaceScope]: 'not-signed-in' } }
+		});
+		expect((await t.request('putRecord', { ...slot, record: answer })).result).toBe('not-offered');
+		t.update({ ...guest, trustedEventAuthor: account });
+		expect(t.failure).toHaveBeenCalledOnce();
+	});
+
+	it('refuses any read, missing account, or write outside the one RSVP slot', () => {
+		const write = writer();
+		const policy = { ...context, access: 'write' as const, account, write };
+		for (const patch of [
+			{ access: 'read' as const },
+			{ read: { ...slot, repo: account, get: vi.fn() } },
+			{ account: undefined },
+			{ write: undefined },
+			{ write: { ...write, space: undefined } },
+			{ write: { ...write, space: space + 'x' } },
+			{ write: { ...write, collection: event } },
+			{ write: { ...write, rkey: 'other' } }
+		])
+			expect(validPolicy({ ...policy, ...patch }, 'standard', author)).toBe(false);
+	});
+
+	it('checks the subject before confirmation and acknowledges without identifying the writer', async () => {
+		const write = writer();
+		const readSelf = 'space:community.lexicon.calendar.collection?authority=*&action=read_self';
+		const t = run({ ...context, access: 'write', read: undefined, write }, [
+			spaceScope,
+			repoScope,
+			readSelf
+		]);
+		t.send('ready');
+		expect(t.last()).toMatchObject({
+			params,
+			scopes: [spaceScope],
+			spaces: { [spaceScope]: space }
+		});
+		expect((await t.request('getRecord', slot)).result).toBe('not-offered');
+		for (const subject of [undefined, { uri, cid }, { uri: record, cid: 'stale' }]) {
+			expect(
+				(await t.request('putRecord', { ...slot, record: { ...answer, subject } })).result
+			).toBe('invalid');
+		}
+		expect(t.confirm).not.toHaveBeenCalled();
+		expect(await t.request('putRecord', { ...slot, record: answer })).toEqual({
+			id: 'a5',
+			result: 'ready'
+		});
+		expect(t.confirm).toHaveBeenCalledWith('Go?', account, space, expect.any(AbortSignal));
+		expect(write.commit).toHaveBeenCalledOnce();
+		expect((await t.request('deleteRecord', slot)).result).toBe('ready');
+		expect(JSON.stringify(t.sendProtocol.mock.calls)).not.toContain(account);
+	});
+});
 
 describe('tp-atproto', () => {
 	it('requires a strong reference and verifies the returned URL and record CID', () => {

@@ -216,6 +216,7 @@
 			pointer.rkey,
 			viewport,
 			atproto?.network,
+			atproto?.trustedEventAuthor,
 			atproto?.account,
 			atproto?.params.space,
 			atproto?.params.record
@@ -225,7 +226,7 @@
 		const policy = atproto;
 		const identity = binding();
 		const currentHost = host;
-		const valid = !policy || validPolicy(policy, host.network);
+		const valid = !policy || validPolicy(policy, host.network, pointer.did);
 		const inputs = policy && valid ? policyInputs(policy) : undefined;
 		untrack(() => {
 			if (!runningHost) return;
@@ -248,7 +249,7 @@
 			onerror?.(problem);
 			return;
 		}
-		if (atproto && (!validPolicy(atproto, host.network) || !pinnedTile(pointer))) {
+		if (atproto && (!validPolicy(atproto, host.network, pointer.did) || !pinnedTile(pointer))) {
 			problem = tileProblem('isolation');
 			onerror?.(problem);
 			return;
