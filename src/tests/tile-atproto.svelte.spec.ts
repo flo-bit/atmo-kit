@@ -1,5 +1,6 @@
 import { expect, it, vi } from 'vitest';
-import { page } from 'vitest/browser';
+import { page, userEvent } from 'vitest/browser';
+import TileConfirmation from '../lib/tiles/TileConfirmation.svelte';
 import { render } from 'vitest-browser-svelte';
 import '../routes/layout.css';
 import TilePlayer from '../lib/tiles/TilePlayer.svelte';
@@ -259,6 +260,46 @@ it('fills the viewport with only the frame and resumes a fresh session without r
 		hidden.mockRestore();
 		activation.mockRestore();
 	}
+});
+
+const details = {
+	title: 'Are you going?',
+	subject: '<b>Party</b>',
+	message: '',
+	confirmLabel: 'I’m going',
+	cancelLabel: 'Not now',
+	accountHandle: 'flo-bit.dev'
+};
+
+it('separates plain event text from the host identity, scope and armed action', async () => {
+	const answer = vi.fn();
+	await render(TileConfirmation, { text: details, account, answer });
+	const dialog = page.getByRole('dialog', { name: details.title });
+	await expect.element(dialog).toHaveTextContent(details.subject);
+	await expect.element(dialog).toHaveTextContent('@flo-bit.dev · Public');
+	expect(dialog.element().querySelectorAll('p')).toHaveLength(2);
+	await expect.element(page.getByRole('button', { name: details.cancelLabel })).toHaveFocus();
+	const allow = page.getByRole('button', { name: details.confirmLabel });
+	await expect.element(allow).toBeDisabled();
+	await expect.element(allow).toBeEnabled();
+	await allow.click();
+	expect(answer).toHaveBeenCalledWith(true);
+});
+
+it('shows the Space and DID without a usable handle and declines on Escape', async () => {
+	const answer = vi.fn();
+	const space = `at:space/${account}/community.lexicon.calendar.collection/party`;
+	const text = {
+		...details,
+		accountHandle: 'handle.invalid',
+		message: 'Only members can see your answer.'
+	};
+	await render(TileConfirmation, { text, account, space, answer });
+	const dialog = page.getByRole('dialog');
+	await expect.element(dialog).toHaveTextContent(`${account} · Space: ${space}`);
+	await expect.element(dialog).toHaveTextContent(text.message);
+	await userEvent.keyboard('{Escape}');
+	await expect.poll(() => answer.mock.calls).toEqual([[false]]);
 });
 
 it('confirms outside the frame, never opens links, and revokes a pending request on account change', async () => {

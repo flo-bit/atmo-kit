@@ -34,6 +34,16 @@ test('the tiles data entry never pulls in Svelte, components or the loader', () 
 	assert.ok(visited.size >= 5);
 });
 
+test('the tiles entry advertises structured write confirmations to hosts', () => {
+	const entry = import.meta.resolve('@atmo-dev/kit/tiles');
+	for (const url of [entry, entry.replace(/\.js$/, '.d.ts')]) {
+		assert.match(
+			readFileSync(new URL(url), 'utf8'),
+			/export (?:declare )?const TILE_WRITE_CONFIRMATION_VERSION = 1;/
+		);
+	}
+});
+
 test('the loader is only imported lazily, and never from the main entry', () => {
 	const host = readFileSync(new URL('../dist/tiles/host.js', import.meta.url), 'utf8');
 	assert.doesNotMatch(host, /^import\s[^;]*['"]@dasl\/tile-loader/m);

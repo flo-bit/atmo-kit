@@ -1,6 +1,6 @@
 <script lang="ts" module>
 	import type { TileHost } from './host.js';
-	import type { TileAtproto } from './atproto.js';
+	import type { TileAtproto, TileWriteDescription } from './atproto.js';
 	import type { TilePointer } from './pointer.js';
 	import type { TilePresentation } from './sizing.js';
 	import type { TileSupport } from './support.js';
@@ -177,13 +177,13 @@
 	let topping: ReturnType<typeof setInterval> | undefined;
 
 	let confirmation = $state.raw<{
-		text: string;
+		text: TileWriteDescription;
 		account: string;
 		space?: string;
 		answer: (allow: boolean) => void;
 	}>();
 	function confirmWrite(
-		text: string,
+		text: TileWriteDescription,
 		account: string,
 		space: string | undefined,
 		signal: AbortSignal
