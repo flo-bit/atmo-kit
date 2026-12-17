@@ -1,10 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { page } from 'vitest/browser';
+import { page, userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-svelte';
 import EventEditor from '../../lib/events/EventEditor.svelte';
 import { EVENT_DRAFT_PREFIX } from '../../lib/events/editor/draft.js';
 import type { EventEditorPrefill } from '../../lib/events/editor/types.js';
+import { defaultStart } from '../../lib/events/editor/values.js';
+import { datetimeLocalToISO } from '../../lib/events/date-format.js';
 import { createAdapter, event, viewer } from './fixtures.js';
+import { placeCaret } from '../editor-helpers.js';
 import './theme.css';
 
 beforeEach(() => localStorage.clear());
@@ -371,5 +374,170 @@ describe('importing into a new event editor', () => {
 		await expect.element(title()).toHaveTextContent('');
 		expect(draftKeys()).toEqual([]);
 		expect(api.getImportState()).toBe('empty');
+	});
+
+	describe('another tab and storage', () => {
+		const otherTab = (name: string, audience = 'private') => {
+			const key = `${EVENT_DRAFT_PREFIX}${newKey}`;
+			const draft = {
+				v: 1,
+				rev: `other-${name}`,
+				savedAt: Date.now(),
+				audience,
+				base: null,
+				patch: { name }
+			};
+			localStorage.setItem(key, JSON.stringify(draft));
+			return localStorage.getItem(key);
+		};
+
+		it('does not replace a draft another tab wrote after it was asked, nor touch the form', async () => {
+			const { api, state } = openNew({ visibilityOptions: all });
+			await expect.poll(state).toBe('empty');
+			// While the page fetches, another tab stores a private draft under the same key.
+			const theirs = otherTab('Tab B secret');
+			expect(api.importEvent(full)).toBe(false);
+			expect(api.importEvent(full, true)).toBe(false);
+			await wait();
+			expect(localStorage.getItem(`${EVENT_DRAFT_PREFIX}${newKey}`)).toBe(theirs);
+			await expect.element(title()).toHaveTextContent('');
+
+			// Asked again, the page sees work to replace, and can replace it once confirmed.
+			expect(state()).toBe('replace');
+			expect(api.importEvent(full)).toBe(false);
+			expect(api.importEvent(full, true)).toBe(true);
+			await expect.element(title()).toHaveTextContent('Imported meetup');
+			await expect.poll(() => stored()[0]?.patch.name).toBe('Imported meetup');
+		});
+
+		it('refuses a draft that changed again after the page asked', async () => {
+			const { api, state } = openNew();
+			await expect.poll(state).toBe('empty');
+			otherTab('First');
+			expect(state()).toBe('replace');
+			const theirs = otherTab('Second');
+			expect(api.importEvent(full, true)).toBe(false);
+			expect(localStorage.getItem(`${EVENT_DRAFT_PREFIX}${newKey}`)).toBe(theirs);
+		});
+
+		it('keeps the draft and the form when the import cannot be stored', async () => {
+			const first = openNew();
+			await title().fill('Older work');
+			await expect.poll(() => stored()[0]?.patch.name).toBe('Older work');
+			await first.screen.unmount();
+
+			const { api, state } = openNew();
+			await expect.element(title()).toHaveTextContent('Older work');
+			await expect.poll(state).toBe('replace');
+			const before = localStorage.getItem(draftKeys()[0]);
+			const quota = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+				throw new DOMException('full', 'QuotaExceededError');
+			});
+			expect(api.importEvent(full, true)).toBe(false);
+			await wait();
+			await expect.element(title()).toHaveTextContent('Older work');
+			expect(localStorage.getItem(draftKeys()[0])).toBe(before);
+			expect(state()).toBe('replace');
+			quota.mockRestore();
+			expect(api.importEvent(full, true)).toBe(true);
+			await expect.poll(() => stored()[0]?.patch.name).toBe('Imported meetup');
+		});
+
+		it('still imports where storage refuses and nothing is stored', async () => {
+			vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+				throw new DOMException('denied', 'SecurityError');
+			});
+			const { api, state } = openNew();
+			await expect.poll(state).toBe('empty');
+			expect(api.importEvent(full)).toBe(true);
+			await expect.element(title()).toHaveTextContent('Imported meetup');
+		});
+	});
+
+	it('keeps imported dates that match the opening ones across a reload an hour later', async () => {
+		const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+		const opening = defaultStart();
+		const end = opening.replace(/T(\d\d)/, (_, h) => `T${String(Number(h) + 1).padStart(2, '0')}`);
+		// Skip near midnight, where adding an hour by hand would roll the date.
+		if (opening.endsWith('T23:00')) return;
+		const prefill = {
+			name: 'At the next hour',
+			startsAt: datetimeLocalToISO(opening, zone),
+			endsAt: datetimeLocalToISO(end, zone),
+			timezone: zone
+		};
+		const first = openNew();
+		await expect.poll(first.state).toBe('empty');
+		expect(first.api.importEvent(prefill)).toBe(true);
+		await expect
+			.poll(() => stored()[0]?.patch)
+			.toMatchObject({ startsAt: opening, endsAt: end, timezone: zone });
+		await title().fill('At the next hour, edited');
+		await expect.poll(() => stored()[0]?.patch.name).toBe('At the next hour, edited');
+		expect(stored()[0].patch).toMatchObject({ startsAt: opening, endsAt: end, timezone: zone });
+		await first.screen.unmount();
+
+		// An hour later, the form opens with other dates; the draft's come back.
+		vi.useFakeTimers({ toFake: ['Date'] });
+		vi.setSystemTime(Date.now() + 60 * 60 * 1000);
+		try {
+			const { adapter } = openNew();
+			await expect.element(title()).toHaveTextContent('At the next hour, edited');
+			await about().fill('Later words.');
+			await expect.poll(() => stored()[0]?.patch.description).toBe('Later words.');
+			expect(stored()[0].patch).toMatchObject({ startsAt: opening, endsAt: end, timezone: zone });
+			const record = await published(adapter);
+			expect(record).toMatchObject({ startsAt: prefill.startsAt, endsAt: prefill.endsAt });
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it('does not undo back to the replaced import in the title or the description', async () => {
+		const { api, state } = openNew();
+		await expect.poll(state).toBe('empty');
+		api.importEvent({
+			name: 'Import A',
+			description: 'Words of A.',
+			additionalData: { source: 'a' }
+		});
+		await expect.element(title()).toHaveTextContent('Import A');
+		await placeCaret(title());
+		await userEvent.keyboard(' typed');
+		await placeCaret(about());
+		await userEvent.keyboard(' More of A.');
+		await expect.poll(() => stored()[0]?.patch.description).toContain('More of A.');
+
+		expect(state()).toBe('replace');
+		expect(
+			api.importEvent(
+				{ name: 'Import B', description: 'Words of B.', additionalData: { source: 'b' } },
+				true
+			)
+		).toBe(true);
+		await expect.element(title()).toHaveTextContent('Import B');
+		await expect.element(about()).toHaveTextContent('Words of B.');
+
+		for (const field of [title, about]) {
+			await placeCaret(field());
+			for (let i = 0; i < 5; i++) await userEvent.keyboard('{ControlOrMeta>}z{/ControlOrMeta}');
+		}
+		await wait();
+		await expect.element(title()).toHaveTextContent('Import B');
+		await expect.element(about()).toHaveTextContent('Words of B.');
+		expect(JSON.stringify(stored())).not.toContain('of A');
+		expect(stored()[0].additionalData).toEqual({ source: 'b' });
+
+		// Typing and undoing in each still works, back to the import.
+		await placeCaret(title());
+		await userEvent.keyboard('!');
+		await expect.element(title()).toHaveTextContent('Import B!');
+		await userEvent.keyboard('{ControlOrMeta>}z{/ControlOrMeta}');
+		await expect.element(title()).toHaveTextContent('Import B');
+		await placeCaret(about());
+		await userEvent.keyboard('?');
+		await expect.element(about()).toHaveTextContent('Words of B.?');
+		await userEvent.keyboard('{ControlOrMeta>}z{/ControlOrMeta}');
+		await expect.element(about()).toHaveTextContent('Words of B.');
 	});
 });

@@ -336,6 +336,20 @@
 	 *   page is on its way. Try again later, or not at all.
 	 */
 	export function getImportState(): 'empty' | 'replace' | 'blocked' {
+		const state = importState();
+		// The draft stored now is the one the page asks the host about.
+		seenRev = state === 'blocked' ? null : drafts.storedRev();
+		return state;
+	}
+	/**
+	 * The stored draft as it was when the page last read `getImportState()`. An import replaces
+	 * only a draft the page could have asked the host about.
+	 */
+	let seenRev: string | null = null;
+	/** Bumped by each import, so the text editors start again without the old text's history. */
+	let imports = $state(0);
+
+	function importState(): 'empty' | 'replace' | 'blocked' {
 		if (
 			!alive ||
 			!tracking ||
@@ -363,8 +377,11 @@
 	 * `allowReplace` is false, or the prefill holds a date or timezone that can't be read.
 	 */
 	export function importEvent(next: EventEditorPrefill, allowReplace = false): boolean {
-		const state = getImportState();
+		const state = importState();
 		if (state === 'blocked' || (state === 'replace' && !allowReplace) || !pristine) return false;
+		// A draft stored since the page last asked, by another tab, is not replaced unseen.
+		const foreign = drafts.foreignRev();
+		if (foreign !== null && foreign !== seenRev) return false;
 		const kept = form.values.visibility;
 		let values: EventFormValues;
 		try {
@@ -379,12 +396,17 @@
 			console.error('Could not import event:', e);
 			return false;
 		}
-		form.rebase({ ...pristine, visibility: kept });
+		const reference = { ...pristine, visibility: kept };
+		const extras = next.additionalData ? { ...next.additionalData } : undefined;
+		const explicitWhen = !!(next.startsAt || next.endsAt || next.timezone);
+		// Stored first, in one write over the draft before it; refused, nothing changes.
+		if (!drafts.replace(values, reference, extras, explicitWhen)) return false;
+		form.rebase(reference);
 		form.apply(values);
 		error = null;
 		replacedByImport = true;
-		const extras = next.additionalData;
-		drafts.replaced(extras ? { ...extras } : undefined);
+		seenRev = null;
+		imports++;
 		return true;
 	}
 
@@ -577,14 +599,14 @@
 					<div class="order-2 min-w-0 md:order-0 md:col-start-2 md:row-span-5 md:row-start-1">
 						<!-- Name -->
 						<div class="mb-2 min-h-14">
-							<InlineEditor
-								bind:value={() => form.values.name, (name) => edit({ name })}
-								bind:editor={titleEditor}
-								label="Event name"
-								singleLine
-								placeholder="Event name"
-								class="w-full text-3xl leading-tight font-semibold tracking-tight text-base-900 placeholder:text-base-500 focus-within:outline-none focus:outline-none sm:text-4xl dark:text-base-50 dark:placeholder:text-base-500"
-							/>
+							{#key imports}<InlineEditor
+									bind:value={() => form.values.name, (name) => edit({ name })}
+									bind:editor={titleEditor}
+									label="Event name"
+									singleLine
+									placeholder="Event name"
+									class="w-full text-3xl leading-tight font-semibold tracking-tight text-base-900 placeholder:text-base-500 focus-within:outline-none focus:outline-none sm:text-4xl dark:text-base-50 dark:placeholder:text-base-500"
+								/>{/key}
 						</div>
 
 						<!-- Mode toggle -->
@@ -681,15 +703,15 @@
 							>
 								About
 							</p>
-							<RichTextEditor
-								label="Event description"
-								bind:value={() => form.values.description, (description) => edit({ description })}
-								markdown
-								embeds={descriptionEmbeds}
-								socialClient={viewer.preferredSocialClient}
-								placeholder="What's this event about? @mentions, #hashtags and links will be detected automatically."
-								class="min-h-24 leading-relaxed text-base-700 focus-within:outline-none dark:text-base-300"
-							/>
+							{#key imports}<RichTextEditor
+									label="Event description"
+									bind:value={() => form.values.description, (description) => edit({ description })}
+									markdown
+									embeds={descriptionEmbeds}
+									socialClient={viewer.preferredSocialClient}
+									placeholder="What's this event about? @mentions, #hashtags and links will be detected automatically."
+									class="min-h-24 leading-relaxed text-base-700 focus-within:outline-none dark:text-base-300"
+								/>{/key}
 						</div>
 
 						{#if error}
