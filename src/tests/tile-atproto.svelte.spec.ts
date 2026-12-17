@@ -68,6 +68,7 @@ it('requires visible user activation for sign-in and aborts on hide before frame
 			...fakeHost().host,
 			network: 'standard',
 			scrollGuard: false,
+			closeAfterHidden: 0,
 			load: vi.fn().mockResolvedValue({ tile, kit })
 		};
 		const prompt = vi.fn<(signal: AbortSignal) => Promise<never>>(() => new Promise(() => {}));
@@ -104,6 +105,19 @@ it('requires visible user activation for sign-in and aborts on hide before frame
 		hidden.mockReturnValue(true);
 		document.dispatchEvent(new Event('visibilitychange'));
 		expect(prompt.mock.calls[0][0].aborted).toBe(true);
+		await expect.poll(() => frame.isConnected).toBe(false);
+		hidden.mockReturnValue(false);
+		document.dispatchEvent(new Event('visibilitychange'));
+		await expect.poll(() => frame.isConnected).toBe(true);
+		tile.dispatchEvent(
+			Object.assign(new Event('protocol'), { protocol: 'atproto', kind: 'ready' })
+		);
+		ask('resume');
+		expect(tile.sendProtocol).toHaveBeenLastCalledWith('atproto', 'access-result', {
+			id: 'resume',
+			result: 'deferred'
+		});
+		expect(prompt).toHaveBeenCalledOnce();
 	} finally {
 		hidden.mockRestore();
 		activation.mockRestore();

@@ -18,6 +18,7 @@ const stops: AbortController[] = [];
 afterEach(() => {
 	for (const stop of stops.splice(0)) stop.abort();
 	vi.unstubAllGlobals();
+	vi.restoreAllMocks();
 });
 
 function run(
@@ -120,7 +121,8 @@ describe('tp-atproto', () => {
 		expect(t.last().result).toBe('not-offered');
 		expect(t.confirm).not.toHaveBeenCalled();
 	});
-	it('answers the deployed client requestAccess([scope]) without granting or writing', async () => {
+	it('answers requestAccess([scope]) and defers repeat prompts until after dismissal cooldown', async () => {
+		const clock = vi.spyOn(performance, 'now').mockReturnValue(0);
 		const prompt = vi
 			.fn<NonNullable<TileAtproto['signIn']>['prompt']>()
 			.mockResolvedValue('declined');
@@ -137,6 +139,7 @@ describe('tp-atproto', () => {
 		expect(prompt).not.toHaveBeenCalled();
 		const ask = (id: string) => t.send('access-request', { id, scopes: [repoScope] });
 		ask('a1');
+		clock.mockReturnValue(10000); // The prompt outlasts the cooldown itself.
 		ask('busy');
 		expect(t.last()).toEqual({ id: 'busy', result: 'deferred' });
 		await vi.waitFor(() =>
@@ -146,10 +149,16 @@ describe('tp-atproto', () => {
 			})
 		);
 		ask('a1');
+		ask('replay');
+		expect(t.last()).toEqual({ id: 'replay', result: 'deferred' });
+		clock.mockReturnValue(15999);
+		ask('too-soon');
+		expect(t.last()).toEqual({ id: 'too-soon', result: 'deferred' });
 		expect(prompt).toHaveBeenCalledOnce();
 		prompt.mockRejectedValueOnce(new Error('private')).mockResolvedValueOnce('granted' as never);
 		for (let i = 2; i <= 7; i++) {
 			const id = `a${i}`;
+			clock.mockReturnValue(10000 + (i - 1) * 6000);
 			ask(id);
 			await vi.waitFor(() =>
 				expect(t.last()).toEqual({ id, result: i <= 3 || i === 7 ? 'deferred' : 'declined' })
@@ -199,6 +208,7 @@ describe('tp-atproto', () => {
 	});
 	it('cancels stalled sign-in on timeout, policy replacement and teardown', async () => {
 		const timeout = new AbortController();
+		const clock = vi.spyOn(performance, 'now').mockReturnValue(0);
 		const timer = vi.spyOn(AbortSignal, 'timeout').mockReturnValueOnce(timeout.signal);
 		try {
 			const prompt = vi.fn<(signal: AbortSignal) => Promise<never>>(() => new Promise(() => {}));
@@ -213,15 +223,21 @@ describe('tp-atproto', () => {
 			expect(timer).toHaveBeenCalledWith(120000);
 			timeout.abort();
 			await vi.waitFor(() => expect(t.last()).toEqual({ id: 'timeout', result: 'deferred' }));
+			ask('after-timeout');
+			expect(t.last()).toEqual({ id: 'after-timeout', result: 'deferred' });
+			clock.mockReturnValue(6000);
 			ask('replace');
 			t.update({ ...t.policy });
 			await vi.waitFor(() => expect(t.last()).toEqual({ id: 'replace', result: 'deferred' }));
+			ask('after-replace');
+			expect(t.last()).toEqual({ id: 'after-replace', result: 'deferred' });
+			clock.mockReturnValue(12000);
 			ask('stop');
 			t.stop.abort();
 			await new Promise((resolve) => setTimeout(resolve, 0));
 			expect(prompt).toHaveBeenCalledTimes(3);
 			for (const [signal] of prompt.mock.calls) expect(signal.aborted).toBe(true);
-			expect(t.last().id).toBe('replace');
+			expect(t.last().id).toBe('after-replace');
 		} finally {
 			timer.mockRestore();
 		}

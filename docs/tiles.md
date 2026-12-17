@@ -185,15 +185,22 @@ Declared permissions are not OAuth grants; the app must supply adapters only whe
 
 For an eligible signed-out visitor, the app can set `access: 'context'`, omit `account` and add
 `signIn: { scope, prompt }`. Use a single host-chosen scope exactly as declared in the manifest.
-Only that declaration appears as `not-signed-in` in `context.describe.scopes`. Without this
-option a context-only player offers no sign-in.
+Only that declaration appears as `not-signed-in` in `context.describe.scopes`. This is a
+literal string match, not a permission parser: no narrowing, action reordering, keyword
+substitution or wildcard expansion. Without this option a context-only player offers no sign-in.
 
 In the tile, show the action only for that state and call `await api.requestAccess([scope])`
 from its click handler. Omitting the list, adding other scopes or sending extra parameters
 cannot open a prompt. Kit checks page visibility and recent user activation as for viewport
 writes. The app's `prompt(signal)` opens its own sign-in UI and resolves to `'declined'` on
 dismissal or `'deferred'` if not prompting now. Close it on abort (hidden page, policy change,
-teardown or two-minute timeout). A new click can retry after dismissal.
+teardown or two-minute timeout). An aborted or failed prompt returns `'deferred'` if the
+channel is still open.
+
+The player defers requests while a prompt is open and for six seconds after it settles or
+aborts, including across viewport resume. The browser and dock report recent activation,
+not a unique gesture, so even a genuine second click during that interval is deferred.
+Let the visitor retry with a new click after the cooldown. Do not retry automatically.
 
 Kit never returns `granted` or runs OAuth. The app owns the return location and credentials.
 After sign-in, start a new authenticated player with the appropriate policy. Do not replay

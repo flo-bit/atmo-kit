@@ -6,6 +6,8 @@ import { parseTilePointer, type TilePointer } from './pointer.js';
 export const TILE_ATPROTO_VERSION = 1;
 const MAX_PROMPTS = 6;
 const PROMPT_TIMEOUT = 120000;
+// Activation is a transient boolean, not a gesture ID. A dismissal can itself activate the page.
+const SIGN_IN_COOLDOWN = 6000;
 
 type Data = Record<string, unknown>;
 type Target = { collection: string; rkey: string; space?: string };
@@ -198,7 +200,8 @@ export function attachAtproto(
 	signal: AbortSignal,
 	confirm: Confirm,
 	failure: () => void,
-	canPrompt?: (event: ProtocolEvent, kind: 'write' | 'signIn') => boolean
+	canPrompt?: (event: ProtocolEvent, kind: 'write' | 'signIn') => boolean,
+	signInGate = { retryAt: 0 }
 ) {
 	if (signal.aborted || !validPolicy(initial, initial.network)) throw new Error('Invalid policy');
 	const declared = declarations(tile.manifest);
@@ -254,7 +257,12 @@ export function attachAtproto(
 				if (!declared.includes(scopes[0])) return answer('not-declared');
 				const { signIn } = grant;
 				if (!signIn || scopes[0] !== signIn.scope) return answer('not-offered');
-				if (busy || prompts >= MAX_PROMPTS || !canPrompt?.(event as ProtocolEvent, 'signIn'))
+				if (
+					busy ||
+					prompts >= MAX_PROMPTS ||
+					performance.now() < signInGate.retryAt ||
+					!canPrompt?.(event as ProtocolEvent, 'signIn')
+				)
 					return answer('deferred');
 				busy = true;
 				prompts++;
@@ -277,6 +285,7 @@ export function attachAtproto(
 				} finally {
 					globalThis.document?.removeEventListener('visibilitychange', cancel);
 					active.removeEventListener('abort', defer);
+					signInGate.retryAt = performance.now() + SIGN_IN_COOLDOWN;
 					busy = false;
 				}
 			}

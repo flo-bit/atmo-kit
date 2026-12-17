@@ -205,6 +205,8 @@
 
 	let runningHost: TileHost | undefined;
 	let unwatchViewport: (() => void) | undefined;
+	// Keep the sign-in cooldown across frame replacements, including viewport resume.
+	const signInGate = { retryAt: 0 };
 	let updateContext: ((policy: TileAtproto) => void) | undefined;
 	const binding = () =>
 		JSON.stringify([
@@ -405,7 +407,8 @@
 					(kind === 'write' && !viewport) ||
 					(!document.hidden &&
 						navigator.userActivation?.isActive === true &&
-						dock?.activated !== false)
+						dock?.activated !== false),
+				signInGate
 			);
 		}
 		const frame = tile.renderContent(height, {
