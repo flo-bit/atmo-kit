@@ -4,6 +4,7 @@ import { changedFields, type EventFormValues } from './values.js';
 import {
 	applyDraftPatch,
 	draftRev,
+	peekDraftRev,
 	readEventDraft,
 	removeEventDraft,
 	storedDraftRev,
@@ -55,6 +56,12 @@ export function eventDrafts(
 	const storage = options.storage === undefined ? {} : { storage: options.storage };
 	const isNew = options.base === null;
 	let active = $state(key !== null);
+	/** The page changed the key; see `detach`. */
+	let detached = $state(false);
+	/** The loaded values came from an import nothing has saved yet. `replaced` ends it. */
+	let imported = options.imported;
+	/** The extras the baseline carries: the prefill's, until an import replaces the form. */
+	let baseExtras = options.additionalData;
 	/** A stored draft from another audience, shown only as an offer until it is answered. */
 	let offer = $state.raw<EventDraft | null>(null);
 	let notice = $state<{ stale: boolean } | null>(null);
@@ -70,6 +77,11 @@ export function eventDrafts(
 	let gone = $state(false);
 	/** The rev of the stored draft this editor wrote or restored: the only one it removes. */
 	let ownRev: string | null = null;
+	/**
+	 * The start, end and timezone are kept in the draft even when they match the form's opening
+	 * values: an import or a restored draft set them, and the next opening values differ.
+	 */
+	let pinWhen = false;
 	/** The record version of the baseline: as opened, or as last saved. */
 	let loadedBase = options.base;
 	/** The record version the current changes were made to. */
@@ -95,8 +107,28 @@ export function eventDrafts(
 		stored = false;
 		notice = null;
 		readd = false;
+		pinWhen = false;
 		base = loadedBase;
-		additionalData = options.additionalData;
+		additionalData = baseExtras;
+	}
+
+	/** The draft to store for `values`, against `reference`. */
+	function draftOf(values: EventFormValues, reference: EventFormValues) {
+		const patch = toDraftPatch(values, reference);
+		if (readd) patch.cover = { kind: 'file' };
+		if (pinWhen && values.startsAt) {
+			patch.startsAt = values.startsAt;
+			patch.endsAt = values.endsAt;
+			patch.timezone = values.timezone;
+		}
+		return {
+			// A new version each time, so no other tab holds this one and removes it.
+			rev: draftRev(),
+			audience: options.audience(),
+			base,
+			patch,
+			...(additionalData ? { additionalData } : {})
+		};
 	}
 
 	/** Puts a draft onto the loaded values, leaving the visibility as it is. */
@@ -104,6 +136,8 @@ export function eventDrafts(
 		const { values, readd: missing } = applyDraftPatch(baseline(), draft.patch);
 		form.apply(withoutVisibility(values));
 		readd = missing;
+		// Only a new event's: an existing event's draft never carries the record's own moment back.
+		pinWhen = isNew && draft.patch.startsAt !== undefined;
 		ownRev = draft.rev;
 		base = draft.base;
 		if (draft.additionalData) additionalData = draft.additionalData;
@@ -134,7 +168,7 @@ export function eventDrafts(
 		 * draft stays stored until the imported form is edited.
 		 */
 		open() {
-			if (!key || options.imported) return;
+			if (!key || imported) return;
 			const draft = readEventDraft(key, storage);
 			if (!draft) return;
 			if (draft.audience === options.audience()) restore(draft);
@@ -142,6 +176,8 @@ export function eventDrafts(
 		},
 		/** Keeps the stored draft in step with the form. Run it in an effect. */
 		sync() {
+			// Without a key nothing is stored, but extras still go with an import that was undone.
+			if (!key && edits().length === 0) additionalData = baseExtras;
 			if (!active || offer) return;
 			const values = form.snapshot();
 			if (readd && values.cover.kind !== baseline().cover.kind) readd = false;
@@ -149,27 +185,10 @@ export function eventDrafts(
 			// A new event's slot opens blank, so its draft holds all of an import or of what was
 			// saved. An existing event's holds what differs from the baseline, so it never carries a
 			// saved field back over a later change made elsewhere.
-			const reference = isNew
-				? options.imported || saved
-					? options.blank
-					: form.loaded
-				: baseline();
-			const patch = toDraftPatch(values, reference);
-			if (readd) patch.cover = { kind: 'file' };
-			// A new version each time, so no other tab holds this one and removes it.
-			const rev = draftRev();
-			stored = writeEventDraft(
-				key!,
-				{
-					rev,
-					audience: options.audience(),
-					base,
-					patch,
-					...(additionalData ? { additionalData } : {})
-				},
-				storage
-			);
-			if (stored) ownRev = rev;
+			const reference = isNew ? (imported || saved ? options.blank : form.loaded) : baseline();
+			const draft = draftOf(values, reference);
+			stored = writeEventDraft(key!, draft, storage);
+			if (stored) ownRev = draft.rev;
 		},
 		/**
 		 * Restores the offered draft. `ask` asks for its visibility the page's way, and is true only
@@ -228,18 +247,97 @@ export function eventDrafts(
 			notice = null;
 			readd = false;
 		},
+		/**
+		 * The version of the draft stored under the key now, when it is not one this editor wrote,
+		 * restored or offered: another tab's, or one this editor did not open. Null without one,
+		 * and without drafts.
+		 */
+		foreignRev(): string | null {
+			if (!key || !active) return null;
+			const rev = peekDraftRev(key, storage);
+			return rev && rev !== ownRev && rev !== offer?.rev ? rev : null;
+		},
+		/** The version of the draft stored under the key now, whoever wrote it, or null. */
+		storedRev(): string | null {
+			return key && active ? peekDraftRev(key, storage) : null;
+		},
+		/**
+		 * Stores an import that is to replace a new event's form as a whole: `values` as an edit
+		 * of `reference`, the blank new event, with `extras` as its `additionalData`. With
+		 * `explicitWhen`, the import set the start, end or timezone, which the draft then always
+		 * keeps. One write, over whatever was stored, so the draft before it stays until the
+		 * import is stored. True when the caller can now put `values` in the form: the import is
+		 * stored, there are no drafts here, or storage refused it and holds no draft for the key
+		 * either. False when storage refused it and an earlier draft is still stored: then
+		 * nothing changed, in storage or here.
+		 */
+		replace(
+			values: EventFormValues,
+			reference: EventFormValues,
+			extras: Record<string, unknown> | undefined,
+			explicitWhen: boolean
+		): boolean {
+			const prior = { readd, pinWhen, additionalData };
+			readd = false;
+			pinWhen = explicitWhen;
+			additionalData = extras;
+			let draft: ReturnType<typeof draftOf> | null = null;
+			if (key && active) {
+				draft = draftOf(values, reference);
+				// Base and audience are those of the form now, which the import keeps.
+				draft.base = loadedBase;
+				if (!writeEventDraft(key, draft, storage)) {
+					if (peekDraftRev(key, storage) !== null) {
+						({ readd, pinWhen, additionalData } = prior);
+						return false;
+					}
+					draft = null;
+				}
+			}
+			imported = false;
+			baseExtras = undefined;
+			offer = null;
+			notice = null;
+			base = loadedBase;
+			stored = draft !== null;
+			ownRev = draft?.rev ?? null;
+			return true;
+		},
 		/** The page changed the key: nothing more is read, written or removed. */
+		get detached() {
+			return detached;
+		},
 		detach() {
+			detached = true;
 			active = false;
 			offer = null;
 			notice = null;
 			readd = false;
 		},
+		/**
+		 * The form holds work a replacement would lose: changes against the baseline, imported
+		 * values nothing saved yet, a restored or offered draft, a picked image to add again, or a
+		 * stored draft this editor does not know, such as one another tab wrote.
+		 */
+		/** A save went through: the form is no longer a new, unsaved event's. */
+		get hasSaved() {
+			return saved !== null;
+		},
+		get holdsWork() {
+			return (
+				!!offer ||
+				!!notice ||
+				readd ||
+				edits().length > 0 ||
+				(!saved && imported) ||
+				this.foreignRev() !== null
+			);
+		},
 		/** Leaving the page now would lose changes that no stored draft holds. */
 		get unprotected() {
 			if (gone) return false;
 			// The visibility alone is a choice, not something typed, and the page knows it.
-			const pending = edits().length > 0 || (!saved && options.imported) || readd;
+			const pending = edits().length > 0 || (!saved && imported) || readd;
 			if (!pending) return false;
 			if (!active || offer || !stored || !ownRev || form.values.cover.kind === 'file') return true;
 			// Storage can be cleared, or the draft replaced by another tab, since it was written.

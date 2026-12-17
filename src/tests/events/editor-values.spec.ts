@@ -6,7 +6,9 @@ import {
 	changesOnRecord,
 	copyValues,
 	coverPreset,
+	defaultStart,
 	endAfterStart,
+	importedValues,
 	invalidReason,
 	newEventValues,
 	recordToValues,
@@ -574,5 +576,42 @@ describe('values that cannot be saved', () => {
 	});
 	it('are told from ones that can', () => {
 		expect(invalidReason(ok)).toBeNull();
+	});
+});
+
+describe('importedValues', () => {
+	const options = {
+		timezone: 'Europe/Berlin',
+		visibility: 'private' as const,
+		dates: { startsAt: '2099-01-01T10:00', endsAt: '2099-01-01T11:00' }
+	};
+
+	it("gives fields the prefill leaves out a new event's values and the opening dates", () => {
+		expect(importedValues({ name: 'Only a name' }, options)).toEqual({
+			...newEventValues({ timezone: 'Europe/Berlin', visibility: 'private' }),
+			name: 'Only a name',
+			...options.dates
+		});
+	});
+
+	it('puts an end after an imported start, and keeps a later one', () => {
+		const start = { startsAt: '2099-06-01T16:00:00.000Z', timezone: 'UTC' };
+		expect(importedValues(start, options)).toMatchObject({
+			startsAt: '2099-06-01T16:00',
+			endsAt: '2099-06-01T17:00'
+		});
+		expect(importedValues({ ...start, endsAt: '2099-06-01T19:00:00.000Z' }, options)).toMatchObject(
+			{ endsAt: '2099-06-01T19:00' }
+		);
+	});
+
+	it('throws for a date or timezone it cannot read', () => {
+		expect(() => importedValues({ startsAt: 'soon' }, options)).toThrow();
+		expect(() => importedValues({ timezone: 'Mars/Olympus' }, options)).toThrow();
+	});
+
+	it('starts by default at the next full hour', () => {
+		expect(defaultStart(new Date(2099, 0, 1, 9, 30))).toBe('2099-01-01T10:00');
+		expect(defaultStart(new Date(2099, 11, 31, 23, 5))).toBe('2100-01-01T00:00');
 	});
 });

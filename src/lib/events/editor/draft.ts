@@ -319,6 +319,19 @@ export function writeEventDraft(
 	}
 }
 
+/**
+ * The version of the readable draft stored under `key`, or null. Unlike `storedDraftRev` it
+ * removes nothing, not even a draft that is too old or unreadable.
+ */
+export function peekDraftRev(key: string, options: Options = {}): string | null {
+	const storage = storageOf(options);
+	try {
+		return (storage && parse(storage.getItem(key), options.now ?? Date.now())?.rev) ?? null;
+	} catch {
+		return null;
+	}
+}
+
 /** The version of the draft stored under `key` as it is now, or null when there is none. */
 export function storedDraftRev(key: string, options: Options = {}): string | null {
 	return readEventDraft(key, options)?.rev ?? null;
