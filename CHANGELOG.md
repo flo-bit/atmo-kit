@@ -1,5 +1,11 @@
 # @atmo-dev/kit
 
+## 0.52.0
+
+### Minor Changes
+
+- 0c9dea4: Let signed-out connected tiles request host sign-in for one explicitly declared scope after user activation. The optional `TileAtproto.signIn` callback grants no access.
+
 ## 0.51.0
 
 ### Minor Changes
