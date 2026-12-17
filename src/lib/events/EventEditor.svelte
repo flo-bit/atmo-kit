@@ -2,7 +2,7 @@
 	import { getCDNImageBlobUrl } from './atproto-helpers.js';
 	import { getEventThumbnail, type EventMediaUrl } from './event-media.js';
 	import { Avatar, Button, ToggleGroup, ToggleGroupItem } from '../index.js';
-	import { onMount, untrack, type Snippet } from 'svelte';
+	import { onMount, tick, untrack, type Snippet } from 'svelte';
 	import { InlineEditor, RichTextEditor, type Editor } from '../index.js';
 	import { linkEmbedOptions, selectLinkEmbeds } from '../embeds/context.js';
 	import { eventLinkEmbed } from './event-link-embed.js';
@@ -32,12 +32,15 @@
 		endAfterStart,
 		invalidReason,
 		newEventValues,
-		recordToValues
+		recordToValues,
+		type EventFormValues
 	} from './editor/values.js';
 	import { saveEvent } from './editor/save';
 	import { LocationValidationError } from './editor/location';
 	import { isEventSaveError } from './editor/adapter';
 	import type { EditorAdapter, EditorViewer } from './editor/adapter';
+	import { eventDraftStorageKey, recordVersion } from './editor/draft.js';
+	import { eventDrafts } from './editor/drafts.svelte.js';
 
 	let {
 		eventData = null,
@@ -51,7 +54,8 @@
 		visibility = $bindable('public'),
 		visibilityOptions = ['public', 'unlisted'],
 		confirmVisibility,
-		eventPage
+		eventPage,
+		draftKey
 	}: {
 		eventData: FlatEventRecord | null;
 		actorDid: string;
@@ -78,6 +82,14 @@
 		visibilityOptions?: readonly (Visibility | VisibilityOption)[];
 		/** Asked before the choice changes; returning false keeps the current one. */
 		confirmVisibility?: (next: Visibility) => boolean | Promise<boolean>;
+		/**
+		 * Keeps unsaved changes in this browser under this key, and offers them again when an editor
+		 * opens with the same key. Off without one. The key names the signed-in account, where the
+		 * event is posted and which event it is, such as `${account}:new` or `${account}:${uri}`.
+		 * Never build it from `viewer.did` alone, which can be a group. Read once, when the editor
+		 * mounts: render the editor again (`{#key}`) to change it.
+		 */
+		draftKey?: string;
 	} = $props();
 
 	let isNew = $derived(eventData === null);
@@ -164,15 +176,34 @@
 	}
 	// The page can change the bound prop too; the form follows it.
 	$effect.pre(() => setVisibility(visibility));
+	/** Counts the choices asked for, so a later one supersedes an answer still on its way. */
+	let asked = 0;
+	/**
+	 * The one rule for whether the host can pick `value` now: the switch is shown, and offers that
+	 * choice as available. The restore line and a late answer both go by it.
+	 */
+	const canPick = (value: Visibility | undefined) =>
+		showVisibility && switchOptions.some((option) => option.value === value && !option.unavailable);
+	/**
+	 * Asks for `next` the page's way, without changing anything. True only when the answer is yes,
+	 * no other choice was asked for since, the choice can still be picked, and the form takes
+	 * changes. The caller changes the visibility, at once, if it still wants to.
+	 */
+	async function askVisibility(next: Visibility): Promise<boolean> {
+		const mine = ++asked;
+		const can = () => mine === asked && canPick(next) && !saving;
+		if (!can()) return false;
+		if (confirmVisibility && !(await confirmVisibility(next))) return false;
+		return can();
+	}
 	async function chooseVisibility(next: Visibility) {
-		if (next === form.values.visibility) return;
-		if (unavailableReason(next)) return;
-		if (confirmVisibility && !(await confirmVisibility(next))) return;
-		// The choice may have become unavailable while the page was asking.
-		if (unavailableReason(next)) return;
-		setVisibility(next);
+		const from = form.values.visibility;
+		if (next === from) return;
+		// The page may have set the visibility itself while it was asking.
+		if ((await askVisibility(next)) && form.values.visibility === from) setVisibility(next);
 	}
 	let submitting = $state(false);
+	let deleting = $state(false);
 	let error: string | null = $state(null);
 	let titleEditor = $state<Editor | null>(null);
 	let showRecurringModal = $state(false);
@@ -186,13 +217,74 @@
 	// Only a changed start moves the end. Watching the end as well would overwrite intermediate
 	// keystrokes (e.g. entering 6 before switching to PM).
 	function changeStart(startsAt: string) {
-		form.apply({ startsAt, endsAt: endAfterStart(startsAt, form.values.endsAt) });
+		edit({ startsAt, endsAt: endAfterStart(startsAt, form.values.endsAt) });
 	}
 
 	/** The location dialog's one way in: the host chose an address, or took it away. */
 	function commitLocation(location: EventLocation | null) {
-		form.apply({ location });
+		edit({ location });
 	}
+
+	// Local drafts, when the page names a key for them. A new event opened with imported values
+	// keeps them as a whole, so its draft is taken against a blank form.
+	const importing = untrack(() => !eventData && !!prefill);
+	const blankValues = untrack(() =>
+		newEventValues({ timezone: viewerTimezone, visibility, theme: initialTheme })
+	);
+	const drafts = eventDrafts(form, {
+		key: untrack(() => (draftKey && viewer.isLoggedIn ? eventDraftStorageKey(draftKey) : null)),
+		base: untrack(() => (eventData ? recordVersion(eventData) : null)),
+		blank: blankValues,
+		imported: importing,
+		additionalData: untrack(() => (eventData ? undefined : prefill?.additionalData)),
+		audience: () => form.values.visibility
+	});
+	const mountedKey = untrack(() => draftKey);
+	// Another key is another draft: this editor stops touching drafts, and the page renders a new
+	// editor for the new key.
+	$effect(() => {
+		if (draftKey !== mountedKey) untrack(() => drafts.detach());
+	});
+	/**
+	 * With drafts on, the form takes no changes from a submit until the save and the page's
+	 * `onSaved` are done, nor while the page is asked to confirm a restored draft's visibility.
+	 * An edit made then could be lost when the page navigates away after the save, or replaced
+	 * by the draft. Without drafts the form stays open while it saves, as before: the save is of
+	 * a snapshot either way.
+	 */
+	let saving = $derived(drafts.enabled && (submitting || deleting));
+	let locked = $derived(saving || drafts.answering);
+	/**
+	 * Applies a change from a dialog, a popover or an answer that arrives later, unless the form
+	 * is locked. Those live outside the form's element, so `inert` does not reach them.
+	 */
+	function edit(patch: Partial<EventFormValues>) {
+		if (!locked) form.apply(patch);
+	}
+	/** The form has loaded and drafts follow it. */
+	let tracking = $state(false);
+	$effect(() => {
+		$state.snapshot(form.values);
+		void drafts.offer;
+		void drafts.readd;
+		if (tracking) untrack(() => drafts.sync());
+	});
+	/** The form has changes that are not stored and an offered draft would replace. */
+	let offerReplaces = $derived(
+		!!drafts.offer && form.changed.some((field) => field !== 'visibility')
+	);
+	let offerLabel = $derived.by(() => {
+		const audience = drafts.offer?.audience;
+		if (!audience) return '';
+		return (
+			switchOptions.find((option) => option.value === audience)?.label ??
+			VISIBILITY_LABELS[audience]
+		);
+	});
+	/** The offered draft's visibility is one the host can pick on the switch. */
+	let offerRestorable = $derived(canPick(drafts.offer?.audience));
+	const draftAction =
+		'cursor-pointer rounded-sm font-medium text-accent-700 underline underline-offset-2 dark:text-accent-300';
 
 	onMount(() => {
 		// The loaded values are what the form shows once it is ready: an existing event's record,
@@ -204,7 +296,10 @@
 			: { ...shown, endsAt: endAfterStart(shown.startsAt, shown.endsAt) };
 		form.reset(opened);
 		setVisibility(opened.visibility);
+		drafts.open();
 		titleEditor?.commands.focus();
+		// Once anything the inputs adjust while mounting has settled.
+		void tick().then(() => (tracking = true));
 	});
 
 	let hostName = $derived(viewer.displayName || viewer.handle || viewer.did || '');
@@ -213,13 +308,26 @@
 		!form.values.name.trim() || !form.values.startsAt || !form.values.endsAt
 	);
 
+	/**
+	 * With drafts on, the complete record the last save wrote, as a flat record with the identity
+	 * of the `eventData` it was submitted over, and that `eventData`. A save replaces the whole
+	 * record, so while the page still passes that same `eventData`, the next save is over this
+	 * record instead, never over a mix of the two. Once the page passes other `eventData`, that is
+	 * newer and is used as it is.
+	 */
+	let written: { over: FlatEventRecord; record: FlatEventRecord } | null = null;
+
 	async function handleSubmit() {
+		if (submitting || deleting) return;
 		// One snapshot of the form, and of the props that say where it goes. The save reads nothing
 		// else, so an edit made while it runs is not saved by it.
 		const values = form.snapshot();
 		const loaded = form.loaded;
 		const target = adapter;
-		const creating = eventData === null;
+		// The record the save is over, taken now: props that change while it runs are not this save's.
+		const submitted = eventData;
+		const creating = submitted === null;
+		const current = submitted && written?.over === submitted ? written.record : submitted;
 		const writeVisibility = showVisibility;
 
 		error =
@@ -231,17 +339,38 @@
 		if (error) return;
 
 		submitting = true;
+		if (drafts.enabled) showRecurringModal = false;
 		try {
 			const result = await saveEvent(values, {
 				loaded,
-				eventData,
+				eventData: current,
 				rkey,
 				adapter: target,
 				images,
 				writeVisibility,
-				additionalData: prefill?.additionalData
+				// Without drafts, a new event's extras are the prefill's as the page passes it now.
+				additionalData: creating
+					? drafts.enabled
+						? drafts.additionalData
+						: prefill?.additionalData
+					: undefined
 			});
+			if (drafts.enabled && submitted)
+				written = {
+					over: submitted,
+					record: {
+						...result.record,
+						did: submitted.did,
+						rkey: submitted.rkey,
+						uri: result.uri
+					} as FlatEventRecord
+				};
+			drafts.saved(values, creating ? null : recordVersion(result.record));
 			await target.notifyUpdate?.(result.uri);
+			// `onSaved` is synchronous. A page that navigates from it with a client-side router only
+			// starts the navigation there, and the form takes edits again once it returns, while the
+			// navigation may still be under way. With drafts on, those edits are stored; the page
+			// can also await its navigation in `notifyUpdate` or hide the editor itself.
 			target.onSaved({ uri: result.uri, rkey, isNew: creating });
 		} catch (e) {
 			console.error(`Failed to ${creating ? 'create' : 'save'} event:`, e);
@@ -259,15 +388,16 @@
 	}
 
 	let showDeleteConfirm = $state(false);
-	let deleting = $state(false);
 
 	async function handleDelete() {
+		if (submitting || deleting) return;
 		deleting = true;
 		try {
 			await adapter.deleteRecord({
 				collection: 'community.lexicon.calendar.event',
 				rkey
 			});
+			drafts.deleted();
 			const eventUri =
 				eventData?.uri || `at://${viewer.did}/community.lexicon.calendar.event/${rkey}`;
 			await adapter.notifyUpdate?.(eventUri);
@@ -281,6 +411,14 @@
 		}
 	}
 </script>
+
+<svelte:window
+	onbeforeunload={(event) => {
+		if (!viewer.isLoggedIn || !drafts.unprotected) return;
+		event.preventDefault();
+		event.returnValue = '';
+	}}
+/>
 
 <ThemeApply accentColor={form.values.theme.accentColor} baseColor={form.values.theme.baseColor} />
 <div class="motion-reduce:hidden"><ThemeBackground theme={form.values.theme} /></div>
@@ -298,11 +436,41 @@
 			</div>
 		{:else}
 			<form
+				inert={locked}
+				aria-busy={locked}
 				onsubmit={(e) => {
 					e.preventDefault();
 					handleSubmit();
 				}}
 			>
+				{#if drafts.offer}
+					<p role="status" class="mb-6 text-sm text-base-600 dark:text-base-400">
+						Unsaved changes found, set to {offerLabel}.
+						{#if offerRestorable}
+							{#if offerReplaces}<strong class="font-medium text-base-900 dark:text-base-100"
+									>Restore replaces your current changes.</strong
+								>{/if}
+							<button
+								type="button"
+								class={draftAction}
+								disabled={drafts.answering}
+								onclick={() => drafts.restoreOffer(askVisibility, setVisibility)}>Restore</button
+							>
+						{/if}
+						<button type="button" class={draftAction} onclick={() => drafts.discardOffer()}
+							>Discard</button
+						>
+					</p>
+				{:else if drafts.notice || drafts.readd}
+					<p role="status" class="mb-6 text-sm text-base-600 dark:text-base-400">
+						Unsaved changes restored.
+						{#if drafts.notice?.stale}The event has changed since.{/if}
+						{#if drafts.readd}Add the cover image again.{/if}
+						<button type="button" class={draftAction} onclick={() => drafts.discard()}
+							>Discard</button
+						>
+					</p>
+				{/if}
 				<!-- Two-column layout mirroring detail page -->
 				<div
 					class="grid grid-cols-1 gap-8 md:grid-cols-[14rem_1fr] md:gap-x-10 md:gap-y-6 lg:grid-cols-[16rem_1fr]"
@@ -315,7 +483,7 @@
 							accent={form.values.theme.accentColor}
 							cover={form.values.cover}
 							existingPreview={existingCover}
-							onchange={(cover) => form.apply({ cover })}
+							onchange={(cover) => edit({ cover })}
 						/>
 					{/if}
 
@@ -324,7 +492,7 @@
 						<!-- Name -->
 						<div class="mb-2 min-h-14">
 							<InlineEditor
-								bind:value={form.values.name}
+								bind:value={() => form.values.name, (name) => edit({ name })}
 								bind:editor={titleEditor}
 								label="Event name"
 								singleLine
@@ -340,7 +508,7 @@
 								bind:value={
 									() => form.values.mode,
 									(val) => {
-										if (val) form.values.mode = val as EventMode;
+										if (val) edit({ mode: val as EventMode });
 									}
 								}
 								class="w-fit"
@@ -405,14 +573,16 @@
 							<div class="flex min-w-0 items-center gap-2">
 								<span class="w-9 shrink-0 text-sm text-base-600 dark:text-base-400">End</span>
 								<DateTimePicker
-									bind:value={form.values.endsAt}
+									bind:value={() => form.values.endsAt, (endsAt) => edit({ endsAt })}
 									label="End"
 									minValue={form.values.startsAt}
 									referenceTime={form.values.startsAt}
 								/>
 							</div>
 							<div class="min-w-0 pl-11">
-								<TimezonePicker bind:value={form.values.timezone} />
+								<TimezonePicker
+									bind:value={() => form.values.timezone, (timezone) => edit({ timezone })}
+								/>
 							</div>
 						</div>
 
@@ -427,22 +597,13 @@
 							</p>
 							<RichTextEditor
 								label="Event description"
-								bind:value={form.values.description}
+								bind:value={() => form.values.description, (description) => edit({ description })}
 								markdown
 								embeds={descriptionEmbeds}
 								socialClient={viewer.preferredSocialClient}
 								placeholder="What's this event about? @mentions, #hashtags and links will be detected automatically."
 								class="min-h-24 leading-relaxed text-base-700 focus-within:outline-none dark:text-base-300"
 							/>
-							<p class="mt-2 text-xs text-base-600 dark:text-base-400">
-								Add a hashtag like <span class="font-medium">#webdev</span> or
-								<span class="font-medium">#music</span>
-								to have this event appear under a
-								<a
-									href="/topics"
-									class="text-accent-700 underline underline-offset-2 dark:text-accent-300">topic</a
-								>.
-							</p>
 						</div>
 
 						{#if error}
@@ -488,9 +649,13 @@
 					</div>
 
 					<div class="order-4 space-y-6 md:order-0 md:col-start-1">
-						<LinksSection bind:links={form.values.links} {adapter} {viewer} />
+						<LinksSection
+							bind:links={() => form.values.links, (links) => edit({ links })}
+							{adapter}
+							{viewer}
+						/>
 						{@render eventPage?.()}
-						<ThemeSection bind:theme={form.values.theme} />
+						<ThemeSection bind:theme={() => form.values.theme, (theme) => edit({ theme })} />
 					</div>
 				</div>
 

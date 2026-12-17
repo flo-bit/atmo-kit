@@ -373,7 +373,7 @@ export async function saveEvent(
 		writeVisibility: boolean;
 		additionalData?: Record<string, unknown>;
 	}
-): Promise<{ uri: string }> {
+): Promise<{ uri: string; record: Record<string, unknown> }> {
 	const { eventData, rkey, adapter } = context;
 	const changed = eventData ? changedFields(context.loaded, values) : [];
 	const toSave = eventData
@@ -397,5 +397,10 @@ export async function saveEvent(
 		additionalData: context.additionalData,
 		resolveHandle: (handle) => adapter.resolveHandle(handle)
 	});
-	return adapter.putRecord({ collection: 'community.lexicon.calendar.event', rkey, record });
+	const result = await adapter.putRecord({
+		collection: 'community.lexicon.calendar.event',
+		rkey,
+		record
+	});
+	return { uri: result.uri, record };
 }
