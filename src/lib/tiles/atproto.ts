@@ -1,9 +1,20 @@
-import { isDid, isNsid, isRecordKey, isSpaceRef, parseSpaceRef } from '@atcute/lexicons/syntax';
+import {
+	isCid,
+	isDid,
+	isNsid,
+	isRecordKey,
+	isSpaceRef,
+	parseSpaceRef
+} from '@atcute/lexicons/syntax';
 import type { ProtocolEvent, Tile } from '@dasl/tile-loader';
 import type { TileNetwork } from './network.js';
-import { parseTilePointer, type TilePointer } from './pointer.js';
+import { isTileDid, parseTilePointer, type TilePointer } from './pointer.js';
 
 export const TILE_ATPROTO_VERSION = 1;
+export const TILE_TRUSTED_EVENT_VERSION = 1;
+const CALENDAR = 'community.lexicon.calendar.collection';
+const EVENT = 'community.lexicon.calendar.event';
+const RSVP = 'community.lexicon.calendar.rsvp';
 const MAX_PROMPTS = 6;
 const PROMPT_TIMEOUT = 120000;
 // Activation is a transient boolean, not a gesture ID. A dismissal can itself activate the page.
@@ -47,6 +58,8 @@ export type TileAtproto = {
 	network: TileNetwork;
 	access: 'context' | 'read' | 'write';
 	params: Data;
+	/** Host-verified private event author. Trusts the pinned author's code, not network isolation. */
+	trustedEventAuthor?: string;
 	/** Authenticated account, never sent as context.visitor. */
 	account?: string;
 	/** Signed-out context only. Open host UI, never grant access in this session. */
@@ -72,7 +85,7 @@ type Confirm = (
 	space: string | undefined,
 	signal: AbortSignal
 ) => Promise<boolean>;
-type Channel = Pick<Tile, 'manifest' | 'addEventListener' | 'sendProtocol'>;
+type Channel = Pick<Tile, 'manifest' | 'addEventListener' | 'sendProtocol' | 'url' | 'cid'>;
 const object = (value: unknown): value is Data =>
 	!!value && typeof value === 'object' && Object.getPrototypeOf(value) === Object.prototype;
 const only = (args: Data, keys: string[]) => Object.keys(args).every((key) => keys.includes(key));
@@ -87,7 +100,60 @@ export function pinnedTile(pointer: TilePointer, tile?: Pick<Tile, 'cid' | 'url'
 	);
 }
 
-export function validPolicy(policy: TileAtproto, network?: TileNetwork) {
+const recordCid = (cid: unknown) => isCid(cid) && cid.startsWith('bafyrei');
+
+// The host verifies the source record and selects presentation fields. Kit binds that
+// projection to one author, one single-event Space and at most one self-write slot.
+function trustedEvent(policy: TileAtproto, author?: string) {
+	const { params, write, signIn, account } = policy;
+	const { space, record, cid, value, rsvp, rsvpRkey } = params;
+	if (
+		policy.network !== 'standard' ||
+		!isTileDid(author) ||
+		policy.trustedEventAuthor !== author ||
+		policy.read !== undefined ||
+		!isSpaceRef(space) ||
+		!only(params, ['space', 'record', 'cid', 'value', 'visibility', 'rsvp', 'rsvpRkey']) ||
+		!recordCid(cid) ||
+		!object(value) ||
+		value.$type !== EVENT ||
+		(params.visibility !== undefined && params.visibility !== 'private') ||
+		(value.visibility !== undefined && value.visibility !== 'private')
+	)
+		return false;
+	const { spaceDid, spaceType, skey } = parseSpaceRef(space);
+	if (
+		spaceDid !== author ||
+		spaceType !== CALENDAR ||
+		record !== `${space}/${author}/${EVENT}/${skey}` ||
+		(rsvpRkey !== undefined && rsvpRkey !== skey) ||
+		(rsvp != null &&
+			(!account ||
+				!object(rsvp) ||
+				!only(rsvp, ['rkey', 'status']) ||
+				rsvp.rkey !== skey ||
+				(rsvp.status !== 'going' && rsvp.status !== 'interested')))
+	)
+		return false;
+	if (policy.access === 'context')
+		return (
+			write === undefined &&
+			(!signIn ||
+				(!account &&
+					signIn.scope ===
+						`space:${CALENDAR}?authority=*&collection=${RSVP}&action=create&action=update&action=delete`))
+		);
+	return (
+		policy.access === 'write' &&
+		!!account &&
+		!signIn &&
+		write?.space === space &&
+		write.collection === RSVP &&
+		write.rkey === skey
+	);
+}
+
+export function validPolicy(policy: TileAtproto, network?: TileNetwork, author?: string) {
 	const { params, read, write } = policy;
 	if (
 		(network !== 'standard' && network !== 'none') ||
@@ -97,6 +163,7 @@ export function validPolicy(policy: TileAtproto, network?: TileNetwork) {
 	)
 		return false;
 	if (policy.account !== undefined && !isDid(policy.account)) return false;
+	if (policy.trustedEventAuthor !== undefined) return trustedEvent(policy, author);
 	if (
 		network !== 'none' &&
 		(params.visibility === 'private' ||
@@ -125,6 +192,7 @@ export function policyInputs(policy: TileAtproto): unknown[] {
 		policy,
 		policy.access,
 		policy.network,
+		policy.trustedEventAuthor,
 		policy.account,
 		params,
 		JSON.stringify(params),
@@ -260,7 +328,14 @@ export function attachAtproto(
 	canPrompt?: (event: ProtocolEvent, kind: 'write' | 'signIn') => boolean,
 	signInGate = { retryAt: 0 }
 ) {
-	if (signal.aborted || !validPolicy(initial, initial.network)) throw new Error('Invalid policy');
+	if (signal.aborted || !validPolicy(initial, initial.network, author))
+		throw new Error('Invalid policy');
+	const { trustedEventAuthor } = initial;
+	if (trustedEventAuthor !== undefined) {
+		const loaded = parseTilePointer({ uri: tile.url, cid: tile.cid });
+		if (loaded?.did !== trustedEventAuthor || !recordCid(loaded.cid))
+			throw new Error('Invalid event tile');
+	}
 	const declared = declarations(tile.manifest);
 	const {
 		network,
@@ -406,6 +481,16 @@ export function attachAtproto(
 				const request: TileWrite = { op, collection, rkey, ...(space && { space }) };
 				if (op === 'putRecord') {
 					if (!recordData(args.record) || args.record.$type !== collection) return reply('invalid');
+					if (trustedEventAuthor) {
+						const { subject } = args.record;
+						if (
+							!object(subject) ||
+							!only(subject, ['uri', 'cid']) ||
+							subject.uri !== record ||
+							subject.cid !== grant.context.params.cid
+						)
+							return reply('invalid');
+					}
 					request.record = structuredClone(args.record);
 				}
 				if (canPrompt && !canPrompt(event as ProtocolEvent, 'write')) return reply('declined');
@@ -430,6 +515,8 @@ export function attachAtproto(
 					!result.cid
 				)
 					return reply('failed');
+				// A Space record URI identifies the viewer. Acknowledge without the strong ref.
+				if (trustedEventAuthor) return reply('ready');
 				reply('ready', { uri: result.uri, cid: result.cid });
 			} catch {
 				reply('failed');
@@ -443,7 +530,8 @@ export function attachAtproto(
 	return (next: TileAtproto, tracked?: unknown[]) => {
 		if (signal.aborted) return;
 		if (
-			!validPolicy(next, network) ||
+			!validPolicy(next, network, author) ||
+			next.trustedEventAuthor !== trustedEventAuthor ||
 			next.account !== account ||
 			next.params.space !== space ||
 			next.params.record !== record
