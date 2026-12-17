@@ -80,6 +80,18 @@ export function endAfterStart(startsAt: string, endsAt: string): string {
 	return start.add({ hours: 1 }).toString().slice(0, 16);
 }
 
+/**
+ * The start a new event's date picker opens with: the next full hour in the browser's own zone,
+ * as `YYYY-MM-DDTHH:mm`.
+ */
+export function defaultStart(now = new Date()): string {
+	const next = new Date(now);
+	next.setMinutes(0, 0, 0);
+	next.setHours(next.getHours() + 1);
+	const pad = (n: number) => String(n).padStart(2, '0');
+	return `${next.getFullYear()}-${pad(next.getMonth() + 1)}-${pad(next.getDate())}T${pad(next.getHours())}:${pad(next.getMinutes())}`;
+}
+
 /** Why these values can't be saved, or null when they can. */
 export function invalidReason(values: EventFormValues): string | null {
 	if (!values.name.trim()) return 'Name is required.';
@@ -123,6 +135,29 @@ export function newEventValues(options: {
 			? { kind: 'file', file: prefill.thumbnailFile }
 			: { kind: 'default' }
 	};
+}
+
+/**
+ * The values an import puts in a new event's form: all of them, from `prefill` where it has a
+ * field and as a new event's otherwise. Dates the prefill leaves out are `dates`, normally those
+ * the form opened with; an end that is missing or not after the start is one hour after it. The
+ * visibility is `visibility`, the form's own. Throws for a date or timezone it can't read.
+ */
+export function importedValues(
+	prefill: EventEditorPrefill,
+	options: {
+		timezone: string;
+		visibility: Visibility;
+		theme?: Partial<EventTheme>;
+		dates: { startsAt: string; endsAt: string };
+	}
+): EventFormValues {
+	// Throws for a timezone the browser does not know, as reading a date in it would.
+	if (prefill.timezone) new Intl.DateTimeFormat('en', { timeZone: prefill.timezone });
+	const values = newEventValues({ ...options, prefill });
+	const startsAt = values.startsAt || options.dates.startsAt;
+	const endsAt = values.startsAt ? values.endsAt : values.endsAt || options.dates.endsAt;
+	return { ...values, startsAt, endsAt: startsAt ? endAfterStart(startsAt, endsAt) : endsAt };
 }
 
 /** An existing event's values, read from its record. */

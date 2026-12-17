@@ -29,7 +29,9 @@
 	import {
 		coverDate,
 		coverPreset,
+		defaultStart,
 		endAfterStart,
+		importedValues,
 		invalidReason,
 		newEventValues,
 		recordToValues,
@@ -54,6 +56,7 @@
 		visibility = $bindable('public'),
 		visibilityOptions = ['public', 'unlisted'],
 		confirmVisibility,
+		headerAction,
 		eventPage,
 		draftKey
 	}: {
@@ -90,6 +93,8 @@
 		 * mounts: render the editor again (`{#key}`) to change it.
 		 */
 		draftKey?: string;
+		/** Action at the right of the draft notice, inside the editor form. */
+		headerAction?: Snippet;
 	} = $props();
 
 	let isNew = $derived(eventData === null);
@@ -196,11 +201,18 @@
 		if (confirmVisibility && !(await confirmVisibility(next))) return false;
 		return can();
 	}
+	/** Choices on the switch the page is still asked about. */
+	let confirming = $state(0);
 	async function chooseVisibility(next: Visibility) {
 		const from = form.values.visibility;
 		if (next === from) return;
-		// The page may have set the visibility itself while it was asking.
-		if ((await askVisibility(next)) && form.values.visibility === from) setVisibility(next);
+		confirming++;
+		try {
+			// The page may have set the visibility itself while it was asking.
+			if ((await askVisibility(next)) && form.values.visibility === from) setVisibility(next);
+		} finally {
+			confirming--;
+		}
 	}
 	let submitting = $state(false);
 	let deleting = $state(false);
@@ -286,6 +298,16 @@
 	const draftAction =
 		'cursor-pointer rounded-sm font-medium text-accent-700 underline underline-offset-2 dark:text-accent-300';
 
+	/**
+	 * A new event's form as it opens without a prefill: what an import is an edit over. Set on
+	 * mount; null for an existing event.
+	 */
+	let pristine: EventFormValues | null = null;
+	/** The editor is mounted and not yet destroyed. */
+	let alive = false;
+	/** An import replaced the form; its extras are then the ones saved, also without drafts. */
+	let replacedByImport = false;
+
 	onMount(() => {
 		// The loaded values are what the form shows once it is ready: an existing event's record,
 		// or a new event's values with the dates its pickers settled on while mounting. Either way
@@ -296,11 +318,103 @@
 			: { ...shown, endsAt: endAfterStart(shown.startsAt, shown.endsAt) };
 		form.reset(opened);
 		setVisibility(opened.visibility);
+		if (!eventData) {
+			const startsAt = defaultStart();
+			pristine = importing
+				? { ...blankValues, startsAt, endsAt: endAfterStart(startsAt, '') }
+				: form.snapshot();
+		}
+		alive = true;
 		drafts.open();
 		titleEditor?.commands.focus();
 		// Once anything the inputs adjust while mounting has settled.
 		void tick().then(() => (tracking = true));
+		return () => (alive = false);
 	});
+
+	/**
+	 * What `importEvent` would do now, for a page that offers an import into this editor:
+	 * - `'empty'`: the form is a new event's and holds no work; an import replaces nothing.
+	 * - `'replace'`: an import replaces work: changes, an earlier import, or a restored or
+	 *   offered draft. Ask the host first, then call `importEvent` with `allowReplace`.
+	 * - `'blocked'`: no import can be applied now: the event exists or was saved, the editor is
+	 *   not ready or no longer keeps its key's drafts, or a save, a delete or a question to the
+	 *   page is on its way. Try again later, or not at all.
+	 */
+	export function getImportState(): 'empty' | 'replace' | 'blocked' {
+		const state = importState();
+		// The draft stored now is the one the page asks the host about.
+		seenRev = state === 'blocked' ? null : drafts.storedRev();
+		return state;
+	}
+	/**
+	 * The stored draft as it was when the page last read `getImportState()`. An import replaces
+	 * only a draft the page could have asked the host about.
+	 */
+	let seenRev: string | null = null;
+	/** Bumped by each import, so the text editors start again without the old text's history. */
+	let imports = $state(0);
+
+	function importState(): 'empty' | 'replace' | 'blocked' {
+		if (
+			!alive ||
+			!tracking ||
+			!pristine ||
+			eventData !== null ||
+			!viewer.isLoggedIn ||
+			submitting ||
+			deleting ||
+			showDeleteConfirm ||
+			confirming > 0 ||
+			drafts.answering ||
+			drafts.detached ||
+			drafts.hasSaved
+		)
+			return 'blocked';
+		return drafts.holdsWork ? 'replace' : 'empty';
+	}
+
+	/**
+	 * Replaces this new event's form with `prefill`, all of it: fields the prefill leaves out
+	 * get a new event's values, and its `additionalData` replaces any earlier extras. The
+	 * visibility stays as it is. The import is an edit of a blank new event, stored at once as
+	 * the draft when drafts are on. Checks `getImportState()` again first: true when the import
+	 * was applied; false, with nothing changed, when it is `'blocked'`, `'replace'` and
+	 * `allowReplace` is false, or the prefill holds a date or timezone that can't be read.
+	 */
+	export function importEvent(next: EventEditorPrefill, allowReplace = false): boolean {
+		const state = importState();
+		if (state === 'blocked' || (state === 'replace' && !allowReplace) || !pristine) return false;
+		// A draft stored since the page last asked, by another tab, is not replaced unseen.
+		const foreign = drafts.foreignRev();
+		if (foreign !== null && foreign !== seenRev) return false;
+		const kept = form.values.visibility;
+		let values: EventFormValues;
+		try {
+			values = importedValues(next, {
+				timezone: viewerTimezone,
+				visibility: kept,
+				theme: initialTheme,
+				dates: pristine
+			});
+		} catch (e) {
+			// A date or timezone the editor can't read: nothing changes.
+			console.error('Could not import event:', e);
+			return false;
+		}
+		const reference = { ...pristine, visibility: kept };
+		const extras = next.additionalData ? { ...next.additionalData } : undefined;
+		const explicitWhen = !!(next.startsAt || next.endsAt || next.timezone);
+		// Stored first, in one write over the draft before it; refused, nothing changes.
+		if (!drafts.replace(values, reference, extras, explicitWhen)) return false;
+		form.rebase(reference);
+		form.apply(values);
+		error = null;
+		replacedByImport = true;
+		seenRev = null;
+		imports++;
+		return true;
+	}
 
 	let hostName = $derived(viewer.displayName || viewer.handle || viewer.did || '');
 	let thumbnailDateStr = $derived(coverDate(form.values.startsAt));
@@ -350,7 +464,7 @@
 				writeVisibility,
 				// Without drafts, a new event's extras are the prefill's as the page passes it now.
 				additionalData: creating
-					? drafts.enabled
+					? drafts.enabled || replacedByImport
 						? drafts.additionalData
 						: prefill?.additionalData
 					: undefined
@@ -423,7 +537,7 @@
 <ThemeApply accentColor={form.values.theme.accentColor} baseColor={form.values.theme.baseColor} />
 <div class="motion-reduce:hidden"><ThemeBackground theme={form.values.theme} /></div>
 
-<div class="px-6 py-12 sm:py-12">
+<div class={headerAction && viewer.isLoggedIn ? 'px-6 pt-4 pb-12' : 'px-6 py-12'}>
 	<div class="mx-auto max-w-3xl">
 		{#if !viewer.isLoggedIn}
 			<div
@@ -443,33 +557,41 @@
 					handleSubmit();
 				}}
 			>
-				{#if drafts.offer}
-					<p role="status" class="mb-6 text-sm text-base-600 dark:text-base-400">
-						Unsaved changes found, set to {offerLabel}.
-						{#if offerRestorable}
-							{#if offerReplaces}<strong class="font-medium text-base-900 dark:text-base-100"
-									>Restore replaces your current changes.</strong
-								>{/if}
-							<button
-								type="button"
-								class={draftAction}
-								disabled={drafts.answering}
-								onclick={() => drafts.restoreOffer(askVisibility, setVisibility)}>Restore</button
-							>
+				{#if headerAction || drafts.offer || drafts.notice || drafts.readd}
+					<div class={headerAction ? 'mb-4 flex items-center gap-3' : 'mb-6'}>
+						{#if drafts.offer}
+							<p role="status" class="min-w-0 text-sm text-base-600 dark:text-base-400">
+								Unsaved changes found, set to {offerLabel}.
+								{#if offerRestorable}
+									{#if offerReplaces}<strong class="font-medium text-base-900 dark:text-base-100"
+											>Restore replaces your current changes.</strong
+										>{/if}
+									<button
+										type="button"
+										class={draftAction}
+										disabled={drafts.answering}
+										onclick={() => drafts.restoreOffer(askVisibility, setVisibility)}
+										>Restore</button
+									>
+								{/if}
+								<button type="button" class={draftAction} onclick={() => drafts.discardOffer()}
+									>Discard</button
+								>
+							</p>
+						{:else if drafts.notice || drafts.readd}
+							<p role="status" class="min-w-0 text-sm text-base-600 dark:text-base-400">
+								Unsaved changes restored.
+								{#if drafts.notice?.stale}The event has changed since.{/if}
+								{#if drafts.readd}Add the cover image again.{/if}
+								<button type="button" class={draftAction} onclick={() => drafts.discard()}
+									>Discard</button
+								>
+							</p>
 						{/if}
-						<button type="button" class={draftAction} onclick={() => drafts.discardOffer()}
-							>Discard</button
-						>
-					</p>
-				{:else if drafts.notice || drafts.readd}
-					<p role="status" class="mb-6 text-sm text-base-600 dark:text-base-400">
-						Unsaved changes restored.
-						{#if drafts.notice?.stale}The event has changed since.{/if}
-						{#if drafts.readd}Add the cover image again.{/if}
-						<button type="button" class={draftAction} onclick={() => drafts.discard()}
-							>Discard</button
-						>
-					</p>
+						{#if headerAction}
+							<div class="ml-auto shrink-0">{@render headerAction()}</div>
+						{/if}
+					</div>
 				{/if}
 				<!-- Two-column layout mirroring detail page -->
 				<div
@@ -491,14 +613,14 @@
 					<div class="order-2 min-w-0 md:order-0 md:col-start-2 md:row-span-5 md:row-start-1">
 						<!-- Name -->
 						<div class="mb-2 min-h-14">
-							<InlineEditor
-								bind:value={() => form.values.name, (name) => edit({ name })}
-								bind:editor={titleEditor}
-								label="Event name"
-								singleLine
-								placeholder="Event name"
-								class="w-full text-3xl leading-tight font-semibold tracking-tight text-base-900 placeholder:text-base-500 focus-within:outline-none focus:outline-none sm:text-4xl dark:text-base-50 dark:placeholder:text-base-500"
-							/>
+							{#key imports}<InlineEditor
+									bind:value={() => form.values.name, (name) => edit({ name })}
+									bind:editor={titleEditor}
+									label="Event name"
+									singleLine
+									placeholder="Event name"
+									class="w-full text-3xl leading-tight font-semibold tracking-tight text-base-900 placeholder:text-base-500 focus-within:outline-none focus:outline-none sm:text-4xl dark:text-base-50 dark:placeholder:text-base-500"
+								/>{/key}
 						</div>
 
 						<!-- Mode toggle -->
@@ -595,15 +717,15 @@
 							>
 								About
 							</p>
-							<RichTextEditor
-								label="Event description"
-								bind:value={() => form.values.description, (description) => edit({ description })}
-								markdown
-								embeds={descriptionEmbeds}
-								socialClient={viewer.preferredSocialClient}
-								placeholder="What's this event about? @mentions, #hashtags and links will be detected automatically."
-								class="min-h-24 leading-relaxed text-base-700 focus-within:outline-none dark:text-base-300"
-							/>
+							{#key imports}<RichTextEditor
+									label="Event description"
+									bind:value={() => form.values.description, (description) => edit({ description })}
+									markdown
+									embeds={descriptionEmbeds}
+									socialClient={viewer.preferredSocialClient}
+									placeholder="What's this event about? @mentions, #hashtags and links will be detected automatically."
+									class="min-h-24 leading-relaxed text-base-700 focus-within:outline-none dark:text-base-300"
+								/>{/key}
 						</div>
 
 						{#if error}
