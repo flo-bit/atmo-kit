@@ -29,7 +29,9 @@
 	import {
 		coverDate,
 		coverPreset,
+		defaultStart,
 		endAfterStart,
+		importedValues,
 		invalidReason,
 		newEventValues,
 		recordToValues,
@@ -193,11 +195,18 @@
 		if (confirmVisibility && !(await confirmVisibility(next))) return false;
 		return can();
 	}
+	/** Choices on the switch the page is still asked about. */
+	let confirming = $state(0);
 	async function chooseVisibility(next: Visibility) {
 		const from = form.values.visibility;
 		if (next === from) return;
-		// The page may have set the visibility itself while it was asking.
-		if ((await askVisibility(next)) && form.values.visibility === from) setVisibility(next);
+		confirming++;
+		try {
+			// The page may have set the visibility itself while it was asking.
+			if ((await askVisibility(next)) && form.values.visibility === from) setVisibility(next);
+		} finally {
+			confirming--;
+		}
 	}
 	let submitting = $state(false);
 	let deleting = $state(false);
@@ -283,6 +292,16 @@
 	const draftAction =
 		'cursor-pointer rounded-sm font-medium text-accent-700 underline underline-offset-2 dark:text-accent-300';
 
+	/**
+	 * A new event's form as it opens without a prefill: what an import is an edit over. Set on
+	 * mount; null for an existing event.
+	 */
+	let pristine: EventFormValues | null = null;
+	/** The editor is mounted and not yet destroyed. */
+	let alive = false;
+	/** An import replaced the form; its extras are then the ones saved, also without drafts. */
+	let replacedByImport = false;
+
 	onMount(() => {
 		// The loaded values are what the form shows once it is ready: an existing event's record,
 		// or a new event's values with the dates its pickers settled on while mounting. Either way
@@ -293,11 +312,81 @@
 			: { ...shown, endsAt: endAfterStart(shown.startsAt, shown.endsAt) };
 		form.reset(opened);
 		setVisibility(opened.visibility);
+		if (!eventData) {
+			const startsAt = defaultStart();
+			pristine = importing
+				? { ...blankValues, startsAt, endsAt: endAfterStart(startsAt, '') }
+				: form.snapshot();
+		}
+		alive = true;
 		drafts.open();
 		titleEditor?.commands.focus();
 		// Once anything the inputs adjust while mounting has settled.
 		void tick().then(() => (tracking = true));
+		return () => (alive = false);
 	});
+
+	/**
+	 * What `importEvent` would do now, for a page that offers an import into this editor:
+	 * - `'empty'`: the form is a new event's and holds no work; an import replaces nothing.
+	 * - `'replace'`: an import replaces work: changes, an earlier import, or a restored or
+	 *   offered draft. Ask the host first, then call `importEvent` with `allowReplace`.
+	 * - `'blocked'`: no import can be applied now: the event exists or was saved, the editor is
+	 *   not ready or no longer keeps its key's drafts, or a save, a delete or a question to the
+	 *   page is on its way. Try again later, or not at all.
+	 */
+	export function getImportState(): 'empty' | 'replace' | 'blocked' {
+		if (
+			!alive ||
+			!tracking ||
+			!pristine ||
+			eventData !== null ||
+			!viewer.isLoggedIn ||
+			submitting ||
+			deleting ||
+			showDeleteConfirm ||
+			confirming > 0 ||
+			drafts.answering ||
+			drafts.detached ||
+			drafts.hasSaved
+		)
+			return 'blocked';
+		return drafts.holdsWork ? 'replace' : 'empty';
+	}
+
+	/**
+	 * Replaces this new event's form with `prefill`, all of it: fields the prefill leaves out
+	 * get a new event's values, and its `additionalData` replaces any earlier extras. The
+	 * visibility stays as it is. The import is an edit of a blank new event, stored at once as
+	 * the draft when drafts are on. Checks `getImportState()` again first: true when the import
+	 * was applied; false, with nothing changed, when it is `'blocked'`, `'replace'` and
+	 * `allowReplace` is false, or the prefill holds a date or timezone that can't be read.
+	 */
+	export function importEvent(next: EventEditorPrefill, allowReplace = false): boolean {
+		const state = getImportState();
+		if (state === 'blocked' || (state === 'replace' && !allowReplace) || !pristine) return false;
+		const kept = form.values.visibility;
+		let values: EventFormValues;
+		try {
+			values = importedValues(next, {
+				timezone: viewerTimezone,
+				visibility: kept,
+				theme: initialTheme,
+				dates: pristine
+			});
+		} catch (e) {
+			// A date or timezone the editor can't read: nothing changes.
+			console.error('Could not import event:', e);
+			return false;
+		}
+		form.rebase({ ...pristine, visibility: kept });
+		form.apply(values);
+		error = null;
+		replacedByImport = true;
+		const extras = next.additionalData;
+		drafts.replaced(extras ? { ...extras } : undefined);
+		return true;
+	}
 
 	let hostName = $derived(viewer.displayName || viewer.handle || viewer.did || '');
 	let thumbnailDateStr = $derived(coverDate(form.values.startsAt));
@@ -347,7 +436,7 @@
 				writeVisibility,
 				// Without drafts, a new event's extras are the prefill's as the page passes it now.
 				additionalData: creating
-					? drafts.enabled
+					? drafts.enabled || replacedByImport
 						? drafts.additionalData
 						: prefill?.additionalData
 					: undefined

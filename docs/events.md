@@ -83,6 +83,37 @@ With a `draftKey`, the form is `inert` and `aria-busy`, and its dialogs and pick
 
 The draft is removed after a successful save or a delete, on Discard, and when the form is back to its loaded or last saved values. It stays after a failed save. A tab removes only the version of the draft it wrote last, never a newer one from another tab, and the browser asks before the page is closed when that version is no longer the stored one. Drafts older than 30 days and beyond the 20 newest are dropped; unreadable ones are ignored. Where storage is unavailable or full, the editor works without drafts, and the browser asks before a page with unsaved changes is closed or reloaded.
 
+### Importing into an open editor
+
+A page that imports events from elsewhere can open the editor for a new event at once and fill it in later, without rendering it again. Take the editor with `bind:this` and call its two methods; the page keeps the import's UI and fetching.
+
+```svelte
+<script lang="ts">
+	let editor: ReturnType<typeof EventEditor> | undefined = $state();
+
+	async function onImported(prefill: EventEditorPrefill) {
+		const state = editor?.getImportState();
+		if (state === 'blocked') return showError();
+		const allowReplace = state === 'replace' && (await confirmReplace());
+		if (!editor?.importEvent(prefill, allowReplace)) showError();
+	}
+</script>
+
+<EventEditor bind:this={editor} eventData={null} draftKey={`${account.did}:new`} ... />
+```
+
+`getImportState()` says what an import would do now:
+
+- `'empty'`: the form is a new event's and holds no work. Import without asking.
+- `'replace'`: an import would replace work: any change to the form, the visibility aside (text, dates, mode, theme, links, location, a picked cover image), an earlier import or `prefill`, or a restored or offered draft. Ask the host first.
+- `'blocked'`: nothing can be imported now. The event exists or was published from this editor, the editor is not mounted yet or any more, the host is signed out, its key changed, or a save, a delete, the delete confirmation or a question to the page (`confirmVisibility`, a draft's Restore) is on its way.
+
+`importEvent(prefill, allowReplace)` checks the state again and returns true once it replaced the form, or false when it changed nothing: blocked, `'replace'` without `allowReplace`, or a prefill with a date or timezone that can't be read. Both are synchronous. An import replaces every field: what the prefill leaves out is set as for a new event, with the default theme (or `initialTheme`), the default cover, no location or links, the viewer's timezone and the dates the form opened with. Its `additionalData` replaces any earlier extras; without it, none are saved. The visibility stays as it is, and so do the adapter and the switch's options.
+
+The import counts as an edit of a blank new event. With a `draftKey`, it is stored at once as the key's draft, replacing any older one, so a reload brings back the import and nothing from before it. Undone back to a blank form or discarded, it and its extras go; publishing removes the draft. A picked cover image is never stored: after a reload the line asks to add it again. Without a `draftKey`, the import's extras are saved unless it is undone.
+
+The `prefill` prop works as before. It is read once, when the editor mounts, and counts as an earlier import, so `getImportState()` then says `'replace'`. An existing event can't be imported into.
+
 Apps implement `EditorAdapter` for authentication prompts, repository IO, uploads, save/delete navigation, and optional linked-record transport/indexing notifications. Keep sessions, Cloudflare bindings, app routes, server endpoints, caching and moderation in the app. The editor/view never imports a consumer's app state. See `EventViewData` and `EditorAdapter` in the public types for the data and callback contracts.
 
 To tell the person why a save was refused, for example that they may no longer post events there, the adapter's `putRecord` or `uploadBlob` throws `EventSaveError` from `events-data`. The editor stops the save and shows the message beside the save button, so word it for that person: what happened, and what they can do about it. Never pass raw upstream or server error text into it; write the message yourself. The editor puts it on one line and cuts it at about 300 characters. Other errors, and an `EventSaveError` with a blank message, get the editor's own message.
