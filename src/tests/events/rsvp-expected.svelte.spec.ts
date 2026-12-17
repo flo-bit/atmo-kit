@@ -1,3 +1,4 @@
+import { createRawSnippet } from 'svelte';
 import { describe, expect, it } from 'vitest';
 import { page } from 'vitest/browser';
 import { render } from 'vitest-browser-svelte';
@@ -21,6 +22,61 @@ function viewData(rsvpExpected?: boolean) {
 		attendees: { going: [], interested: [], goingCount: 0, interestedCount: 0 }
 	};
 }
+
+describe('signedOutRsvp', () => {
+	const signedOutRsvp = createRawSnippet(() => ({ render: () => '<button>RSVP</button>' }));
+	const signedOut = { ...viewer, isLoggedIn: false };
+	const prompt = page.getByText('Log in to RSVP to this event', { exact: true });
+	const login = page.getByRole('button', { name: 'Log in to RSVP', exact: true });
+	const custom = page.getByRole('button', { name: 'RSVP', exact: true });
+
+	it('replaces both the login prompt and button', async () => {
+		render(EventView, {
+			data: viewData(),
+			adapter: createAdapter(),
+			viewer: signedOut,
+			pageUrl,
+			signedOutRsvp
+		});
+		await expect.element(custom).toBeVisible();
+		await expect.element(prompt).not.toBeInTheDocument();
+		await expect.element(login).not.toBeInTheDocument();
+	});
+
+	it('keeps the login prompt and action by default', async () => {
+		const adapter = createAdapter();
+		render(EventView, { data: viewData(), adapter, viewer: signedOut, pageUrl });
+		await expect.element(prompt).toBeVisible();
+		await login.click();
+		expect(adapter.requestLogin).toHaveBeenCalledOnce();
+	});
+
+	it('does not render when RSVPs are disabled', async () => {
+		render(EventView, {
+			data: viewData(false),
+			adapter: createAdapter(),
+			viewer: signedOut,
+			pageUrl,
+			signedOutRsvp
+		});
+		await expect
+			.element(page.getByRole('heading', { name: event.name, exact: true }))
+			.toBeVisible();
+		await expect.element(custom).not.toBeInTheDocument();
+	});
+
+	it('keeps the signed-in RSVP controls', async () => {
+		render(EventView, {
+			data: viewData(),
+			adapter: createAdapter(),
+			viewer,
+			pageUrl,
+			signedOutRsvp
+		});
+		await expect.element(page.getByRole('button', { name: 'Going', exact: true })).toBeVisible();
+		await expect.element(custom).not.toBeInTheDocument();
+	});
+});
 
 describe('rsvpExpected', () => {
 	it.each([undefined, true])(
