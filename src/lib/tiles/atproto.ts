@@ -14,6 +14,34 @@ type Target = { collection: string; rkey: string; space?: string };
 type Ref = { uri: string; cid: string };
 export type TileWrite = Target & { op: 'putRecord' | 'deleteRecord'; record?: Data };
 
+export type TileWriteDescription =
+	| string
+	| Readonly<{
+			title: string;
+			subject: string;
+			message: string;
+			confirmLabel: string;
+			cancelLabel: string;
+			/** Verified handle of the authenticated account, supplied by the host. */
+			accountHandle?: string;
+	  }>;
+
+// Copy only the display fields, in stable order, even when the host reuses a mutable object.
+function snapshot(value: TileWriteDescription | null) {
+	if (typeof value === 'string') return value.trim() ? value : null;
+	if (!value || typeof value !== 'object') return null;
+	const { title, subject, message, confirmLabel, cancelLabel, accountHandle } = value;
+	if (
+		![title, subject, confirmLabel, cancelLabel].every(
+			(field) => typeof field === 'string' && field.trim()
+		) ||
+		typeof message !== 'string' ||
+		(accountHandle !== undefined && typeof accountHandle !== 'string')
+	)
+		return null;
+	return Object.freeze({ title, subject, message, confirmLabel, cancelLabel, accountHandle });
+}
+
 /** App-owned, per-player grants. Replace the object to change the context or revoke a grant. */
 export type TileAtproto = {
 	network: TileNetwork;
@@ -32,14 +60,14 @@ export type TileAtproto = {
 	};
 	write?: Target & {
 		/** Validate the entire record and return a trusted explanation, or null to refuse. */
-		describe: (request: TileWrite) => string | null;
+		describe: (request: TileWrite) => TileWriteDescription | null;
 		/** Recheck authorization in the app. Return the resulting strong ref for putRecord. */
 		commit: (request: TileWrite, signal: AbortSignal) => Promise<Ref | void>;
 	};
 };
 
 type Confirm = (
-	text: string,
+	text: TileWriteDescription,
 	account: string,
 	space: string | undefined,
 	signal: AbortSignal
@@ -381,13 +409,14 @@ export function attachAtproto(
 					request.record = structuredClone(args.record);
 				}
 				if (canPrompt && !canPrompt(event as ProtocolEvent, 'write')) return reply('declined');
-				const text = write.describe(request);
-				if (typeof text !== 'string' || !text.trim()) return reply('invalid');
+				const text = snapshot(write.describe(request));
+				if (!text) return reply('invalid');
 				if (++prompts > MAX_PROMPTS) return reply('not-offered');
 				if (!(await Promise.race([confirm(text, account, space, active), expired.promise])))
 					return reply('declined');
 				active.throwIfAborted();
-				if (write.describe(request) !== text) return reply('invalid');
+				if (JSON.stringify(snapshot(write.describe(request))) !== JSON.stringify(text))
+					return reply('invalid');
 				const result = await Promise.race([write.commit(request, active), expired.promise]);
 				// A successful commit may itself refresh params before its promise resolves.
 				// Account, Space or resource changes stop the entire channel instead.

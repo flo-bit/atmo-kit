@@ -33,7 +33,7 @@ function run(
 		sendProtocol,
 		manifest: { protocols: { atproto: { scopes } } }
 	});
-	const describe = vi.fn((): string | null => 'Go?');
+	const describe = vi.fn<NonNullable<TileAtproto['write']>['describe']>(() => 'Go?');
 	const commit = vi.fn(async () => ({
 		uri: `at://${account}/${target.collection}/answer`,
 		cid: 'new',
@@ -357,6 +357,35 @@ describe('tp-atproto', () => {
 		});
 		await t.request('putRecord', put, 'same');
 		expect(t.commit).toHaveBeenCalledTimes(1);
+	});
+	it('revalidates structured confirmations by value, even if the host mutates the original', async () => {
+		const details = {
+			title: 'Are you going?',
+			subject: 'Party',
+			message: '',
+			confirmLabel: 'I’m going',
+			cancelLabel: 'Not now',
+			accountHandle: 'flo-bit.dev'
+		};
+		const t = run();
+		t.send('ready');
+		t.describe.mockImplementation(() => ({ ...details }));
+		expect((await t.request('putRecord', put)).result).toBe('ready');
+		for (const key of Object.keys(details) as (keyof typeof details)[]) {
+			const mutable = { ...details };
+			const next = run();
+			next.send('ready');
+			next.describe.mockReturnValue(mutable);
+			next.confirm.mockImplementationOnce(async () => {
+				mutable[key] += 'x';
+				return true;
+			});
+			expect((await next.request('putRecord', put)).result).toBe('invalid');
+			expect(next.commit).not.toHaveBeenCalled();
+		}
+		t.describe.mockReturnValue({ ...details, confirmLabel: ' ' });
+		expect((await t.request('putRecord', put)).result).toBe('invalid');
+		expect(t.confirm).toHaveBeenCalledTimes(1);
 	});
 	it('binds only the exact private Space, never the public repo or another Space', async () => {
 		const commit = vi.fn(async () => {});

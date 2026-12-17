@@ -173,8 +173,26 @@ extra parameters and equivalent encodings do not grant access.
   for a read. The wildcard binds to that one Space, not every authority. No public fallback.
 
 `describe(request)` must validate the whole operation, including subject, status, extra fields
-and ownership. Return `null` to refuse or trusted, specific plain text for Kit's modal. Kit
-rechecks it after confirmation. `commit(request, signal)` must enforce the same checks with the
+and ownership. Return `null` to refuse, a specific plain-text prompt, or a structured
+`TileWriteDescription` (`TILE_WRITE_CONFIRMATION_VERSION = 1` from `@atmo-dev/kit/tiles`):
+
+```ts
+return {
+	title: 'Are you going?',
+	subject: event.name,
+	message: '',
+	confirmLabel: 'I’m going',
+	cancelLabel: 'Not now',
+	accountHandle: viewer.handle
+};
+```
+
+The host supplies all copy, never the tile. Use `message: ''` for no explanation. Kit renders
+plain text and adds Public or the actual Space, so omit visibility from the prompt. Only pass
+`accountHandle` when verified for the current authenticated DID. Without a usable handle Kit
+shows the DID. Kit calls `describe` again after confirmation and refuses if any field changed.
+
+`commit(request, signal)` must enforce the same checks with the
 current authenticated account and appropriate grants on the server. Construct records there;
 do not forward arbitrary tile data. Return `{uri,cid}` for put or nothing for delete. Respect
 abort signals. Stopping cannot undo a write already submitted. Per run Kit accepts 64 unique
