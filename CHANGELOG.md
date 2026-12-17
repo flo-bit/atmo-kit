@@ -1,5 +1,11 @@
 # @atmo-dev/kit
 
+## 0.55.0
+
+### Minor Changes
+
+- 3bae741: Allow apps to trust an explicitly allowlisted publisher for a pinned private event tile without changing the event author, Space authority or RSVP permissions.
+
 ## 0.54.0
 
 ### Minor Changes
