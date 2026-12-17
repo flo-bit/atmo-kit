@@ -18,9 +18,14 @@ const stops: AbortController[] = [];
 afterEach(() => {
 	for (const stop of stops.splice(0)) stop.abort();
 	vi.unstubAllGlobals();
+	vi.restoreAllMocks();
 });
 
-function run(overrides: Partial<TileAtproto> = {}, scopes = [repoScope, spaceScope, readScope]) {
+function run(
+	overrides: Partial<TileAtproto> = {},
+	scopes = [repoScope, spaceScope, readScope],
+	canPrompt?: () => boolean
+) {
 	const stop = new AbortController();
 	stops.push(stop);
 	const sendProtocol = vi.fn();
@@ -52,7 +57,8 @@ function run(overrides: Partial<TileAtproto> = {}, scopes = [repoScope, spaceSco
 		policy,
 		stop.signal,
 		confirm,
-		failure
+		failure,
+		canPrompt
 	);
 	const send = (kind: string, payload?: unknown) =>
 		channel.dispatchEvent(
@@ -114,6 +120,163 @@ describe('tp-atproto', () => {
 		t.send('access-request', { id: 'consent' });
 		expect(t.last().result).toBe('not-offered');
 		expect(t.confirm).not.toHaveBeenCalled();
+	});
+	it('answers requestAccess([scope]) and defers repeat prompts until after dismissal cooldown', async () => {
+		const clock = vi.spyOn(performance, 'now').mockReturnValue(0);
+		const prompt = vi
+			.fn<NonNullable<TileAtproto['signIn']>['prompt']>()
+			.mockResolvedValue('declined');
+		const t = run(
+			{ access: 'context', account: undefined, signIn: { scope: repoScope, prompt } },
+			undefined,
+			() => true
+		);
+		t.send('ready');
+		expect(t.last()).toMatchObject({
+			scopes: [],
+			describe: { scopes: { [repoScope]: 'not-signed-in', [spaceScope]: 'not-offered' } }
+		});
+		expect(prompt).not.toHaveBeenCalled();
+		const ask = (id: string) => t.send('access-request', { id, scopes: [repoScope] });
+		ask('a1');
+		clock.mockReturnValue(10000); // The prompt outlasts the cooldown itself.
+		ask('busy');
+		expect(t.last()).toEqual({ id: 'busy', result: 'deferred' });
+		await vi.waitFor(() =>
+			expect(t.sendProtocol).toHaveBeenLastCalledWith('atproto', 'access-result', {
+				id: 'a1',
+				result: 'declined'
+			})
+		);
+		ask('a1');
+		ask('replay');
+		expect(t.last()).toEqual({ id: 'replay', result: 'deferred' });
+		clock.mockReturnValue(15999);
+		ask('too-soon');
+		expect(t.last()).toEqual({ id: 'too-soon', result: 'deferred' });
+		expect(prompt).toHaveBeenCalledOnce();
+		prompt.mockRejectedValueOnce(new Error('private')).mockResolvedValueOnce('granted' as never);
+		for (let i = 2; i <= 7; i++) {
+			const id = `a${i}`;
+			clock.mockReturnValue(10000 + (i - 1) * 6000);
+			ask(id);
+			await vi.waitFor(() =>
+				expect(t.last()).toEqual({ id, result: i <= 3 || i === 7 ? 'deferred' : 'declined' })
+			);
+		}
+		expect(prompt).toHaveBeenCalledTimes(6);
+		expect((await t.request('putRecord', put, 'a8')).result).toBe('not-offered');
+		expect(t.commit).not.toHaveBeenCalled();
+	});
+	it('requires a ready signed-out context, explicit exact declaration, one scope and a gesture gate', () => {
+		const prompt = vi.fn(async () => 'declined' as const);
+		const policy = {
+			access: 'context' as const,
+			account: undefined,
+			signIn: { scope: repoScope, prompt }
+		};
+		const request = { id: 'a1', scopes: [repoScope] };
+		for (const t of [
+			run(policy, [], () => true),
+			run({ ...policy, account }, undefined, () => true),
+			run(policy)
+		]) {
+			t.send('ready');
+			t.send('access-request', request);
+		}
+		const t = run(policy, undefined, () => true);
+		t.send('access-request', request);
+		t.send('ready');
+		let id = 1;
+		for (const scopes of [
+			undefined,
+			[],
+			[null],
+			repoScope,
+			[spaceScope],
+			[repoScope, repoScope],
+			[repoScope, readScope]
+		]) {
+			t.send('access-request', { id: `a${++id}`, scopes });
+			expect(t.last().result).toBe('not-offered');
+		}
+		t.send('access-request', { id: 'extra', scopes: [repoScope], returnUrl: '/' });
+		expect(t.last().result).toBe('not-offered');
+		t.send('access-request', { id: 'other', scopes: [repoScope + '&action=read'] });
+		expect(t.last().result).toBe('not-declared');
+		expect(prompt).not.toHaveBeenCalled();
+	});
+	it('cancels stalled sign-in on timeout, policy replacement and teardown', async () => {
+		const timeout = new AbortController();
+		const clock = vi.spyOn(performance, 'now').mockReturnValue(0);
+		const timer = vi.spyOn(AbortSignal, 'timeout').mockReturnValueOnce(timeout.signal);
+		try {
+			const prompt = vi.fn<(signal: AbortSignal) => Promise<never>>(() => new Promise(() => {}));
+			const t = run(
+				{ access: 'context', account: undefined, signIn: { scope: repoScope, prompt } },
+				undefined,
+				() => true
+			);
+			t.send('ready');
+			const ask = (id: string) => t.send('access-request', { id, scopes: [repoScope] });
+			ask('timeout');
+			expect(timer).toHaveBeenCalledWith(120000);
+			timeout.abort();
+			await vi.waitFor(() => expect(t.last()).toEqual({ id: 'timeout', result: 'deferred' }));
+			ask('after-timeout');
+			expect(t.last()).toEqual({ id: 'after-timeout', result: 'deferred' });
+			clock.mockReturnValue(6000);
+			ask('replace');
+			t.update(t.policy);
+			expect(prompt.mock.calls[1][0].aborted).toBe(false);
+			t.update({ ...t.policy });
+			await vi.waitFor(() => expect(t.last()).toEqual({ id: 'replace', result: 'deferred' }));
+			ask('after-replace');
+			expect(t.last()).toEqual({ id: 'after-replace', result: 'deferred' });
+			clock.mockReturnValue(12000);
+			ask('stop');
+			t.stop.abort();
+			await new Promise((resolve) => setTimeout(resolve, 0));
+			expect(prompt).toHaveBeenCalledTimes(3);
+			for (const [signal] of prompt.mock.calls) expect(signal.aborted).toBe(true);
+			expect(t.last().id).toBe('after-replace');
+		} finally {
+			timer.mockRestore();
+		}
+	});
+	it('revokes a pending sign-in and refreshes grants when a policy mutates in place', async () => {
+		const prompt = vi.fn<(signal: AbortSignal) => Promise<never>>(() => new Promise(() => {}));
+		const signIn = { scope: repoScope, prompt };
+		const t = run({ access: 'context', account: undefined, signIn }, undefined, () => true);
+		t.send('ready');
+		t.send('access-request', { id: 'a1', scopes: [repoScope] });
+		signIn.scope = readScope;
+		t.update(t.policy);
+		expect(prompt.mock.calls[0][0].aborted).toBe(true);
+		expect(t.last()).toMatchObject({
+			rev: 2,
+			describe: { scopes: { [repoScope]: 'not-offered', [readScope]: 'not-signed-in' } }
+		});
+		t.send('access-request', { id: 'a2', scopes: [repoScope] });
+		expect(t.last().result).toBe('not-offered');
+		t.policy.params.record = 'different';
+		t.update(t.policy);
+		expect(t.failure).toHaveBeenCalledOnce();
+	});
+	it('tracks nested context, adapter and access changes on the same policy', async () => {
+		const counts = { going: 0 };
+		const t = run({ params: { counts } });
+		t.send('ready');
+		counts.going++;
+		t.update(t.policy);
+		expect(t.last()).toMatchObject({ rev: 2, params: { counts: { going: 1 } } });
+		t.policy.write!.describe = () => null;
+		t.update(t.policy);
+		expect(t.last().rev).toBe(3);
+		t.policy.access = 'context';
+		t.update(t.policy);
+		expect(t.last()).toMatchObject({ rev: 4, scopes: [] });
+		expect((await t.request('putRecord', put)).result).toBe('not-offered');
 	});
 	it('counts access requests toward the same 64 unique IDs as operations', async () => {
 		const t = run();

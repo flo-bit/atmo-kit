@@ -4,6 +4,10 @@ import type { TileNetwork } from './network.js';
 import { parseTilePointer, type TilePointer } from './pointer.js';
 
 export const TILE_ATPROTO_VERSION = 1;
+const MAX_PROMPTS = 6;
+const PROMPT_TIMEOUT = 120000;
+// Activation is a transient boolean, not a gesture ID. A dismissal can itself activate the page.
+const SIGN_IN_COOLDOWN = 6000;
 
 type Data = Record<string, unknown>;
 type Target = { collection: string; rkey: string; space?: string };
@@ -17,6 +21,11 @@ export type TileAtproto = {
 	params: Data;
 	/** Authenticated account, never sent as context.visitor. */
 	account?: string;
+	/** Signed-out context only. Open host UI, never grant access in this session. */
+	signIn?: {
+		scope: string;
+		prompt: (signal: AbortSignal) => Promise<'declined' | 'deferred'>;
+	};
 	read?: Target & {
 		repo: string;
 		get: (signal: AbortSignal) => Promise<Ref & { value: Data }>;
@@ -80,6 +89,35 @@ export function validPolicy(policy: TileAtproto, network?: TileNetwork) {
 	);
 }
 
+// Track reactive fields as well as object replacement. A new policy always revokes
+// pending approvals, even if its data happens to match the previous context.
+export function policyInputs(policy: TileAtproto): unknown[] {
+	const { params, read, write, signIn } = policy;
+	return [
+		policy,
+		policy.access,
+		policy.network,
+		policy.account,
+		params,
+		JSON.stringify(params),
+		signIn,
+		signIn?.scope,
+		signIn?.prompt,
+		read,
+		read?.repo,
+		read?.collection,
+		read?.rkey,
+		read?.space,
+		read?.get,
+		write,
+		write?.collection,
+		write?.rkey,
+		write?.space,
+		write?.describe,
+		write?.commit
+	];
+}
+
 function declarations(manifest: unknown): string[] {
 	const entry = object(manifest) && object(manifest.protocols) && manifest.protocols.atproto;
 	if (!object(entry)) throw new Error('Missing declaration');
@@ -100,6 +138,18 @@ function address(repo: string, target: Target) {
 // Match a small, canonical subset, never a prefix, wildcard repo, or arbitrary query string.
 function grants(policy: TileAtproto, declared: string[], author: string) {
 	const { account, params, access, read, write } = policy;
+	const offer = policy.signIn;
+	const signIn =
+		access === 'context' &&
+		!account &&
+		offer &&
+		typeof offer.prompt === 'function' &&
+		typeof offer.scope === 'string' &&
+		offer.scope.length <= 2048 &&
+		/^\S+$/u.test(offer.scope) &&
+		declared.includes(offer.scope)
+			? offer
+			: undefined;
 	const scopes: string[] = [];
 	const spaces: Record<string, string> = {};
 	const states = new Map<string, string>();
@@ -130,7 +180,8 @@ function grants(policy: TileAtproto, declared: string[], author: string) {
 			if (scope === `${base}action=delete` || scope === both) ops.push('deleteRecord');
 		}
 		const auth = !!params.space || !ops.includes('getRecord');
-		if (!ops.length) states.set(scope, 'not-offered');
+		if (scope === signIn?.scope) states.set(scope, 'not-signed-in');
+		else if (!ops.length) states.set(scope, 'not-offered');
 		else if (auth && !account) states.set(scope, 'not-signed-in');
 		else {
 			states.set(scope, 'ready');
@@ -142,6 +193,7 @@ function grants(policy: TileAtproto, declared: string[], author: string) {
 	}
 	return {
 		allowed,
+		signIn,
 		context: {
 			author: { did: author, handle: 'handle.invalid' },
 			scopes,
@@ -177,11 +229,18 @@ export function attachAtproto(
 	signal: AbortSignal,
 	confirm: Confirm,
 	failure: () => void,
-	canPrompt?: (event: ProtocolEvent) => boolean
+	canPrompt?: (event: ProtocolEvent, kind: 'write' | 'signIn') => boolean,
+	signInGate = { retryAt: 0 }
 ) {
 	if (signal.aborted || !validPolicy(initial, initial.network)) throw new Error('Invalid policy');
 	const declared = declarations(tile.manifest);
+	const {
+		network,
+		account,
+		params: { space, record }
+	} = initial;
 	let policy = initial;
+	let inputs = policyInputs(initial);
 	let grant = grants(policy, declared, author);
 	let generation = new AbortController();
 	let rev = 0;
@@ -216,7 +275,55 @@ export function attachAtproto(
 			const reply = (result: string, value?: unknown) => send('result', { id, result, value });
 			const available = seen.size < 64;
 			if (available) seen.add(id);
-			if (kind === 'access-request') return send('access-result', { id, result: 'not-offered' });
+			if (kind === 'access-request') {
+				const answer = (result: string) => send('access-result', { id, result });
+				const { scopes } = payload;
+				if (
+					!rev ||
+					!available ||
+					!policy.signIn ||
+					!only(payload, ['id', 'scopes']) ||
+					!Array.isArray(scopes) ||
+					scopes.length !== 1 ||
+					Object.keys(scopes).length !== 1 ||
+					typeof scopes[0] !== 'string'
+				)
+					return answer('not-offered');
+				if (!declared.includes(scopes[0])) return answer('not-declared');
+				const { signIn } = grant;
+				if (!signIn || scopes[0] !== signIn.scope) return answer('not-offered');
+				if (
+					busy ||
+					prompts >= MAX_PROMPTS ||
+					performance.now() < signInGate.retryAt ||
+					!canPrompt?.(event as ProtocolEvent, 'signIn')
+				)
+					return answer('deferred');
+				busy = true;
+				prompts++;
+				const hidden = new AbortController();
+				const cancel = () => hidden.abort();
+				const active = AbortSignal.any([
+					generation.signal,
+					hidden.signal,
+					AbortSignal.timeout(PROMPT_TIMEOUT)
+				]);
+				const cancelled = Promise.withResolvers<'deferred'>();
+				const defer = () => cancelled.resolve('deferred');
+				active.addEventListener('abort', defer, { once: true });
+				globalThis.document?.addEventListener('visibilitychange', cancel, { once: true });
+				try {
+					const result = await Promise.race([signIn.prompt(active), cancelled.promise]);
+					return answer(!active.aborted && result === 'declined' ? 'declined' : 'deferred');
+				} catch {
+					return answer('deferred');
+				} finally {
+					globalThis.document?.removeEventListener('visibilitychange', cancel);
+					active.removeEventListener('abort', defer);
+					signInGate.retryAt = performance.now() + SIGN_IN_COOLDOWN;
+					busy = false;
+				}
+			}
 			if (!rev || !available) return reply('not-offered');
 			if (
 				!only(payload, ['id', 'op', 'args']) ||
@@ -228,7 +335,7 @@ export function attachAtproto(
 			if (busy) return reply('failed');
 			busy = true;
 			const { read, write, account } = policy;
-			const timeout = AbortSignal.timeout(op === 'getRecord' ? 12000 : 120000);
+			const timeout = AbortSignal.timeout(op === 'getRecord' ? 12000 : PROMPT_TIMEOUT);
 			const active = AbortSignal.any([generation.signal, timeout]);
 			const expired = Promise.withResolvers<never>();
 			const expire = () => expired.reject(timeout.reason);
@@ -273,10 +380,10 @@ export function attachAtproto(
 					if (!recordData(args.record) || args.record.$type !== collection) return reply('invalid');
 					request.record = structuredClone(args.record);
 				}
-				if (canPrompt && !canPrompt(event as ProtocolEvent)) return reply('declined');
+				if (canPrompt && !canPrompt(event as ProtocolEvent, 'write')) return reply('declined');
 				const text = write.describe(request);
 				if (typeof text !== 'string' || !text.trim()) return reply('invalid');
-				if (++prompts > 6) return reply('not-offered');
+				if (++prompts > MAX_PROMPTS) return reply('not-offered');
 				if (!(await Promise.race([confirm(text, account, space, active), expired.promise])))
 					return reply('declined');
 				active.throwIfAborted();
@@ -304,15 +411,18 @@ export function attachAtproto(
 		},
 		{ signal }
 	);
-	return (next: TileAtproto) => {
+	return (next: TileAtproto, tracked?: unknown[]) => {
 		if (signal.aborted) return;
 		if (
-			!validPolicy(next, initial.network) ||
-			next.account !== initial.account ||
-			next.params.space !== initial.params.space ||
-			next.params.record !== initial.params.record
+			!validPolicy(next, network) ||
+			next.account !== account ||
+			next.params.space !== space ||
+			next.params.record !== record
 		)
 			return failure();
+		const nextInputs = tracked ?? policyInputs(next);
+		if (inputs.every((value, i) => Object.is(value, nextInputs[i]))) return;
+		inputs = nextInputs;
 		generation.abort();
 		generation = new AbortController();
 		policy = next;
