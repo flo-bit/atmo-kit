@@ -1,5 +1,11 @@
 # @atmo-dev/kit
 
+## 0.54.0
+
+### Minor Changes
+
+- 4b9b375: Add an optional `signedOutRsvp` snippet to `EventView` and `EventRsvp` to replace the login prompt for signed-out viewers.
+
 ## 0.53.0
 
 ### Minor Changes
