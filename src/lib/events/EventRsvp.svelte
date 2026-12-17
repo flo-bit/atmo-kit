@@ -2,6 +2,7 @@
 	import * as TID from '@atcute/tid';
 	import { Check, Star, X } from '@sketchyicons/svelte';
 	import { Avatar, Button, Icon, launchConfetti } from '../index.js';
+	import type { Snippet } from 'svelte';
 	import type { EditorAdapter, EditorViewer } from './editor/adapter.js';
 
 	let {
@@ -14,7 +15,8 @@
 		viewer,
 		onrsvp,
 		oncancel,
-		onlogin
+		onlogin,
+		signedOutRsvp
 	}: {
 		eventUri: string;
 		eventCid: string | null;
@@ -26,6 +28,7 @@
 		onrsvp?: (status: 'going' | 'interested', rkey: string) => void;
 		oncancel?: () => void;
 		onlogin?: () => void;
+		signedOutRsvp?: Snippet;
 	} = $props();
 
 	let rsvpStatusOverride: 'going' | 'interested' | 'notgoing' | null | undefined =
@@ -100,7 +103,9 @@
 	<div
 		class="mt-7 mb-2 flex min-h-25 flex-col justify-center rounded-panel bg-[color-mix(in_srgb,var(--base-100)_75%,var(--base-200))] p-4 shadow-[inset_0_2px_4px_color-mix(in_srgb,var(--base-950)_8%,transparent),inset_0_5px_12px_color-mix(in_srgb,var(--base-950)_2%,transparent)] dark:bg-base-950 dark:shadow-[inset_0_2px_4px_#0006,inset_0_5px_12px_#0002]"
 	>
-		{#if !viewer.isLoggedIn}
+		{#if !viewer.isLoggedIn && signedOutRsvp}
+			{@render signedOutRsvp()}
+		{:else if !viewer.isLoggedIn}
 			<div class="flex items-center justify-between gap-4">
 				<p class="text-sm text-base-600 dark:text-base-400">Log in to RSVP to this event</p>
 

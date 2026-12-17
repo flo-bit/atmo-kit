@@ -47,6 +47,7 @@
 		shareUrlOverride,
 		share = true,
 		extraActions,
+		signedOutRsvp,
 		attendeeActions,
 		loadAttendees,
 		embedData,
@@ -67,6 +68,8 @@
 		share?: boolean;
 		/** App-owned actions such as private reporting; omitted in embeds. */
 		extraActions?: Snippet;
+		/** Replaces the login prompt inside the RSVP panel for signed-out viewers. */
+		signedOutRsvp?: Snippet;
 		/** App-owned actions below the attendee lists, with current RSVP counts. */
 		attendeeActions?: Snippet<[AttendeeCounts]>;
 		/** Fetches the complete attendee lists the first time one is opened, when
@@ -444,6 +447,7 @@
 						<EventRsvp
 							{eventUri}
 							eventCid={eventData.cid ?? null}
+							{signedOutRsvp}
 							rsvpExpected={eventData.rsvpExpected}
 							initialRsvpStatus={data.viewerRsvpStatus}
 							initialRsvpRkey={data.viewerRsvpRkey}
