@@ -11,7 +11,7 @@ shows a tile's card and, after a click, runs the tile in a sandboxed frame with
 | `@atmo-dev/kit/tiles`      | The same, plus `TilePlayer`, `createTileHost` and `tileLinkEmbed`                  |
 
 Neither is in the main entry, and the loader itself is imported only when someone first
-presses Play, so apps that never run a tile do not ship it.
+starts a tile, so apps that never run a tile do not ship it.
 
 The app owns: finding the pointer (in a post, a list, a page), the author's handle and profile
 link, moderation, and which loading server to use. Kit owns everything from the card to the
@@ -79,6 +79,108 @@ running frame.
 `host.stopAll()` stops every running tile: call it when the app navigates, so that nothing
 keeps running or sounding under the next screen. See "The history" below for what a
 navigation leaves behind.
+
+## Connected tiles (opt in)
+
+`@atmo-dev/kit/tiles` exports `TILE_ATPROTO_VERSION = 1`, `TileAtproto`, `TileWrite` and
+`TileNetwork`. Leave `atproto` off to disable the protocol regardless of network policy. Never
+mount an older player expecting these props to enforce isolation. Keep a native view available.
+
+```svelte
+<script lang="ts">
+	import {
+		TilePlayer,
+		createTileHost,
+		parseTilePointer,
+		type TileAtproto
+	} from '@atmo-dev/kit/tiles';
+
+	let { pageRef, publisher, record, cid, value, showNative } = $props();
+	const host = createTileHost({ loadDomain: 'load.atmotiles.party', network: 'standard' });
+	const pointer = $derived(parseTilePointer(pageRef));
+	const atproto: TileAtproto = $derived({
+		network: 'standard',
+		access: 'context',
+		params: { record, cid, value }
+	});
+</script>
+
+{#if pointer?.cid && pointer.did === publisher}
+	<TilePlayer {pointer} {host} {atproto} pin autoplay onerror={showNative} onstop={showNative} />
+{/if}
+```
+
+`autoplay` starts once on mount unless blocked or covered. It is off by default. `onerror`
+receives a plain message on launch or runtime failure. `onstop` still runs after a failed
+start that reached the running state. Connected tiles always require a pinned record, including
+an exact URL and CID match after loading. The app checks who may publish the page.
+
+For a custom page occupying the whole route, use
+`<TilePlayer viewport {pointer} {host} {atproto} onerror={showNative} onstop={showNative} />`.
+`viewport` requires a pinned, playable connected tile without an outstanding content warning.
+It starts on mount and fills the dynamic viewport without a poster, header, buttons, padding,
+loading message, aspect ratio or browser fullscreen request. The frame owns scrolling. The app
+should render it without other page UI or a transformed ancestor, and provide a native fallback
+for failures. A write requires recent user activation and Kit's confirmation outside the tile.
+
+Hiding the tab dismisses any pending prompt. A hidden viewport can release its frame after the
+host timeout, immediately if still loading. Returning reloads the same pin with fresh context
+and no replay of requests or approvals. These pauses do not fire `onstop` or another `onplay`.
+An explicit stop, navigation, permission change that invalidates the run or actual failure still
+ends the page. A write already submitted may finish; refresh authoritative state in the app.
+
+**Network policy is separate from permissions.** Without `network`, playback retains the
+ordinary loader and link prompt, and connected players refuse to start. Both policies require an
+explicit trusted HTTPS `loadDomain` on a separate origin. The loader uses fresh random origins.
+Kit requests credentialless frames, disables forms and does not open links for the tile.
+
+- `standard` uses the ordinary DASL runtime with `/.well-known/web-tiles/atproto.js` on tile
+  origins, without a custom profile or capability probe. This is **not network isolation**.
+  Use it for public events only. The loader contacts the service and public repository
+  infrastructure. Assume anything sent to the tile can leave the frame. Kit rejects explicit
+  private visibility and Space bindings, but cannot infer whether arbitrary JSON is private.
+- `none` also requires the app's `verifyIsolation(origin)` to resolve `true` based on independent
+  enforcement covering the tile and its frames for the whole run. No such enforcement is built
+  into Kit. Without it, refuse private playback. Never return a constant or infer isolation from
+  browser detection or a bridge refusal. Custom `TileHost` implementations are trusted to
+  perform the same checks. Host and player network policies must match.
+
+**Data policy.** The app supplies only JSON safe to send in `params`. The tile declares
+`protocols.atproto` in its manifest, registers a context handler and calls `listen()` in the
+standard module. Kit sends the publisher DID, not a visitor identity or credentials. A successful
+put returns the standard record URI (which includes the writer DID) and CID. Replace the prop
+object to send a new context and revoke pending approvals. Account, resource, Space, host or
+pointer changes stop playback. Stop all runs before navigating. No handshake within 20 seconds
+is a failure.
+
+Kit matches the scope strings below exactly, including parameter order. Reordered actions,
+extra parameters and equivalent encodings do not grant access.
+
+- `access: 'context'` sends params only. No operations are granted.
+- `'read'` permits only `getRecord` for one configured `read: {repo, collection, rkey, get}`.
+  The manifest must match `repo:app.example.note?action=read&repos=author&rkey=self` (or a
+  literal DID instead of `author`). `get(signal)` returns `{uri,cid,value}`. Verify provenance,
+  version and visibility in the app. No listing, arbitrary XRPC or blob access.
+- `'write'` optionally allows the same read and requires `account` (authenticated DID) and
+  `write: {collection, rkey, describe, commit}` for writes. Declare
+  `repo:community.lexicon.calendar.rsvp?action=create&action=update&action=delete`. Both create
+  and update are required for `putRecord`; omit either the pair or delete if not needed.
+  The host chooses the exact key. No tile-chosen repo, swap conditions or blob uploads.
+- For a Space use `none`, set `params.space` and the same `space` on every target. Bind only the
+  authenticated account's own records. Use
+  `space:community.lexicon.calendar.collection?authority=*&collection=community.lexicon.calendar.rsvp&action=create&action=update&action=delete`
+  for writes, or `space:community.lexicon.calendar.collection?authority=*&action=read_self`
+  for a read. The wildcard binds to that one Space, not every authority. No public fallback.
+
+`describe(request)` must validate the whole operation, including subject, status, extra fields
+and ownership. Return `null` to refuse or trusted, specific plain text for Kit's modal. Kit
+rechecks it after confirmation. `commit(request, signal)` must enforce the same checks with the
+current authenticated account and appropriate grants on the server. Construct records there;
+do not forward arbitrary tile data. Return `{uri,cid}` for put or nothing for delete. Respect
+abort signals. Stopping cannot undo a write already submitted. Per run Kit accepts 64 unique
+IDs across requests and access requests, one operation at a time and six confirmation prompts.
+Declared permissions are not OAuth
+grants; the app must supply adapters only when authorized.
 
 ## The theme
 

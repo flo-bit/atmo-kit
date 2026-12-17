@@ -1,5 +1,6 @@
 <script lang="ts" module>
 	import type { TileHost } from './host.js';
+	import type { TileAtproto } from './atproto.js';
 	import type { TilePointer } from './pointer.js';
 	import type { TilePresentation } from './sizing.js';
 	import type { TileSupport } from './support.js';
@@ -63,6 +64,13 @@
 		 * what is read. `false`: nothing is sent.
 		 */
 		theme?: Partial<TileTheme> | false;
+		/** Opt into tp-atproto for a pinned tile on a host with a matching network policy. */
+		atproto?: TileAtproto;
+		/** A pinned connected page, started on mount without a poster, player controls or sizing. */
+		viewport?: boolean;
+		/** Start once on mount, unless blocked or under a content warning. */
+		autoplay?: boolean;
+		onerror?: (message: string) => void;
 		onplay?: () => void;
 		onstop?: () => void;
 		class?: string;
@@ -70,7 +78,9 @@
 </script>
 
 <script lang="ts">
-	import { onDestroy, tick, untrack } from 'svelte';
+	import { onDestroy, onMount, tick, untrack } from 'svelte';
+	import { attachAtproto, pinnedTile, validPolicy } from './atproto.js';
+	import TileConfirmation from './TileConfirmation.svelte';
 	import { Blocks, EyeOff, Maximize2, Minimize2, Play, X } from '@sketchyicons/svelte';
 	import type { Tile, TileErrorEvent, TileLoadErrorEvent, StoppedEvent } from '@dasl/tile-loader';
 	import Icon from '../components/Icon.svelte';
@@ -109,6 +119,10 @@
 		host = defaultTileHost(),
 		support = tileSupport(),
 		theme,
+		atproto,
+		viewport = false,
+		autoplay = false,
+		onerror,
 		onplay,
 		onstop,
 		class: className
@@ -162,13 +176,82 @@
 	let entry: string | undefined;
 	let topping: ReturnType<typeof setInterval> | undefined;
 
+	let confirmation = $state.raw<{
+		text: string;
+		account: string;
+		space?: string;
+		answer: (allow: boolean) => void;
+	}>();
+	function confirmWrite(
+		text: string,
+		account: string,
+		space: string | undefined,
+		signal: AbortSignal
+	) {
+		return new Promise<boolean>((resolve) => {
+			if (signal.aborted || confirmation || document.hidden) return resolve(false);
+			const cancel = () => answer(false);
+			function answer(allow: boolean) {
+				signal.removeEventListener('abort', cancel);
+				document.removeEventListener('visibilitychange', cancel);
+				confirmation = undefined;
+				resolve(allow && !document.hidden && !signal.aborted);
+			}
+			confirmation = { text, account, space, answer };
+			signal.addEventListener('abort', cancel, { once: true });
+			document.addEventListener('visibilitychange', cancel, { once: true });
+		});
+	}
+
+	let runningHost: TileHost | undefined;
+	let unwatchViewport: (() => void) | undefined;
+	let updateContext: ((policy: TileAtproto) => void) | undefined;
+	const binding = () =>
+		JSON.stringify([
+			pointer.uri,
+			pointer.cid,
+			pointer.did,
+			pointer.rkey,
+			viewport,
+			atproto?.network,
+			atproto?.account,
+			atproto?.params.space,
+			atproto?.params.record
+		]);
+	let startedWith: string | undefined;
+	$effect(() => {
+		const policy = atproto;
+		const identity = binding();
+		const currentHost = host;
+		const valid = !policy || validPolicy(policy, host.network);
+		untrack(() => {
+			if (!runningHost) return;
+			if (runningHost !== currentHost || startedWith !== identity || !valid) void stop();
+			else if (policy) updateContext?.(policy);
+		});
+	});
+	onMount(() => {
+		if (viewport && (covered || !playable || !atproto)) {
+			problem = reason || tileProblem('isolation');
+			onerror?.(problem);
+		} else if ((viewport || autoplay) && !covered) play();
+	});
+
 	function play() {
 		if (!playable || phase === 'running') return;
 		problem = undefined;
 		if (!support.supported) {
 			problem = tileProblem('unsupported');
+			onerror?.(problem);
 			return;
 		}
+		if (atproto && (!validPolicy(atproto, host.network) || !pinnedTile(pointer))) {
+			problem = tileProblem('isolation');
+			onerror?.(problem);
+			return;
+		}
+		runningHost = host;
+		startedWith = binding();
 		void start();
 	}
 
@@ -223,21 +306,62 @@
 		host.begin(key, (unwind) => stop(undefined, { refocus: false, unwind }));
 		onplay?.();
 		await tick();
-		if (mine !== attempt || !shell) return;
+		if (mine !== attempt || (!viewport && !shell)) return;
 		// From here on, what is added to the history is taken back when the tile stops.
 		await past.begin();
 		if (mine !== attempt) return void past.end();
 		tracked = true;
+		if (viewport) {
+			watchViewport();
+			return;
+		}
 		if (opens === 'fullscreen') enter();
 		else stopButton?.focus({ preventScroll: true });
+		await launch(mine);
+	}
+
+	// Keep the route and host registration while the tab is away. Only the frame and
+	// its protocol session expire. Returning starts a new pinned load, not a replay.
+	function watchViewport() {
+		let paused = true;
+		let away: ReturnType<typeof setTimeout> | undefined;
+		const pause = () => {
+			paused = true;
+			attempt++;
+			end?.();
+			end = undefined;
+		};
+		const watch = () => {
+			clearTimeout(away);
+			host.seen(key, !document.hidden);
+			if (document.hidden) {
+				if (paused) return;
+				if (loading) pause();
+				else away = setTimeout(pause, support.contained ? host.closeAfterHidden : host.closeAfter);
+			} else if (paused) {
+				paused = false;
+				loading = true;
+				void launch(++attempt);
+			}
+		};
+		document.addEventListener('visibilitychange', watch);
+		unwatchViewport = () => {
+			clearTimeout(away);
+			document.removeEventListener('visibilitychange', watch);
+		};
+		watch();
+	}
+
+	async function launch(mine: number) {
 		try {
-			const { tile, kit } = await host.load(pointer, { pinned: pin });
-			if (mine !== attempt || !shell || !box) return;
+			const { tile, kit } = await host.load(pointer, { pinned: !!atproto || pin });
+			if (mine !== attempt || (!viewport && !shell) || !box) return;
 			// The pointer names the record as it was posted. A record with another CID was
 			// published again since: with other content, or with the same.
+			if (atproto && !pinnedTile(pointer, tile)) return void stop(tileProblem('record-changed'));
 			changed = Boolean(pointer.cid && tile.cid && tile.cid !== pointer.cid);
 			const sizing = tile.manifest?.sizing;
-			if (opens !== 'fullscreen') {
+			if (!viewport && opens !== 'fullscreen') {
 				const inline = inlineLimits();
 				collapsible = !needsFullscreen(sizing, inline);
 				if (tilePresentation({ allowFullscreen, sizing, inline }) === 'fullscreen') enter();
@@ -256,36 +380,76 @@
 		const mine = attempt;
 		const place = box!;
 		const sizing = tile.manifest?.sizing;
-		const first = tileStartSize(sizing, place.clientWidth, limitsNow());
-		const frame = tile.renderContent(first.height, { refuse: kit.refusable });
+		const height = viewport
+			? place.clientHeight
+			: tileStartSize(sizing, place.clientWidth, limitsNow()).height;
+		const events = new AbortController();
+		const { signal } = events;
+		const owner = host;
+		// Close even if setup throws before all the guards are installed.
+		const close = () => {
+			updateContext = undefined;
+			events.abort();
+			owner.closing(tile.close());
+		};
+		end = close;
+		if (atproto) {
+			updateContext = attachAtproto(
+				tile,
+				pointer.did,
+				atproto,
+				signal,
+				confirmWrite,
+				() => void stop(tileProblem('timeout')),
+				viewport
+					? ({ dock }) =>
+							!document.hidden &&
+							navigator.userActivation?.isActive === true &&
+							dock?.activated !== false
+					: undefined
+			);
+		}
+		const frame = tile.renderContent(height, {
+			refuse: kit.refusable,
+			...(owner.network && { credentialless: true, sandbox: 'allow-scripts allow-same-origin' })
+		});
+		if (owner.network) frame.referrerPolicy = 'no-referrer';
 		tileName = manifestName(tile.manifest?.name);
-		frame.title = tileName || 'Mini-app';
+		if (viewport) {
+			frame.setAttribute('aria-label', tileName || 'Mini-app');
+			frame.style.height = '100%';
+			frame.style.width = '100%';
+		} else frame.title = tileName || 'Mini-app';
 		place.append(frame);
 
 		let asked: number | undefined;
 		let focusing: ReturnType<TileToolkit['guardFocus']> | undefined;
-		const sizer = kit.tileSize(tile, frame, {
-			limits: limitsNow(),
-			column: shell,
-			onRequest: (want) => {
-				if (want.height) asked = want.height;
-			}
-		});
+		const sizer = viewport
+			? undefined
+			: kit.tileSize(tile, frame, {
+					limits: limitsNow(),
+					column: shell,
+					onRequest: (want) => {
+						if (want.height) asked = want.height;
+					}
+				});
 		// A link out of a tile is a request: refused unless the user has just acted in the
 		// tile, and opened only from a prompt that shows the whole address.
-		const links = kit.tileLinks(tile, {
-			frame,
-			open: kit.linkPrompt(prompts!, {
-				label: 'This mini-app wants to open',
-				dismiss: 'Cancel',
-				maxShown: 8192
-			})
-		});
+		const links = host.network
+			? undefined
+			: kit.tileLinks(tile, {
+					frame,
+					open: kit.linkPrompt(prompts!, {
+						label: 'This mini-app wants to open',
+						dismiss: 'Cancel',
+						maxShown: 8192
+					})
+				});
 		// In a post the tile takes no input until it is picked, so that a wheel or a finger
 		// crossing it scrolls the page; over the page there is nothing else to scroll.
 		let picking: ReturnType<TileToolkit['engage']> | undefined;
 		const pick = () => {
-			if (modal) {
+			if (viewport || modal) {
 				picking?.stop();
 				picking = undefined;
 			} else
@@ -309,21 +473,27 @@
 			: undefined;
 		const undeclare = scrolling && declareOwnScrolling(scrolling);
 		// The keyboard only goes into the tile when the user takes it there.
-		focusing = kit.guardFocus(tile, frame, {
-			engaged,
-			enterLabel: `Use the keyboard in ${name}`
-		});
+		focusing = kit.guardFocus(
+			tile,
+			frame,
+			viewport
+				? { tabOrder: 'keep', pick: false }
+				: {
+						engaged,
+						enterLabel: `Use the keyboard in ${name}`
+					}
+		);
 
-		const events = new AbortController();
-		const { signal } = events;
-		tile.addEventListener('load', () => (loading = false), { signal });
+		// A viewport is still starting until the protocol handshake. Hiding it before
+		// then must cancel the handshake deadline, even if the frame already loaded.
+		if (!viewport) tile.addEventListener('load', () => (loading = false), { signal });
 		tile.addEventListener(
 			'error',
 			(event) => {
 				const { error, reason, stage } = event as Partial<TileErrorEvent & TileLoadErrorEvent>;
 				// Seen in Chromium when a tile starts just after others were closed: its worker is
 				// refused once, and a second start goes through. So it is tried once more.
-				if (!again && (reason === 'worker' || reason === 'frame')) {
+				if (!host.network && !again && (reason === 'worker' || reason === 'frame')) {
 					end?.();
 					end = undefined;
 					relimit = undefined;
@@ -361,6 +531,7 @@
 			'protocol',
 			(event) => {
 				const { protocol, kind } = event as Event & { protocol?: string; kind?: string };
+				if (viewport && protocol === 'atproto' && kind === 'ready') loading = false;
 				if (protocol !== 'data' || kind !== 'ready') return;
 				listening = true;
 				// Every `listen()` is answered, also one after the tile reloaded itself.
@@ -371,6 +542,22 @@
 		);
 		const unwatch = watchTileTheme(() => retheme?.());
 		retheme();
+
+		const cleanup = () => {
+			unwatch();
+			retheme = undefined;
+			links?.stop();
+			picking?.stop();
+			focusing?.stop();
+			undeclare?.();
+			scrolling?.stop();
+			close();
+		};
+		// Viewport pages scroll inside their frame. No card resizing or offscreen timer.
+		if (!sizer) {
+			end = cleanup;
+			return;
+		}
 
 		let limited = '';
 		relimit = (restore = false) => {
@@ -415,20 +602,11 @@
 		document.addEventListener('visibilitychange', watch, { signal });
 
 		end = () => {
-			events.abort();
-			unwatch();
-			retheme = undefined;
 			clearTimeout(away);
 			seen.disconnect();
 			resized.disconnect();
 			sizer.stop();
-			links.stop();
-			picking?.stop();
-			focusing?.stop();
-			undeclare?.();
-			scrolling?.stop();
-			// Removes the frame, unregisters the tile's worker and has its origin wiped.
-			host.closing(tile.close());
+			cleanup();
 		};
 	}
 
@@ -439,12 +617,15 @@
 	 */
 	function stop(message?: string, { refocus = true, unwind = true } = {}): Promise<void> {
 		const running = phase === 'running';
+		unwatchViewport?.();
+		unwatchViewport = undefined;
 		attempt++;
 		// The frame goes first: only then are its history entries dead and safe to step over.
 		end?.();
 		end = undefined;
 		relimit = undefined;
-		host.end(key);
+		(runningHost ?? host).end(key);
+		runningHost = undefined;
 		leave();
 		entry = undefined;
 		phase = 'idle';
@@ -453,6 +634,7 @@
 		const settled = tracked ? past.end({ keep: !unwind }) : Promise.resolve();
 		tracked = false;
 		if (!running) return settled;
+		if (message) onerror?.(message);
 		onstop?.();
 		if (refocus) void tick().then(() => playButton?.focus({ preventScroll: true }));
 		return settled;
@@ -520,7 +702,7 @@
 
 	// The app's verdict can change under a running tile (its author was just blocked).
 	$effect(() => {
-		if (!playable) untrack(() => phase !== 'idle' && void stop(reason));
+		if (!playable || (viewport && covered)) untrack(() => phase !== 'idle' && void stop(reason));
 	});
 
 	// Removed while running. Where a navigation has already moved the page on, the history is
@@ -530,6 +712,10 @@
 </script>
 
 <svelte:window {onpopstate} />
+
+{#if confirmation}
+	<TileConfirmation {...confirmation} />
+{/if}
 
 {#snippet credit(lead: string, named = '')}
 	<span class="flex min-w-12 items-center gap-1.5">
@@ -645,7 +831,13 @@
 	data-tile={pointer.uri}
 	class={cn('min-w-0 font-sans', compact && 'max-w-md', className)}
 >
-	{#if compact}
+	{#if viewport}
+		{#if phase === 'running'}
+			<div bind:this={box} class="tile-viewport"></div>
+		{:else if problem}
+			<p role="alert">{problem}</p>
+		{/if}
+	{:else if compact}
 		<!-- One row that stays where it is: the tile opens over the page, so nothing around the
 		     card moves, in a chat or anywhere else. -->
 		<div
@@ -798,6 +990,14 @@
 </div>
 
 <style>
+	.tile-viewport {
+		position: fixed;
+		inset: 0;
+		height: 100vh;
+		height: 100dvh;
+		overflow: hidden;
+	}
+
 	/* The loader's own link prompt, in the app's look. Its inline styles need overriding. */
 	.tile-prompts :global(.tile-link-dialog) {
 		/* Centred, as a dialog is before a CSS reset takes its margin; the loader moves it clear of the tile. */

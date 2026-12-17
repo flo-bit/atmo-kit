@@ -2,7 +2,7 @@
 	import { getCDNImageBlobUrl } from './atproto-helpers.js';
 	import { getEventThumbnail, type EventMediaUrl } from './event-media.js';
 	import { Avatar, Button, ToggleGroup, ToggleGroupItem } from '../index.js';
-	import { onMount, tick, untrack } from 'svelte';
+	import { onMount, tick, untrack, type Snippet } from 'svelte';
 	import { InlineEditor, RichTextEditor, type Editor } from '../index.js';
 	import { linkEmbedOptions, selectLinkEmbeds } from '../embeds/context.js';
 	import { eventLinkEmbed } from './event-link-embed.js';
@@ -54,6 +54,7 @@
 		visibility = $bindable('public'),
 		visibilityOptions = ['public', 'unlisted'],
 		confirmVisibility,
+		eventPage,
 		draftKey
 	}: {
 		eventData: FlatEventRecord | null;
@@ -61,6 +62,8 @@
 		rkey: string;
 		adapter: EditorAdapter;
 		viewer: EditorViewer;
+		/** App-owned page options. The adapter persists any additional record fields. */
+		eventPage?: Snippet;
 		/** Override default theme for new events (e.g. inherit embedder's palette). */
 		initialTheme?: Partial<EventTheme>;
 		/** Autofill payload for new events (e.g. imported from Luma/Meetup). */
@@ -651,6 +654,7 @@
 							{adapter}
 							{viewer}
 						/>
+						{@render eventPage?.()}
 						<ThemeSection bind:theme={() => form.values.theme, (theme) => edit({ theme })} />
 					</div>
 				</div>

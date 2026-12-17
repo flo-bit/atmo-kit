@@ -38,6 +38,8 @@ export function tileSupport(nav: Nav | undefined = globalThis.navigator): TileSu
  */
 export function tileProblem(code: string | undefined, stage?: string): string {
 	switch (code) {
+		case 'isolation':
+			return 'This mini-app cannot run safely here.';
 		case 'unsupported':
 			return 'This browser is too old to run mini-apps.';
 		case 'worker':

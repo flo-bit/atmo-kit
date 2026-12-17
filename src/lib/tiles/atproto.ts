@@ -1,0 +1,322 @@
+import { isDid, isNsid, isRecordKey, isSpaceRef, parseSpaceRef } from '@atcute/lexicons/syntax';
+import type { ProtocolEvent, Tile } from '@dasl/tile-loader';
+import type { TileNetwork } from './network.js';
+import { parseTilePointer, type TilePointer } from './pointer.js';
+
+export const TILE_ATPROTO_VERSION = 1;
+
+type Data = Record<string, unknown>;
+type Target = { collection: string; rkey: string; space?: string };
+type Ref = { uri: string; cid: string };
+export type TileWrite = Target & { op: 'putRecord' | 'deleteRecord'; record?: Data };
+
+/** App-owned, per-player grants. Replace the object to change the context or revoke a grant. */
+export type TileAtproto = {
+	network: TileNetwork;
+	access: 'context' | 'read' | 'write';
+	params: Data;
+	/** Authenticated account, never sent as context.visitor. */
+	account?: string;
+	read?: Target & {
+		repo: string;
+		get: (signal: AbortSignal) => Promise<Ref & { value: Data }>;
+	};
+	write?: Target & {
+		/** Validate the entire record and return a trusted explanation, or null to refuse. */
+		describe: (request: TileWrite) => string | null;
+		/** Recheck authorization in the app. Return the resulting strong ref for putRecord. */
+		commit: (request: TileWrite, signal: AbortSignal) => Promise<Ref | void>;
+	};
+};
+
+type Confirm = (
+	text: string,
+	account: string,
+	space: string | undefined,
+	signal: AbortSignal
+) => Promise<boolean>;
+type Channel = Pick<Tile, 'manifest' | 'addEventListener' | 'sendProtocol'>;
+const object = (value: unknown): value is Data =>
+	!!value && typeof value === 'object' && Object.getPrototypeOf(value) === Object.prototype;
+const only = (args: Data, keys: string[]) => Object.keys(args).every((key) => keys.includes(key));
+
+export function pinnedTile(pointer: TilePointer, tile?: Pick<Tile, 'cid' | 'url'>) {
+	const parsed = parseTilePointer(pointer);
+	return (
+		!!parsed?.cid &&
+		parsed.did === pointer.did &&
+		parsed.rkey === pointer.rkey &&
+		(!tile || (tile.url === parsed.uri && tile.cid === parsed.cid))
+	);
+}
+
+export function validPolicy(policy: TileAtproto, network?: TileNetwork) {
+	const { params, read, write } = policy;
+	if (
+		(network !== 'standard' && network !== 'none') ||
+		policy.network !== network ||
+		!['context', 'read', 'write'].includes(policy.access) ||
+		!object(params)
+	)
+		return false;
+	if (policy.account !== undefined && !isDid(policy.account)) return false;
+	if (
+		network !== 'none' &&
+		(params.visibility === 'private' ||
+			(object(params.value) && params.value.visibility === 'private'))
+	)
+		return false;
+	const space = params.space;
+	if (space !== undefined && (network !== 'none' || !isSpaceRef(space))) return false;
+	if (
+		typeof params.record === 'string' &&
+		params.record.startsWith('at:space/') &&
+		(!space || !params.record.startsWith(`${space}/`))
+	)
+		return false;
+	return [read, write].every(
+		(target) =>
+			!target || (target.space === space && isNsid(target.collection) && isRecordKey(target.rkey))
+	);
+}
+
+function declarations(manifest: unknown): string[] {
+	const entry = object(manifest) && object(manifest.protocols) && manifest.protocols.atproto;
+	if (!object(entry)) throw new Error('Missing declaration');
+	const { scopes = [] } = entry;
+	if (
+		!Array.isArray(scopes) ||
+		scopes.length > 32 ||
+		!scopes.every((s) => typeof s === 'string' && s.length <= 2048)
+	)
+		throw new Error('Invalid declaration');
+	return [...new Set<string>(scopes)];
+}
+
+function address(repo: string, target: Target) {
+	return `${target.space ? target.space + '/' : 'at://'}${repo}/${target.collection}/${target.rkey}`;
+}
+
+// Match a small, canonical subset, never a prefix, wildcard repo, or arbitrary query string.
+function grants(policy: TileAtproto, declared: string[], author: string) {
+	const { account, params, access, read, write } = policy;
+	const scopes: string[] = [];
+	const spaces: Record<string, string> = {};
+	const states = new Map<string, string>();
+	const allowed = new Set<string>();
+	for (const scope of declared) {
+		const ops: string[] = [];
+		if (access !== 'context' && read && isDid(read.repo)) {
+			if (read.space) {
+				if (
+					account === read.repo &&
+					scope === `space:${parseSpaceRef(read.space).spaceType}?authority=*&action=read_self`
+				)
+					ops.push('getRecord');
+			} else {
+				for (const repo of read.repo === author ? ['author', author] : [read.repo]) {
+					if (scope === `repo:${read.collection}?action=read&repos=${repo}&rkey=${read.rkey}`)
+						ops.push('getRecord');
+				}
+			}
+		}
+		if (access === 'write' && write) {
+			const base = write.space
+				? `space:${parseSpaceRef(write.space).spaceType}?authority=*&collection=${write.collection}&`
+				: `repo:${write.collection}?`;
+			const put = `${base}action=create&action=update`;
+			const both = `${put}&action=delete`;
+			if (scope === put || scope === both) ops.push('putRecord');
+			if (scope === `${base}action=delete` || scope === both) ops.push('deleteRecord');
+		}
+		const auth = !!params.space || !ops.includes('getRecord');
+		if (!ops.length) states.set(scope, 'not-offered');
+		else if (auth && !account) states.set(scope, 'not-signed-in');
+		else {
+			states.set(scope, 'ready');
+			for (const op of ops) allowed.add(op);
+			if (auth) scopes.push(scope);
+			if (scope.startsWith('space:') && typeof params.space === 'string')
+				spaces[scope] = params.space;
+		}
+	}
+	return {
+		allowed,
+		context: {
+			author: { did: author, handle: 'handle.invalid' },
+			scopes,
+			spaces,
+			params: JSON.parse(JSON.stringify(params)),
+			describe: { scopes: Object.fromEntries(states), unauthenticated: 'not-offered' }
+		}
+	};
+}
+
+// Only small JSON records cross into app code. Reject binary values, cyclic graphs and non-data objects.
+function recordData(value: unknown): value is Data {
+	let remaining = 4096;
+	function valid(item: unknown, depth: number): boolean {
+		if (--remaining < 0 || depth > 16) return false;
+		if (Array.isArray(item)) return item.length <= 4096 && item.every((v) => valid(v, depth + 1));
+		if (object(item))
+			return Object.entries(item).every(([key, v]) => key !== '__proto__' && valid(v, depth + 1));
+		return (
+			item === null ||
+			typeof item === 'boolean' ||
+			typeof item === 'string' ||
+			Number.isSafeInteger(item)
+		);
+	}
+	return object(value) && valid(value, 0) && JSON.stringify(value).length <= 65536;
+}
+
+export function attachAtproto(
+	tile: Channel,
+	author: string,
+	initial: TileAtproto,
+	signal: AbortSignal,
+	confirm: Confirm,
+	failure: () => void,
+	canPrompt?: (event: ProtocolEvent) => boolean
+) {
+	if (signal.aborted || !validPolicy(initial, initial.network)) throw new Error('Invalid policy');
+	const declared = declarations(tile.manifest);
+	let policy = initial;
+	let grant = grants(policy, declared, author);
+	let generation = new AbortController();
+	let rev = 0;
+	let busy = false;
+	let prompts = 0;
+	const seen = new Set<string>();
+	const deadline = setTimeout(failure, 20000);
+	signal.addEventListener(
+		'abort',
+		() => {
+			clearTimeout(deadline);
+			generation.abort();
+		},
+		{ once: true }
+	);
+	function send(kind: string, payload: unknown) {
+		if (!signal.aborted) tile.sendProtocol('atproto', kind, payload);
+	}
+	function context() {
+		send('context', { ...grant.context, rev: ++rev });
+		clearTimeout(deadline);
+	}
+	tile.addEventListener(
+		'protocol',
+		async (event) => {
+			const { protocol, kind, payload } = event as ProtocolEvent;
+			if (signal.aborted || protocol !== 'atproto') return;
+			if (kind === 'ready') return context();
+			if (!object(payload) || (kind !== 'request' && kind !== 'access-request')) return;
+			const { id, op, args } = payload;
+			if (typeof id !== 'string' || !id || id.length > 128 || seen.has(id)) return;
+			const reply = (result: string, value?: unknown) => send('result', { id, result, value });
+			const available = seen.size < 64;
+			if (available) seen.add(id);
+			if (kind === 'access-request') return send('access-result', { id, result: 'not-offered' });
+			if (!rev || !available) return reply('not-offered');
+			if (
+				!only(payload, ['id', 'op', 'args']) ||
+				!object(args) ||
+				typeof op !== 'string' ||
+				!grant.allowed.has(op)
+			)
+				return reply('not-offered');
+			if (busy) return reply('failed');
+			busy = true;
+			const { read, write, account } = policy;
+			const timeout = AbortSignal.timeout(op === 'getRecord' ? 12000 : 120000);
+			const active = AbortSignal.any([generation.signal, timeout]);
+			const expired = Promise.withResolvers<never>();
+			const expire = () => expired.reject(timeout.reason);
+			timeout.addEventListener('abort', expire, { once: true });
+			try {
+				if (op === 'getRecord' && read) {
+					const uri = address(read.repo, read);
+					const parts =
+						only(args, ['space', 'repo', 'collection', 'rkey', 'cid']) &&
+						args.space === read.space &&
+						args.collection === read.collection &&
+						args.rkey === read.rkey &&
+						(args.repo === read.repo ||
+							(args.repo === 'author' && read.repo === author) ||
+							(read.space && (args.repo === undefined || args.repo === 'self')));
+					if (!parts && !(only(args, ['uri', 'cid']) && args.uri === uri))
+						return reply('not-declared');
+					const record = await Promise.race([read.get(active), expired.promise]);
+					active.throwIfAborted();
+					if (
+						record.uri !== uri ||
+						!record.cid ||
+						(args.cid !== undefined && record.cid !== args.cid) ||
+						!recordData(record.value) ||
+						record.value.$type !== read.collection
+					)
+						return reply('failed');
+					return reply('ready', { uri, cid: record.cid, value: record.value });
+				}
+				if (!account || !write || (op !== 'putRecord' && op !== 'deleteRecord'))
+					return reply('not-offered');
+				const { collection, rkey, space } = write;
+				if (
+					args.collection !== collection ||
+					args.rkey !== rkey ||
+					args.space !== space ||
+					!only(args, ['collection', 'rkey', 'space', ...(op === 'putRecord' ? ['record'] : [])])
+				)
+					return reply('not-declared');
+				const request: TileWrite = { op, collection, rkey, ...(space && { space }) };
+				if (op === 'putRecord') {
+					if (!recordData(args.record) || args.record.$type !== collection) return reply('invalid');
+					request.record = structuredClone(args.record);
+				}
+				if (canPrompt && !canPrompt(event as ProtocolEvent)) return reply('declined');
+				const text = write.describe(request);
+				if (typeof text !== 'string' || !text.trim()) return reply('invalid');
+				if (++prompts > 6) return reply('not-offered');
+				if (!(await Promise.race([confirm(text, account, space, active), expired.promise])))
+					return reply('declined');
+				active.throwIfAborted();
+				if (write.describe(request) !== text) return reply('invalid');
+				const result = await Promise.race([write.commit(request, active), expired.promise]);
+				// A successful commit may itself refresh params before its promise resolves.
+				// Account, Space or resource changes stop the entire channel instead.
+				signal.throwIfAborted();
+				timeout.throwIfAborted();
+				if (op === 'deleteRecord') return reply('ready');
+				if (
+					!result ||
+					result.uri !== address(account, write) ||
+					typeof result.cid !== 'string' ||
+					!result.cid
+				)
+					return reply('failed');
+				reply('ready', { uri: result.uri, cid: result.cid });
+			} catch {
+				reply('failed');
+			} finally {
+				timeout.removeEventListener('abort', expire);
+				busy = false;
+			}
+		},
+		{ signal }
+	);
+	return (next: TileAtproto) => {
+		if (signal.aborted) return;
+		if (
+			!validPolicy(next, initial.network) ||
+			next.account !== initial.account ||
+			next.params.space !== initial.params.space ||
+			next.params.record !== initial.params.record
+		)
+			return failure();
+		generation.abort();
+		generation = new AbortController();
+		policy = next;
+		grant = grants(next, declared, author);
+		if (rev) context();
+	};
+}
