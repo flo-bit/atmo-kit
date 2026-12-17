@@ -227,6 +227,8 @@ describe('tp-atproto', () => {
 			expect(t.last()).toEqual({ id: 'after-timeout', result: 'deferred' });
 			clock.mockReturnValue(6000);
 			ask('replace');
+			t.update(t.policy);
+			expect(prompt.mock.calls[1][0].aborted).toBe(false);
 			t.update({ ...t.policy });
 			await vi.waitFor(() => expect(t.last()).toEqual({ id: 'replace', result: 'deferred' }));
 			ask('after-replace');
@@ -241,6 +243,40 @@ describe('tp-atproto', () => {
 		} finally {
 			timer.mockRestore();
 		}
+	});
+	it('revokes a pending sign-in and refreshes grants when a policy mutates in place', async () => {
+		const prompt = vi.fn<(signal: AbortSignal) => Promise<never>>(() => new Promise(() => {}));
+		const signIn = { scope: repoScope, prompt };
+		const t = run({ access: 'context', account: undefined, signIn }, undefined, () => true);
+		t.send('ready');
+		t.send('access-request', { id: 'a1', scopes: [repoScope] });
+		signIn.scope = readScope;
+		t.update(t.policy);
+		expect(prompt.mock.calls[0][0].aborted).toBe(true);
+		expect(t.last()).toMatchObject({
+			rev: 2,
+			describe: { scopes: { [repoScope]: 'not-offered', [readScope]: 'not-signed-in' } }
+		});
+		t.send('access-request', { id: 'a2', scopes: [repoScope] });
+		expect(t.last().result).toBe('not-offered');
+		t.policy.params.record = 'different';
+		t.update(t.policy);
+		expect(t.failure).toHaveBeenCalledOnce();
+	});
+	it('tracks nested context, adapter and access changes on the same policy', async () => {
+		const counts = { going: 0 };
+		const t = run({ params: { counts } });
+		t.send('ready');
+		counts.going++;
+		t.update(t.policy);
+		expect(t.last()).toMatchObject({ rev: 2, params: { counts: { going: 1 } } });
+		t.policy.write!.describe = () => null;
+		t.update(t.policy);
+		expect(t.last().rev).toBe(3);
+		t.policy.access = 'context';
+		t.update(t.policy);
+		expect(t.last()).toMatchObject({ rev: 4, scopes: [] });
+		expect((await t.request('putRecord', put)).result).toBe('not-offered');
 	});
 	it('counts access requests toward the same 64 unique IDs as operations', async () => {
 		const t = run();

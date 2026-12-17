@@ -72,13 +72,14 @@ it('requires visible user activation for sign-in and aborts on hide before frame
 			load: vi.fn().mockResolvedValue({ tile, kit })
 		};
 		const prompt = vi.fn<(signal: AbortSignal) => Promise<never>>(() => new Promise(() => {}));
-		await render(TilePlayer, {
+		const props = {
 			pointer,
 			host,
 			support,
 			viewport: true,
 			atproto: { ...atproto, account: undefined, signIn: { scope, prompt } }
-		});
+		};
+		const { rerender } = await render(TilePlayer, props);
 		await expect.poll(() => frame.isConnected).toBe(true);
 		tile.dispatchEvent(new Event('load'));
 		tile.dispatchEvent(
@@ -102,6 +103,10 @@ it('requires visible user activation for sign-in and aborts on hide before frame
 		hidden.mockReturnValue(false);
 		ask('active');
 		expect(prompt).toHaveBeenCalledOnce();
+		const messages = tile.sendProtocol.mock.calls.length;
+		await rerender({ ...props, title: 'Updated title' });
+		expect(prompt.mock.calls[0][0].aborted).toBe(false);
+		expect(tile.sendProtocol).toHaveBeenCalledTimes(messages);
 		hidden.mockReturnValue(true);
 		document.dispatchEvent(new Event('visibilitychange'));
 		expect(prompt.mock.calls[0][0].aborted).toBe(true);

@@ -89,6 +89,35 @@ export function validPolicy(policy: TileAtproto, network?: TileNetwork) {
 	);
 }
 
+// Track reactive fields as well as object replacement. A new policy always revokes
+// pending approvals, even if its data happens to match the previous context.
+export function policyInputs(policy: TileAtproto): unknown[] {
+	const { params, read, write, signIn } = policy;
+	return [
+		policy,
+		policy.access,
+		policy.network,
+		policy.account,
+		params,
+		JSON.stringify(params),
+		signIn,
+		signIn?.scope,
+		signIn?.prompt,
+		read,
+		read?.repo,
+		read?.collection,
+		read?.rkey,
+		read?.space,
+		read?.get,
+		write,
+		write?.collection,
+		write?.rkey,
+		write?.space,
+		write?.describe,
+		write?.commit
+	];
+}
+
 function declarations(manifest: unknown): string[] {
 	const entry = object(manifest) && object(manifest.protocols) && manifest.protocols.atproto;
 	if (!object(entry)) throw new Error('Missing declaration');
@@ -205,7 +234,13 @@ export function attachAtproto(
 ) {
 	if (signal.aborted || !validPolicy(initial, initial.network)) throw new Error('Invalid policy');
 	const declared = declarations(tile.manifest);
+	const {
+		network,
+		account,
+		params: { space, record }
+	} = initial;
 	let policy = initial;
+	let inputs = policyInputs(initial);
 	let grant = grants(policy, declared, author);
 	let generation = new AbortController();
 	let rev = 0;
@@ -376,15 +411,18 @@ export function attachAtproto(
 		},
 		{ signal }
 	);
-	return (next: TileAtproto) => {
+	return (next: TileAtproto, tracked?: unknown[]) => {
 		if (signal.aborted) return;
 		if (
-			!validPolicy(next, initial.network) ||
-			next.account !== initial.account ||
-			next.params.space !== initial.params.space ||
-			next.params.record !== initial.params.record
+			!validPolicy(next, network) ||
+			next.account !== account ||
+			next.params.space !== space ||
+			next.params.record !== record
 		)
 			return failure();
+		const nextInputs = tracked ?? policyInputs(next);
+		if (inputs.every((value, i) => Object.is(value, nextInputs[i]))) return;
+		inputs = nextInputs;
 		generation.abort();
 		generation = new AbortController();
 		policy = next;

@@ -79,7 +79,7 @@
 
 <script lang="ts">
 	import { onDestroy, onMount, tick, untrack } from 'svelte';
-	import { attachAtproto, pinnedTile, validPolicy } from './atproto.js';
+	import { attachAtproto, pinnedTile, policyInputs, validPolicy } from './atproto.js';
 	import TileConfirmation from './TileConfirmation.svelte';
 	import { Blocks, EyeOff, Maximize2, Minimize2, Play, X } from '@sketchyicons/svelte';
 	import type { Tile, TileErrorEvent, TileLoadErrorEvent, StoppedEvent } from '@dasl/tile-loader';
@@ -207,7 +207,7 @@
 	let unwatchViewport: (() => void) | undefined;
 	// Keep the sign-in cooldown across frame replacements, including viewport resume.
 	const signInGate = { retryAt: 0 };
-	let updateContext: ((policy: TileAtproto) => void) | undefined;
+	let updateContext: ReturnType<typeof attachAtproto> | undefined;
 	const binding = () =>
 		JSON.stringify([
 			pointer.uri,
@@ -226,10 +226,11 @@
 		const identity = binding();
 		const currentHost = host;
 		const valid = !policy || validPolicy(policy, host.network);
+		const inputs = policy && valid ? policyInputs(policy) : undefined;
 		untrack(() => {
 			if (!runningHost) return;
 			if (runningHost !== currentHost || startedWith !== identity || !valid) void stop();
-			else if (policy) updateContext?.(policy);
+			else if (policy) updateContext?.(policy, inputs);
 		});
 	});
 	onMount(() => {
