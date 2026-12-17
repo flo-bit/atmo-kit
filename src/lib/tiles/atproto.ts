@@ -12,6 +12,7 @@ import { isTileDid, parseTilePointer, type TilePointer } from './pointer.js';
 
 export const TILE_ATPROTO_VERSION = 1;
 export const TILE_TRUSTED_EVENT_VERSION = 1;
+export const TILE_TRUSTED_PUBLISHER_VERSION = 1;
 const CALENDAR = 'community.lexicon.calendar.collection';
 const EVENT = 'community.lexicon.calendar.event';
 const RSVP = 'community.lexicon.calendar.rsvp';
@@ -58,8 +59,10 @@ export type TileAtproto = {
 	network: TileNetwork;
 	access: 'context' | 'read' | 'write';
 	params: Data;
-	/** Host-verified private event author. Trusts the pinned author's code, not network isolation. */
+	/** Host-verified private event author and Space authority. */
 	trustedEventAuthor?: string;
+	/** App-allowlisted publisher of the pinned private event tile. Defaults to trustedEventAuthor. */
+	trustedTilePublisher?: string;
 	/** Authenticated account, never sent as context.visitor. */
 	account?: string;
 	/** Signed-out context only. Open host UI, never grant access in this session. */
@@ -104,13 +107,21 @@ const recordCid = (cid: unknown) => isCid(cid) && cid.startsWith('bafyrei');
 
 // The host verifies the source record and selects presentation fields. Kit binds that
 // projection to one author, one single-event Space and at most one self-write slot.
-function trustedEvent(policy: TileAtproto, author?: string) {
-	const { params, write, signIn, account } = policy;
+function trustedEvent(policy: TileAtproto, publisher?: string) {
+	const {
+		params,
+		write,
+		signIn,
+		account,
+		trustedEventAuthor: author,
+		trustedTilePublisher = author
+	} = policy;
 	const { space, record, cid, value, rsvp, rsvpRkey } = params;
 	if (
 		policy.network !== 'standard' ||
 		!isTileDid(author) ||
-		policy.trustedEventAuthor !== author ||
+		!isTileDid(publisher) ||
+		trustedTilePublisher !== publisher ||
 		policy.read !== undefined ||
 		!isSpaceRef(space) ||
 		!only(params, ['space', 'record', 'cid', 'value', 'visibility', 'rsvp', 'rsvpRkey']) ||
@@ -163,7 +174,8 @@ export function validPolicy(policy: TileAtproto, network?: TileNetwork, author?:
 	)
 		return false;
 	if (policy.account !== undefined && !isDid(policy.account)) return false;
-	if (policy.trustedEventAuthor !== undefined) return trustedEvent(policy, author);
+	if (policy.trustedEventAuthor !== undefined || policy.trustedTilePublisher !== undefined)
+		return trustedEvent(policy, author);
 	if (
 		network !== 'none' &&
 		(params.visibility === 'private' ||
@@ -193,6 +205,7 @@ export function policyInputs(policy: TileAtproto): unknown[] {
 		policy.access,
 		policy.network,
 		policy.trustedEventAuthor,
+		policy.trustedTilePublisher,
 		policy.account,
 		params,
 		JSON.stringify(params),
@@ -330,11 +343,10 @@ export function attachAtproto(
 ) {
 	if (signal.aborted || !validPolicy(initial, initial.network, author))
 		throw new Error('Invalid policy');
-	const { trustedEventAuthor } = initial;
+	const { trustedEventAuthor, trustedTilePublisher } = initial;
 	if (trustedEventAuthor !== undefined) {
 		const loaded = parseTilePointer({ uri: tile.url, cid: tile.cid });
-		if (loaded?.did !== trustedEventAuthor || !recordCid(loaded.cid))
-			throw new Error('Invalid event tile');
+		if (loaded?.did !== author || !recordCid(loaded.cid)) throw new Error('Invalid event tile');
 	}
 	const declared = declarations(tile.manifest);
 	const {
@@ -532,6 +544,7 @@ export function attachAtproto(
 		if (
 			!validPolicy(next, network, author) ||
 			next.trustedEventAuthor !== trustedEventAuthor ||
+			next.trustedTilePublisher !== trustedTilePublisher ||
 			next.account !== account ||
 			next.params.space !== space ||
 			next.params.record !== record

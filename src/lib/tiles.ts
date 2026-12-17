@@ -4,6 +4,7 @@ export const TILE_WRITE_CONFIRMATION_VERSION = 1;
 export {
 	TILE_ATPROTO_VERSION,
 	TILE_TRUSTED_EVENT_VERSION,
+	TILE_TRUSTED_PUBLISHER_VERSION,
 	type TileAtproto,
 	type TileWrite,
 	type TileWriteDescription
