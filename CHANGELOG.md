@@ -1,5 +1,11 @@
 # @atmo-dev/kit
 
+## 0.55.1
+
+### Patch Changes
+
+- 5d1ccae: Let hosts offer a pinned tile one verified image from its context through `getBlob`, without granting record or Space reads.
+
 ## 0.55.0
 
 ### Minor Changes
