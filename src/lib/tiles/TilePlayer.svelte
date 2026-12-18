@@ -61,9 +61,11 @@
 		/**
 		 * The theme a running tile is told over tp-data (`{ theme }`), and again whenever it
 		 * changes. Read from the page where the tile runs unless given; what is given replaces
-		 * what is read. `false`: nothing is sent.
+		 * what is read. `false`: no theme is sent.
 		 */
 		theme?: Partial<TileTheme> | false;
+		/** One stable request per keyed player. Validate every untrusted tp-data payload in the app. */
+		dataRequest?: { payload: unknown; onPayload: (payload: unknown) => void };
 		/** Opt into tp-atproto for a pinned tile on a host with a matching network policy. */
 		atproto?: TileAtproto;
 		/** A pinned connected page, started on mount without a poster, player controls or sizing. */
@@ -82,7 +84,13 @@
 	import { attachAtproto, pinnedTile, policyInputs, validPolicy } from './atproto.js';
 	import TileConfirmation from './TileConfirmation.svelte';
 	import { Blocks, EyeOff, Maximize2, Minimize2, Play, X } from '@sketchyicons/svelte';
-	import type { Tile, TileErrorEvent, TileLoadErrorEvent, StoppedEvent } from '@dasl/tile-loader';
+	import type {
+		ProtocolEvent,
+		Tile,
+		TileErrorEvent,
+		TileLoadErrorEvent,
+		StoppedEvent
+	} from '@dasl/tile-loader';
 	import Icon from '../components/Icon.svelte';
 	import IconButton from '../components/IconButton.svelte';
 	import { action, focus, hoverRecess, line, muted, recess } from '../styles.js';
@@ -119,6 +127,7 @@
 		host = defaultTileHost(),
 		support = tileSupport(),
 		theme,
+		dataRequest,
 		atproto,
 		viewport = false,
 		autoplay = false,
@@ -222,6 +231,12 @@
 			atproto?.params.space,
 			atproto?.params.record
 		]);
+	// Never move a request to another frame or re-arm it on a second listen().
+	let request = untrack(() => dataRequest);
+	let requested = false;
+	$effect(() => {
+		if (dataRequest !== request) request = undefined;
+	});
 	let startedWith: string | undefined;
 	$effect(() => {
 		const policy = atproto;
@@ -521,6 +536,17 @@
 
 		// The page's theme, for a tile that listens for data (tp-data): sent once it is ready,
 		// and again when it changes. A tile that never listens is told nothing.
+		let sent = false;
+		const current = () =>
+			request &&
+			request === dataRequest &&
+			!signal.aborted &&
+			mine === attempt &&
+			owner === host &&
+			startedWith === binding();
+		const failRequest = () => {
+			if (current()) void stop(tileProblem(undefined));
+		};
 		let listening = false;
 		let told = '';
 		retheme = () => {
@@ -537,13 +563,29 @@
 		tile.addEventListener(
 			'protocol',
 			(event) => {
-				const { protocol, kind } = event as Event & { protocol?: string; kind?: string };
+				const { protocol, kind, payload } = event as ProtocolEvent;
 				if (viewport && protocol === 'atproto' && kind === 'ready') loading = false;
-				if (protocol !== 'data' || kind !== 'ready') return;
+				if (protocol !== 'data') return;
+				if (kind === 'payload' && sent && request && current()) {
+					try {
+						void Promise.resolve(request.onPayload(payload)).catch(failRequest);
+					} catch {
+						failRequest();
+					}
+				}
+				if (kind !== 'ready') return;
 				listening = true;
 				// Every `listen()` is answered, also one after the tile reloaded itself.
 				told = '';
 				retheme?.();
+				if (!request || requested || !current()) return;
+				requested = true;
+				try {
+					tile.sendProtocol('data', 'payload', request.payload);
+					sent = true;
+				} catch {
+					failRequest();
+				}
 			},
 			{ signal }
 		);
@@ -624,6 +666,7 @@
 	 */
 	function stop(message?: string, { refocus = true, unwind = true } = {}): Promise<void> {
 		const running = phase === 'running';
+		request = undefined;
 		unwatchViewport?.();
 		unwatchViewport = undefined;
 		attempt++;

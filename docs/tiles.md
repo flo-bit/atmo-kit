@@ -62,7 +62,8 @@ running frame.
 | `pin`                           | Refuse a tile whose record is not the one the pointer's CID names. Off: it runs, and its bar says "republished since posted"                      |
 | `host`                          | From `createTileHost`; `defaultTileHost()` unless given                                                                                           |
 | `support`                       | Override browser detection (`tileSupport()`), for tests                                                                                           |
-| `theme`                         | What a running tile is told of the page's theme (see "The theme"). Read from the page unless given; given keys win; `false` sends nothing         |
+| `theme`                         | What a running tile is told of the page's theme (see "The theme"). Read from the page unless given; given keys win; `false` sends no theme        |
+| `dataRequest`                   | One optional request on tp-data. See "Requesting data".                                                                                           |
 | `onplay`, `onstop`              | Called when a tile starts and when it stops, whatever stopped it                                                                                  |
 
 `createTileHost(options)`:
@@ -305,6 +306,25 @@ Let the visitor retry with a new click after the cooldown. Do not retry automati
 Kit never returns `granted` or runs OAuth. The app owns the return location and credentials.
 After sign-in, start a new authenticated player with the appropriate policy. Do not replay
 any action: writes still require a separate request and confirmation.
+
+## Requesting data
+
+`TILE_DATA_REQUEST_VERSION === 1` from `@atmo-dev/kit/tiles` indicates support. Pass
+`dataRequest={request}` with one **stable object** (`{ payload, onPayload }`) for the lifetime
+of a keyed player. Use a fresh key and request ID for each new request. Send only structured-cloneable
+values (not reactive proxies) that the tile may see. This does not grant any access to
+records or change the tile's network policy.
+
+Kit sends the payload on the first tp-data `ready`, after the optional theme. Repeated
+`ready` messages still get the theme, not a second request. `theme={false}` only suppresses
+the theme. Without `dataRequest`, the player ignores incoming data as before.
+
+`onPayload(value: unknown)` receives subsequent tp-data payloads from that frame, not the
+protocol event. Treat all of them as untrusted: check the response kind, request ID, fields
+and size, ignore duplicates, and set a deadline in the app. A tile may never listen or reply.
+Replacing the request or stopping the player cancels delivery. Guard your own asynchronous
+work against stale results too. Send failures or callback errors stop the current player
+through `onerror`; remount to retry.
 
 ## The theme
 
