@@ -307,6 +307,25 @@ Kit never returns `granted` or runs OAuth. The app owns the return location and 
 After sign-in, start a new authenticated player with the appropriate policy. Do not replay
 any action: writes still require a separate request and confirmation.
 
+## Unpublished invitation folders
+
+`await mountTilePreview(container, options)` from `@atmo-dev/kit/tiles` mounts a validated
+invitation folder in an inert DASL frame that fills the container. Supply the app's trusted
+`loadDomain`, `name`, `scopes`, and `files` with canonical local `url` (`/` for the HTML
+entry), MIME `type` and `Uint8Array` `bytes`. No pointer, publication or author is inferred.
+
+Use `atproto: { network: 'standard', access: 'context', params: { record, cid, value }, blob? }`.
+Project only display text, location, accent and the selected cover into the calendar event
+`value`. Never pass a raw record, account, guest state, credentials or other grants. For a
+private event include `params.space` and `atproto.trustedEventAuthor` to verify the **event**
+source only. The folder is untrusted and may have network access. Obtain explicit consent for
+that folder to receive this presentation and the original cover **before** mounting it.
+Only public previews accept `dataRequest`; validate the first reply as untrusted input.
+
+Handle both startup rejection and `onerror` with a static fallback. Pass an `AbortSignal` as
+`signal` and abort on replacement, access or context changes, navigation and unmount. Aborting
+or calling the returned disposer removes the frame, revokes callbacks and starts origin cleanup.
+
 ## Requesting data
 
 `TILE_DATA_REQUEST_VERSION === 1` from `@atmo-dev/kit/tiles` indicates support. Pass

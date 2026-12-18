@@ -12,6 +12,7 @@ export {
 	type TileWrite,
 	type TileWriteDescription
 } from './tiles/atproto.js';
+export { mountTilePreview, type TilePreviewOptions } from './tiles/preview.js';
 export type { TileNetwork } from './tiles/network.js';
 export {
 	DEFAULT_TILE_LOAD_DOMAIN,
