@@ -17,6 +17,9 @@ importers:
       '@atcute/bluesky-richtext-parser':
         specifier: ^2.1.3
         version: 2.1.3
+      '@atcute/cid':
+        specifier: ^2.5.0
+        version: 2.5.0
       '@atcute/lexicons':
         specifier: ^3.0.0
         version: 3.0.0
