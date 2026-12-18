@@ -1,6 +1,8 @@
 /** DASL web tiles (mini-apps) played inside a page. Apps own data, moderation and routes. */
 export * from './tiles-data.js';
 export const TILE_WRITE_CONFIRMATION_VERSION = 1;
+export const TILE_CONTEXT_BLOB_VERSION = 1;
+export type { TileContextBlob } from './tiles/context-blob.js';
 export {
 	TILE_ATPROTO_VERSION,
 	TILE_TRUSTED_EVENT_VERSION,

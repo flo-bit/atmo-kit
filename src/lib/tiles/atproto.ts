@@ -7,6 +7,7 @@ import {
 	parseSpaceRef
 } from '@atcute/lexicons/syntax';
 import type { ProtocolEvent, Tile } from '@dasl/tile-loader';
+import { contextBlob, verifiedImage, type TileContextBlob } from './context-blob.js';
 import type { TileNetwork } from './network.js';
 import { isTileDid, parseTilePointer, type TilePointer } from './pointer.js';
 
@@ -17,6 +18,8 @@ const CALENDAR = 'community.lexicon.calendar.collection';
 const EVENT = 'community.lexicon.calendar.event';
 const RSVP = 'community.lexicon.calendar.rsvp';
 const MAX_PROMPTS = 6;
+const MAX_IMAGE_LOADS = 8;
+const READ_TIMEOUT = 12000;
 const PROMPT_TIMEOUT = 120000;
 // Activation is a transient boolean, not a gesture ID. A dismissal can itself activate the page.
 const SIGN_IN_COOLDOWN = 6000;
@@ -59,6 +62,8 @@ export type TileAtproto = {
 	network: TileNetwork;
 	access: 'context' | 'read' | 'write';
 	params: Data;
+	/** Optional image referenced by params.value, independent of record and write access. */
+	blob?: TileContextBlob;
 	/** Host-verified private event author and Space authority. */
 	trustedEventAuthor?: string;
 	/** App-allowlisted publisher of the pinned private event tile. Defaults to trustedEventAuthor. */
@@ -199,7 +204,7 @@ export function validPolicy(policy: TileAtproto, network?: TileNetwork, author?:
 // Track reactive fields as well as object replacement. A new policy always revokes
 // pending approvals, even if its data happens to match the previous context.
 export function policyInputs(policy: TileAtproto): unknown[] {
-	const { params, read, write, signIn } = policy;
+	const { params, read, write, signIn, blob } = policy;
 	return [
 		policy,
 		policy.access,
@@ -209,6 +214,13 @@ export function policyInputs(policy: TileAtproto): unknown[] {
 		policy.account,
 		params,
 		JSON.stringify(params),
+		blob,
+		blob?.uri,
+		blob?.recordCid,
+		blob?.cid,
+		blob?.mimeType,
+		blob?.size,
+		blob?.get,
 		signIn,
 		signIn?.scope,
 		signIn?.prompt,
@@ -247,6 +259,8 @@ function address(repo: string, target: Target) {
 // Match a small, canonical subset, never a prefix, wildcard repo, or arbitrary query string.
 function grants(policy: TileAtproto, declared: string[], author: string) {
 	const { account, params, access, read, write } = policy;
+	const projection = JSON.parse(JSON.stringify(params));
+	const blob = contextBlob(policy.blob, projection, !!policy.trustedEventAuthor, declared, author);
 	const offer = policy.signIn;
 	const signIn =
 		access === 'context' &&
@@ -290,7 +304,8 @@ function grants(policy: TileAtproto, declared: string[], author: string) {
 		}
 		const auth = !!params.space || !ops.includes('getRecord');
 		if (scope === signIn?.scope) states.set(scope, 'not-signed-in');
-		else if (!ops.length) states.set(scope, 'not-offered');
+		// Presentation readiness only. Never authorize a record operation or bind a Space.
+		else if (!ops.length) states.set(scope, scope === blob?.scope ? 'ready' : 'not-offered');
 		else if (auth && !account) states.set(scope, 'not-signed-in');
 		else {
 			states.set(scope, 'ready');
@@ -302,12 +317,13 @@ function grants(policy: TileAtproto, declared: string[], author: string) {
 	}
 	return {
 		allowed,
+		blob: blob && states.get(blob.scope) === 'ready' ? blob : undefined,
 		signIn,
 		context: {
 			author: { did: author, handle: 'handle.invalid' },
 			scopes,
 			spaces,
-			params: JSON.parse(JSON.stringify(params)),
+			params: projection,
 			describe: { scopes: Object.fromEntries(states), unauthenticated: 'not-offered' }
 		}
 	};
@@ -361,6 +377,8 @@ export function attachAtproto(
 	let rev = 0;
 	let busy = false;
 	let prompts = 0;
+	let loadingBlob = false;
+	let blobAttempts = 0;
 	const seen = new Set<string>();
 	const deadline = setTimeout(failure, 20000);
 	signal.addEventListener(
@@ -382,7 +400,7 @@ export function attachAtproto(
 		'protocol',
 		async (event) => {
 			const { protocol, kind, payload } = event as ProtocolEvent;
-			if (signal.aborted || protocol !== 'atproto') return;
+			if (signal.aborted || generation.signal.aborted || protocol !== 'atproto') return;
 			if (kind === 'ready') return context();
 			if (!object(payload) || (kind !== 'request' && kind !== 'access-request')) return;
 			const { id, op, args } = payload;
@@ -444,13 +462,37 @@ export function attachAtproto(
 				!only(payload, ['id', 'op', 'args']) ||
 				!object(args) ||
 				typeof op !== 'string' ||
-				!grant.allowed.has(op)
+				(op !== 'getBlob' && !grant.allowed.has(op))
 			)
 				return reply('not-offered');
+			// An image load must not consume activation or block reads, writes or sign-in.
+			if (op === 'getBlob') {
+				const { blob } = grant;
+				if (!blob) return reply('not-offered');
+				if (!only(args, ['uri', 'cid']) || args.uri !== blob.uri || args.cid !== blob.cid)
+					return reply('not-declared');
+				if (loadingBlob || blobAttempts >= MAX_IMAGE_LOADS) return reply('failed');
+				loadingBlob = true;
+				blobAttempts++;
+				const active = AbortSignal.any([generation.signal, AbortSignal.timeout(READ_TIMEOUT)]);
+				const cancelled = Promise.withResolvers<never>();
+				const cancel = () => cancelled.reject(active.reason);
+				active.addEventListener('abort', cancel, { once: true });
+				try {
+					const image = await Promise.race([verifiedImage(blob, active), cancelled.promise]);
+					active.throwIfAborted();
+					return reply('ready', image);
+				} catch {
+					return reply('failed');
+				} finally {
+					active.removeEventListener('abort', cancel);
+					if (grant.blob === blob) loadingBlob = false;
+				}
+			}
 			if (busy) return reply('failed');
 			busy = true;
 			const { read, write, account } = policy;
-			const timeout = AbortSignal.timeout(op === 'getRecord' ? 12000 : PROMPT_TIMEOUT);
+			const timeout = AbortSignal.timeout(op === 'getRecord' ? READ_TIMEOUT : PROMPT_TIMEOUT);
 			const active = AbortSignal.any([generation.signal, timeout]);
 			const expired = Promise.withResolvers<never>();
 			const expire = () => expired.reject(timeout.reason);
@@ -548,13 +590,16 @@ export function attachAtproto(
 			next.account !== account ||
 			next.params.space !== space ||
 			next.params.record !== record
-		)
+		) {
+			generation.abort();
 			return failure();
+		}
 		const nextInputs = tracked ?? policyInputs(next);
 		if (inputs.every((value, i) => Object.is(value, nextInputs[i]))) return;
 		inputs = nextInputs;
 		generation.abort();
 		generation = new AbortController();
+		loadingBlob = false;
 		policy = next;
 		grant = grants(next, declared, author);
 		if (rev) context();

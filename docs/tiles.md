@@ -157,11 +157,12 @@ is a failure.
 Kit matches the scope strings below exactly, including parameter order. Reordered actions,
 extra parameters and equivalent encodings do not grant access.
 
-- `access: 'context'` sends params only. No operations are granted.
+- `access: 'context'` sends params only by default. All three modes may independently offer
+  [one presentation image](#offer-one-presentation-image).
 - `'read'` permits only `getRecord` for one configured `read: {repo, collection, rkey, get}`.
   The manifest must match `repo:app.example.note?action=read&repos=author&rkey=self` (or a
   literal DID instead of `author`). `get(signal)` returns `{uri,cid,value}`. Verify provenance,
-  version and visibility in the app. No listing, arbitrary XRPC or blob access.
+  version and visibility in the app. No listing, arbitrary XRPC or implied blob access.
 - `'write'` optionally allows the same read and requires `account` (authenticated DID) and
   `write: {collection, rkey, describe, commit}` for writes. Declare
   `repo:community.lexicon.calendar.rsvp?action=create&action=update&action=delete`. Both create
@@ -198,8 +199,51 @@ shows the DID. Kit calls `describe` again after confirmation and refuses if any 
 current authenticated account and appropriate grants on the server. Construct records there;
 do not forward arbitrary tile data. Return `{uri,cid}` for put or nothing for delete. Respect
 abort signals. Stopping cannot undo a write already submitted. Per run Kit accepts 64 unique
-IDs across requests and access requests, one operation at a time and six prompts total.
+IDs across requests and access requests, one operation plus one image load at a time and six prompts total.
 Declared permissions are not OAuth grants; the app must supply adapters only when authorized.
+
+### Offer one presentation image
+
+Check `TILE_CONTEXT_BLOB_VERSION === 1` from `@atmo-dev/kit/tiles`. Supply a `TileContextBlob`
+as `atproto.blob` only for an image you want this pinned tile to receive. For example, with
+`params.value.media` containing the selected `{ content }`:
+
+```ts
+const blob: TileContextBlob = {
+	uri: params.record,
+	recordCid: params.cid,
+	cid: content.ref.$link,
+	mimeType: content.mimeType,
+	size: content.size,
+	get: (signal) => loadVerifiedCover(signal)
+};
+```
+
+Declare `repo:community.lexicon.calendar.event?action=read` in `protocols.atproto.scopes`
+(substitute the projection's `$type` for another collection). For a public `at://` record,
+Kit also accepts the exact repo and key form above. A declaration is a ceiling, not a grant.
+Kit reports the matching declaration as `ready` in `describe.scopes` for the image, even
+signed out. It does not enable `getRecord`, add an OAuth scope or bind a Space. A `blob:`
+permission is for uploads, not downloads.
+
+For the [trusted private event](#trust-a-private-event-author-instead-of-requiring-network-isolation)
+only, this is a Kit presentation extension: the same collection declaration signals support
+for the host-supplied image. A public repo scope cannot grant private reads. The host must
+separately authorize sharing the exact image with the trusted publisher for this preview.
+This is not `read_self`, which only covers the visitor's own records. No other Space
+images are served. Assume the tile can disclose the entire original file including embedded
+metadata. Never put private download URLs, credentials or invitation data in the projection.
+
+The app verifies source, access and record version again in `get(signal)`, caps the download,
+and returns a `Blob` of the declared type. Kit checks the exact record URI, DAG-CBOR CID and
+`{ $type: 'blob', ref: { $link: cid }, mimeType, size }` within the serialized `params.value`
+(up to 16 levels deep). It checks size (1 byte to 5 MiB), raster type (JPEG, PNG, GIF, WebP or
+AVIF), browser decode and raw SHA-256 CID before replying. Replace the policy to revoke or
+refresh it. Loads time out after 12 seconds; at most eight start per frame.
+
+The tile calls `getBlob({ uri: params.record, cid: content.ref.$link })`. Use the returned
+`value` as a `Blob` only for `result: 'ready'` in the same context revision. Revoke object
+URLs on replacement and teardown. Keep fallback artwork for missing, denied or failed loads.
 
 ### Trust a private event author instead of requiring network isolation
 
@@ -224,12 +268,12 @@ Use `access: 'context'` and only these `params`:
 - `record`: `{space}/{did}/community.lexicon.calendar.event/{key}` and `cid`: the event record CID.
 - `value`: a host-selected projection with `$type: 'community.lexicon.calendar.event'`. If supplied,
   `visibility` on params or value must be `private`. Kit does not sanitize the projection. Never
-  include viewer or guest identities, invitation credentials, private assets or session data.
+  include viewer or guest identities, invitation credentials, private URLs or session data.
 - Optional `rsvpRkey` (the same key) and `rsvp` (`null` or `{rkey, status}` for that key with
   `going` or `interested`). Without `account`, omit `rsvp` or set it to `null`. For guest sign-in
   use the exact Space write scope shown above.
 
-No reads are allowed. For an authorized member, `access: 'write'` requires `account` and the
+No record reads are allowed. For an authorized member, `access: 'write'` requires `account` and the
 same Space and key on a `community.lexicon.calendar.rsvp` write adapter. A put must name the
 exact event URI and CID in `subject`. Keep the confirmation, validation and live server checks
 above, including current membership and ownership on cancellation. The adapter still returns

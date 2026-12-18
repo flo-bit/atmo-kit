@@ -34,13 +34,12 @@ test('the tiles data entry never pulls in Svelte, components or the loader', () 
 	assert.ok(visited.size >= 5);
 });
 
-test('the tiles entry advertises structured write confirmations to hosts', () => {
+test('the tiles entry advertises write confirmations and context images to hosts', () => {
 	const entry = import.meta.resolve('@atmo-dev/kit/tiles');
 	for (const url of [entry, entry.replace(/\.js$/, '.d.ts')]) {
-		assert.match(
-			readFileSync(new URL(url), 'utf8'),
-			/export (?:declare )?const TILE_WRITE_CONFIRMATION_VERSION = 1;/
-		);
+		const source = readFileSync(new URL(url), 'utf8');
+		assert.match(source, /export (?:declare )?const TILE_WRITE_CONFIRMATION_VERSION = 1;/);
+		assert.match(source, /export (?:declare )?const TILE_CONTEXT_BLOB_VERSION = 1;/);
 	}
 });
 
