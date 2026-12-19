@@ -48,7 +48,7 @@ export function contextBlob(
 	params: Data,
 	trustedEvent: boolean,
 	declared: string[],
-	author: string
+	author?: string
 ) {
 	if (!blob || typeof blob.get !== 'function') return;
 	const { uri, recordCid, cid, mimeType, size, get } = blob;

@@ -2,6 +2,9 @@
 export * from './tiles-data.js';
 export const TILE_WRITE_CONFIRMATION_VERSION = 1;
 export const TILE_CONTEXT_BLOB_VERSION = 1;
+export const TILE_DATA_REQUEST_VERSION = 1;
+/** TilePlayer notifies viewport hosts after the first connected startup. */
+export const TILE_VIEWPORT_READY_VERSION = 1;
 export type { TileContextBlob } from './tiles/context-blob.js';
 export {
 	TILE_ATPROTO_VERSION,
@@ -11,6 +14,7 @@ export {
 	type TileWrite,
 	type TileWriteDescription
 } from './tiles/atproto.js';
+export { mountTilePreview, type TilePreviewOptions } from './tiles/preview.js';
 export type { TileNetwork } from './tiles/network.js';
 export {
 	DEFAULT_TILE_LOAD_DOMAIN,

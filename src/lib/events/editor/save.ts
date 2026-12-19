@@ -100,8 +100,13 @@ export async function buildThumbnailMedia(args: {
 	existingMedia: Array<Record<string, unknown>>;
 	/** Null leaves the new image out and keeps the media as it was. */
 	uploadBlob: (blob: Blob) => Promise<Record<string, unknown> | null>;
+	/**
+	 * Set only when `thumbnailFile` is the default cover Kit drew for a new event without the
+	 * host asking. The new media entry then carries `atmoGenerated: 'default'`.
+	 */
+	atmoGenerated?: 'default';
 }): Promise<Array<Record<string, unknown>> | undefined> {
-	const { isNew, thumbnailChanged, thumbnailFile, existingMedia, uploadBlob } = args;
+	const { isNew, thumbnailChanged, thumbnailFile, existingMedia, uploadBlob, atmoGenerated } = args;
 
 	if (!isNew && !thumbnailChanged) {
 		return existingMedia.length > 0 ? existingMedia : undefined;
@@ -127,7 +132,8 @@ export async function buildThumbnailMedia(args: {
 			aspect_ratio: {
 				width: compressed.aspectRatio.width,
 				height: compressed.aspectRatio.height
-			}
+			},
+			...(atmoGenerated === 'default' ? { atmoGenerated } : {})
 		}
 	];
 }
@@ -291,6 +297,8 @@ export async function buildCoverMedia(
 	// An EventSaveError fails the save whatever the cover: the adapter refused it on purpose.
 	const optional = isNew && cover.kind === 'default';
 	return buildThumbnailMedia({
+		// Only that default is marked as Kit's own. A preset the host picked, even the same one, is not.
+		atmoGenerated: optional ? 'default' : undefined,
 		isNew,
 		thumbnailChanged: cover.kind !== 'existing',
 		thumbnailFile: file,

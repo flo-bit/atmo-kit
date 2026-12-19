@@ -62,7 +62,8 @@ running frame.
 | `pin`                           | Refuse a tile whose record is not the one the pointer's CID names. Off: it runs, and its bar says "republished since posted"                      |
 | `host`                          | From `createTileHost`; `defaultTileHost()` unless given                                                                                           |
 | `support`                       | Override browser detection (`tileSupport()`), for tests                                                                                           |
-| `theme`                         | What a running tile is told of the page's theme (see "The theme"). Read from the page unless given; given keys win; `false` sends nothing         |
+| `theme`                         | What a running tile is told of the page's theme (see "The theme"). Read from the page unless given; given keys win; `false` sends no theme        |
+| `dataRequest`                   | One optional request on tp-data. See "Requesting data".                                                                                           |
 | `onplay`, `onstop`              | Called when a tile starts and when it stops, whatever stopped it                                                                                  |
 
 `createTileHost(options)`:
@@ -75,6 +76,13 @@ running frame.
 | `closeAfterHidden` | 30000 ms         | How long one may run in a tab that is not shown, in Chromium (see below)       |
 | `startDeadline`    | 20000 ms         | How long a tile gets to start before it is reported as failed                  |
 | `scrollGuard`      | `'undo'`         | What is done about a tile that scrolls the page: `'undo'`, `'gate'` or `false` |
+
+Only with `network: 'standard'`, `atFetch?: typeof fetch` supplies a trusted transport for
+AT resolution, records and blobs. It does not affect the dock or memory previews. Kit passes
+`credentials: 'omit'`, `referrerPolicy: 'no-referrer'`, `redirect: 'error'` and the loader's abort
+signal on every request. Honor these options and validate any alternate asset destination
+independently. Never pass an authenticated fetch. The loader still checks
+record pins, blob CIDs and size limits.
 
 `host.stopAll()` stops every running tile: call it when the app navigates, so that nothing
 keeps running or sounding under the next screen. See "The history" below for what a
@@ -122,6 +130,11 @@ It starts on mount and fills the dynamic viewport without a poster, header, butt
 loading message, aspect ratio or browser fullscreen request. The frame owns scrolling. The app
 should render it without other page UI or a transformed ancestor, and provide a native fallback
 for failures. A write requires recent user activation and Kit's confirmation outside the tile.
+
+`onready?: () => void` fires once per `TilePlayer` viewport mount after the loader reports
+load and Kit sends the first tp-atproto context. It does not guarantee a paint or image load.
+Repeated handshakes and resumed frames do not fire it again. Check `TILE_VIEWPORT_READY_VERSION`
+(`1` from `@atmo-dev/kit/tiles`) when supporting older players.
 
 Hiding the tab dismisses any pending prompt. A hidden viewport can release its frame after the
 host timeout, immediately if still loading. Returning reloads the same pin with fresh context
@@ -305,6 +318,44 @@ Let the visitor retry with a new click after the cooldown. Do not retry automati
 Kit never returns `granted` or runs OAuth. The app owns the return location and credentials.
 After sign-in, start a new authenticated player with the appropriate policy. Do not replay
 any action: writes still require a separate request and confirmation.
+
+## Unpublished invitation folders
+
+`await mountTilePreview(container, options)` from `@atmo-dev/kit/tiles` mounts a validated
+invitation folder in an inert DASL frame that fills the container. Supply the app's trusted
+`loadDomain`, `name`, `scopes`, and `files` with canonical local `url` (`/` for the HTML
+entry), MIME `type` and `Uint8Array` `bytes`. No pointer, publication or author is inferred.
+
+Use `atproto: { network: 'standard', access: 'context', params: { record, cid, value }, blob? }`.
+Project only display text, location, accent and the selected cover into the calendar event
+`value`. Never pass a raw record, account, guest state, credentials or other grants. For a
+private event include `params.space` and `atproto.trustedEventAuthor` to verify the **event**
+source only. The folder is untrusted and may have network access. Obtain explicit consent for
+that folder to receive this presentation and the original cover **before** mounting it.
+Only public previews accept `dataRequest`; validate the first reply as untrusted input.
+
+Handle both startup rejection and `onerror` with a static fallback. Pass an `AbortSignal` as
+`signal` and abort on replacement, access or context changes, navigation and unmount. Aborting
+or calling the returned disposer removes the frame, revokes callbacks and starts origin cleanup.
+
+## Requesting data
+
+`TILE_DATA_REQUEST_VERSION === 1` from `@atmo-dev/kit/tiles` indicates support. Pass
+`dataRequest={request}` with one **stable object** (`{ payload, onPayload }`) for the lifetime
+of a keyed player. Use a fresh key and request ID for each new request. Send only structured-cloneable
+values (not reactive proxies) that the tile may see. This does not grant any access to
+records or change the tile's network policy.
+
+Kit sends the payload on the first tp-data `ready`, after the optional theme. Repeated
+`ready` messages still get the theme, not a second request. `theme={false}` only suppresses
+the theme. Without `dataRequest`, the player ignores incoming data as before.
+
+`onPayload(value: unknown)` receives subsequent tp-data payloads from that frame, not the
+protocol event. Treat all of them as untrusted: check the response kind, request ID, fields
+and size, ignore duplicates, and set a deadline in the app. A tile may never listen or reply.
+Replacing the request or stopping the player cancels delivery. Guard your own asynchronous
+work against stale results too. Send failures or callback errors stop the current player
+through `onerror`; remount to retry.
 
 ## The theme
 
@@ -532,7 +583,8 @@ compact card, a browser that cannot run tiles at all: the link as written, never
   loaded tile's address is that DID's. Do your moderation and profile lookup by `pointer.did`.
 - **The library's loader, unchanged.** `ATTileLoader` fetches the record and blobs from the
   author's PDS, checks every blob against its CID, and keeps its size limits (10 MiB a file,
-  25 MiB a tile), timeouts and no-redirect rule. There is no proxy.
+  25 MiB a tile), timeouts and no-redirect rule. By default there is no proxy. An app
+  supplying `atFetch` is responsible for transport safety as described above.
 - **Whose words are whose.** A post can point at someone else's tile under a title and
   picture of the poster's choosing. The card shows those as the post's, with "Runs a mini-app
   by @author" set apart beneath them, and its Play button is named "Play mini-app by @author".

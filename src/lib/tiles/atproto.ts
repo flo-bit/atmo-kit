@@ -1,5 +1,6 @@
 import {
 	isCid,
+	isCanonicalResourceUri,
 	isDid,
 	isNsid,
 	isRecordKey,
@@ -113,20 +114,17 @@ const recordCid = (cid: unknown) => isCid(cid) && cid.startsWith('bafyrei');
 // The host verifies the source record and selects presentation fields. Kit binds that
 // projection to one author, one single-event Space and at most one self-write slot.
 function trustedEvent(policy: TileAtproto, publisher?: string) {
-	const {
-		params,
-		write,
-		signIn,
-		account,
-		trustedEventAuthor: author,
-		trustedTilePublisher = author
-	} = policy;
+	const { trustedTilePublisher = policy.trustedEventAuthor } = policy;
+	return isTileDid(publisher) && trustedTilePublisher === publisher && validEventSource(policy);
+}
+
+// A folder has no publisher. Only the source of the event can be verified there.
+function validEventSource(policy: TileAtproto) {
+	const { params, write, signIn, account, trustedEventAuthor: author } = policy;
 	const { space, record, cid, value, rsvp, rsvpRkey } = params;
 	if (
 		policy.network !== 'standard' ||
 		!isTileDid(author) ||
-		!isTileDid(publisher) ||
-		trustedTilePublisher !== publisher ||
 		policy.read !== undefined ||
 		!isSpaceRef(space) ||
 		!only(params, ['space', 'record', 'cid', 'value', 'visibility', 'rsvp', 'rsvpRkey']) ||
@@ -257,7 +255,7 @@ function address(repo: string, target: Target) {
 }
 
 // Match a small, canonical subset, never a prefix, wildcard repo, or arbitrary query string.
-function grants(policy: TileAtproto, declared: string[], author: string) {
+function grants(policy: TileAtproto, declared: string[], author?: string) {
 	const { account, params, access, read, write } = policy;
 	const projection = JSON.parse(JSON.stringify(params));
 	const blob = contextBlob(policy.blob, projection, !!policy.trustedEventAuthor, declared, author);
@@ -320,7 +318,7 @@ function grants(policy: TileAtproto, declared: string[], author: string) {
 		blob: blob && states.get(blob.scope) === 'ready' ? blob : undefined,
 		signIn,
 		context: {
-			author: { did: author, handle: 'handle.invalid' },
+			...(author && { author: { did: author, handle: 'handle.invalid' } }),
 			scopes,
 			spaces,
 			params: projection,
@@ -355,15 +353,85 @@ export function attachAtproto(
 	confirm: Confirm,
 	failure: () => void,
 	canPrompt?: (event: ProtocolEvent, kind: 'write' | 'signIn') => boolean,
-	signInGate = { retryAt: 0 }
+	signInGate = { retryAt: 0 },
+	onHandshake?: () => void
 ) {
 	if (signal.aborted || !validPolicy(initial, initial.network, author))
 		throw new Error('Invalid policy');
-	const { trustedEventAuthor, trustedTilePublisher } = initial;
-	if (trustedEventAuthor !== undefined) {
+	if (initial.trustedEventAuthor !== undefined) {
 		const loaded = parseTilePointer({ uri: tile.url, cid: tile.cid });
 		if (loaded?.did !== author || !recordCid(loaded.cid)) throw new Error('Invalid event tile');
 	}
+	return connect(
+		tile,
+		author,
+		initial,
+		signal,
+		confirm,
+		failure,
+		canPrompt,
+		signInGate,
+		onHandshake
+	);
+}
+
+/** An immutable, unsigned event presentation. Never expose the policy updater. */
+export function attachPreviewContext(
+	tile: Channel,
+	policy: TileAtproto,
+	signal: AbortSignal,
+	failure: () => void,
+	requestingData: boolean
+) {
+	const { access, network, trustedEventAuthor, blob } = policy;
+	const params = JSON.parse(JSON.stringify(policy.params));
+	const initial: TileAtproto = { access, network, trustedEventAuthor, params, blob };
+	if (
+		signal.aborted ||
+		access !== 'context' ||
+		network !== 'standard' ||
+		!only(policy, ['access', 'network', 'params', 'trustedEventAuthor', 'blob']) ||
+		!object(params) ||
+		!only(params, ['record', 'cid', 'value', 'space']) ||
+		!recordCid(params.cid) ||
+		!object(params.value) ||
+		params.value.$type !== EVENT ||
+		!only(params.value, [
+			'$type',
+			'name',
+			'description',
+			'startsAt',
+			'endsAt',
+			'timezone',
+			'mode',
+			'status',
+			'locations',
+			'media',
+			'theme',
+			'rsvpExpected'
+		]) ||
+		(trustedEventAuthor !== undefined
+			? requestingData || !validEventSource(initial)
+			: !validPolicy(initial, 'standard') ||
+				!isCanonicalResourceUri(params.record) ||
+				params.record.split('/')[3] !== EVENT)
+	)
+		throw new Error('Invalid preview policy');
+	connect(tile, undefined, initial, signal, async () => false, failure);
+}
+
+function connect(
+	tile: Channel,
+	author: string | undefined,
+	initial: TileAtproto,
+	signal: AbortSignal,
+	confirm: Confirm,
+	failure: () => void,
+	canPrompt?: (event: ProtocolEvent, kind: 'write' | 'signIn') => boolean,
+	signInGate = { retryAt: 0 },
+	onHandshake?: () => void
+) {
+	const { trustedEventAuthor, trustedTilePublisher } = initial;
 	const declared = declarations(tile.manifest);
 	const {
 		network,
@@ -401,7 +469,10 @@ export function attachAtproto(
 		async (event) => {
 			const { protocol, kind, payload } = event as ProtocolEvent;
 			if (signal.aborted || generation.signal.aborted || protocol !== 'atproto') return;
-			if (kind === 'ready') return context();
+			if (kind === 'ready') {
+				context();
+				return onHandshake?.();
+			}
 			if (!object(payload) || (kind !== 'request' && kind !== 'access-request')) return;
 			const { id, op, args } = payload;
 			if (typeof id !== 'string' || !id || id.length > 128 || seen.has(id)) return;
