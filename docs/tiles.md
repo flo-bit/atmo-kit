@@ -77,6 +77,12 @@ running frame.
 | `startDeadline`    | 20000 ms         | How long a tile gets to start before it is reported as failed                  |
 | `scrollGuard`      | `'undo'`         | What is done about a tile that scrolls the page: `'undo'`, `'gate'` or `false` |
 
+Only with `network: 'standard'`, `atFetch?: typeof fetch` supplies a trusted transport for
+AT resolution, records and blobs. It does not affect the dock or memory previews. Preserve the
+abort signal and `redirect: 'error'`, omit credentials and referrers, and validate any alternate
+asset destination independently. Never pass an authenticated fetch. The loader still checks
+record pins, blob CIDs and size limits.
+
 `host.stopAll()` stops every running tile: call it when the app navigates, so that nothing
 keeps running or sounding under the next screen. See "The history" below for what a
 navigation leaves behind.
@@ -123,6 +129,11 @@ It starts on mount and fills the dynamic viewport without a poster, header, butt
 loading message, aspect ratio or browser fullscreen request. The frame owns scrolling. The app
 should render it without other page UI or a transformed ancestor, and provide a native fallback
 for failures. A write requires recent user activation and Kit's confirmation outside the tile.
+
+`onready?: () => void` fires once per `TilePlayer` viewport mount after the loader reports
+load and Kit sends the first tp-atproto context. It does not guarantee a paint or image load.
+Repeated handshakes and resumed frames do not fire it again. Check `TILE_VIEWPORT_READY_VERSION`
+(`1` from `@atmo-dev/kit/tiles`) when supporting older players.
 
 Hiding the tab dismisses any pending prompt. A hidden viewport can release its frame after the
 host timeout, immediately if still loading. Returning reloads the same pin with fresh context
@@ -571,7 +582,8 @@ compact card, a browser that cannot run tiles at all: the link as written, never
   loaded tile's address is that DID's. Do your moderation and profile lookup by `pointer.did`.
 - **The library's loader, unchanged.** `ATTileLoader` fetches the record and blobs from the
   author's PDS, checks every blob against its CID, and keeps its size limits (10 MiB a file,
-  25 MiB a tile), timeouts and no-redirect rule. There is no proxy.
+  25 MiB a tile), timeouts and no-redirect rule. By default there is no proxy. An app
+  supplying `atFetch` is responsible for transport safety as described above.
 - **Whose words are whose.** A post can point at someone else's tile under a title and
   picture of the poster's choosing. The card shows those as the post's, with "Runs a mini-app
   by @author" set apart beneath them, and its Play button is named "Play mini-app by @author".

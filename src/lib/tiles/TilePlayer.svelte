@@ -74,6 +74,8 @@
 		autoplay?: boolean;
 		onerror?: (message: string) => void;
 		onplay?: () => void;
+		/** Once per viewport mount after load and the first tp-atproto handshake, not a paint signal. */
+		onready?: () => void;
 		onstop?: () => void;
 		class?: string;
 	};
@@ -133,6 +135,7 @@
 		autoplay = false,
 		onerror,
 		onplay,
+		onready,
 		onstop,
 		class: className
 	}: TilePlayerProps = $props();
@@ -174,6 +177,7 @@
 	const uid = $props.id();
 	const key = {};
 	let attempt = 0;
+	let notifiedReady = false;
 	let end: (() => void) | undefined;
 	let retheme: (() => void) | undefined;
 	let relimit: ((restore?: boolean) => void) | undefined;
@@ -413,6 +417,26 @@
 			owner.closing(tile.close());
 		};
 		end = close;
+		// A hidden viewport still starting must release its frame and handshake deadline.
+		let loaded = false;
+		let connected = false;
+		const ready = () => {
+			if (!loaded || (viewport && !connected) || signal.aborted || mine !== attempt) return;
+			if (owner !== host || startedWith !== binding()) return;
+			loading = false;
+			if (viewport && !notifiedReady) {
+				notifiedReady = true;
+				onready?.();
+			}
+		};
+		tile.addEventListener(
+			'load',
+			() => {
+				loaded = true;
+				ready();
+			},
+			{ signal }
+		);
 		if (atproto) {
 			// Check again after settling and on remount, before attaching private context.
 			if (!pinnedTile(pointer, tile)) return void stop(tileProblem('record-changed'));
@@ -428,7 +452,11 @@
 					(!document.hidden &&
 						navigator.userActivation?.isActive === true &&
 						dock?.activated !== false),
-				signInGate
+				signInGate,
+				() => {
+					connected = true;
+					ready();
+				}
 			);
 		}
 		const frame = tile.renderContent(height, {
@@ -506,9 +534,6 @@
 					}
 		);
 
-		// A viewport is still starting until the protocol handshake. Hiding it before
-		// then must cancel the handshake deadline, even if the frame already loaded.
-		if (!viewport) tile.addEventListener('load', () => (loading = false), { signal });
 		tile.addEventListener(
 			'error',
 			(event) => {
@@ -564,7 +589,6 @@
 			'protocol',
 			(event) => {
 				const { protocol, kind, payload } = event as ProtocolEvent;
-				if (viewport && protocol === 'atproto' && kind === 'ready') loading = false;
 				if (protocol !== 'data') return;
 				if (kind === 'payload' && sent && request && current()) {
 					try {

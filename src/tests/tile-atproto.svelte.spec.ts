@@ -7,7 +7,7 @@ import TilePlayer from '../lib/tiles/TilePlayer.svelte';
 import { parseTilePointer } from '../lib/tiles/pointer.js';
 import { fakeHost } from './fake-tile-host.js';
 import type { TileAtproto } from '../lib/tiles/atproto.js';
-import type { TileHost } from '../lib/tiles/host.js';
+import { createTileHost, type TileHost } from '../lib/tiles/host.js';
 
 const account = 'did:plc:aaaaaaaaaaaaaaaaaaaaaaaa';
 const pointer = parseTilePointer({
@@ -17,6 +17,34 @@ const pointer = parseTilePointer({
 const target = { collection: 'app.example.answer', rkey: 'answer' };
 const atproto: TileAtproto = { network: 'standard', account, access: 'context', params: {} };
 const support = { supported: true, contained: true };
+
+it('uses the supplied AT transport only on an explicit standard host', async () => {
+	const missing = async () => new Response(null, { status: 404 });
+	const fallback = vi.spyOn(globalThis, 'fetch').mockImplementation(missing);
+	const atFetch = vi.fn<typeof fetch>(missing);
+	try {
+		for (const network of [undefined, 'none', 'standard'] as const) {
+			const host = createTileHost({
+				loadDomain: 'load.example.com',
+				network,
+				verifyIsolation: async () => true,
+				atFetch
+			});
+			await expect(host.load(pointer)).rejects.toMatchObject({ code: 'record-invalid' });
+			await expect(
+				host.load({ ...pointer, cid: 'bafyrei' + 'a'.repeat(52) })
+			).rejects.toMatchObject({ code: 'not-found' });
+			expect(atFetch).toHaveBeenCalledTimes(network === 'standard' ? 1 : 0);
+		}
+		expect(fallback).toHaveBeenCalledTimes(2);
+		expect(atFetch).toHaveBeenCalledWith(
+			`https://plc.directory/${account}`,
+			expect.objectContaining({ redirect: 'error' })
+		);
+	} finally {
+		fallback.mockRestore();
+	}
+});
 
 it('refuses autoplay without an explicit network policy or a pinned pointer', async () => {
 	const { host, calls } = fakeHost();
@@ -54,7 +82,7 @@ it('refuses a pinned pointer belonging to another DID before loading a trusted e
 	expect(calls.load).toBe(0);
 });
 
-it.each(['host', 'preset', 'wrong CID', 'wrong publisher'])(
+it.each(['host', 'preset', 'wrong CID', 'wrong publisher', 'revoked before ready'])(
 	'binds trusted event context to the pinned player: %s',
 	async (scenario) => {
 		const author = scenario === 'host' ? pointer.did : 'did:web:host.example';
@@ -85,6 +113,7 @@ it.each(['host', 'preset', 'wrong CID', 'wrong publisher'])(
 			support,
 			viewport: true,
 			onerror: vi.fn(),
+			onready: vi.fn(),
 			atproto: { ...atproto, trustedEventAuthor: author, trustedTilePublisher, params }
 		};
 		const { rerender } = await render(TilePlayer, props);
@@ -92,18 +121,29 @@ it.each(['host', 'preset', 'wrong CID', 'wrong publisher'])(
 			await expect.poll(() => props.onerror.mock.calls.length).toBe(1);
 			expect(frame.isConnected).toBe(false);
 			expect(tile.sendProtocol).not.toHaveBeenCalled();
+			expect(props.onready).not.toHaveBeenCalled();
 			return;
 		}
 		await expect.poll(() => frame.isConnected).toBe(true);
 		tile.dispatchEvent(new Event('load'));
+		if (scenario === 'revoked before ready') {
+			await rerender({ ...props, atproto: { ...props.atproto, trustedTilePublisher: undefined } });
+			await expect.poll(() => frame.isConnected).toBe(false);
+		}
 		tile.dispatchEvent(
 			Object.assign(new Event('protocol'), { protocol: 'atproto', kind: 'ready' })
 		);
+		if (scenario === 'revoked before ready') {
+			expect(props.onready).not.toHaveBeenCalled();
+			expect(tile.sendProtocol).not.toHaveBeenCalled();
+			return;
+		}
 		expect(tile.sendProtocol).toHaveBeenCalledWith(
 			'atproto',
 			'context',
 			expect.objectContaining({ params })
 		);
+		expect(props.onready).toHaveBeenCalledOnce();
 		const revoke =
 			scenario === 'host' ? { trustedEventAuthor: undefined } : { trustedTilePublisher: undefined };
 		await rerender({ ...props, atproto: { ...props.atproto, ...revoke } });
@@ -275,6 +315,7 @@ it('fills the viewport with only the frame and resumes a fresh session without r
 			host,
 			viewport: true,
 			support,
+			onready: vi.fn(),
 			onstop,
 			onerror,
 			onplay
@@ -298,7 +339,14 @@ it('fills the viewport with only the frame and resumes a fresh session without r
 			pick: false
 		});
 		first.tile.dispatchEvent(new Event('load'));
+		first.tile.dispatchEvent(
+			Object.assign(new Event('protocol'), { protocol: 'data', kind: 'ready' })
+		);
+		expect(props.onready).not.toHaveBeenCalled();
 		first.send('ready');
+		expect(props.onready).toHaveBeenCalledOnce();
+		first.send('ready');
+		expect(props.onready).toHaveBeenCalledOnce();
 		const request = { op: 'deleteRecord', args: target, id: 'first' };
 		first.send('request', { ...request, id: 'inactive' }, false);
 		expect(first.tile.sendProtocol).toHaveBeenCalledWith(
@@ -317,6 +365,8 @@ it('fills the viewport with only the frame and resumes a fresh session without r
 		await expect.poll(() => second.frame.isConnected).toBe(true);
 		expect(load).toHaveBeenLastCalledWith(pointer, { pinned: true });
 		second.send('ready');
+		second.tile.dispatchEvent(new Event('load'));
+		expect(props.onready).toHaveBeenCalledOnce();
 		expect(second.tile.sendProtocol).toHaveBeenCalledWith(
 			'atproto',
 			'context',

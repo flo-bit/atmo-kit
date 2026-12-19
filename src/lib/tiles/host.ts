@@ -15,6 +15,8 @@ export type TileHostOptions = {
 	loadDomain?: string;
 	/** Opt into a network policy for every load. Requires an explicit trusted loadDomain. */
 	network?: TileNetwork;
+	/** Trusted transport for AT resolution, records and blobs only on explicit `standard` hosts. */
+	atFetch?: typeof fetch;
 	/** Required for `none`: check independent network enforcement for this runtime and its frames. */
 	verifyIsolation?: (origin: string) => Promise<boolean>;
 	/** How many tiles run at once on the page. 2 unless given. */
@@ -102,7 +104,7 @@ export class TileHostError extends Error {
 
 export function createTileHost(options: TileHostOptions = {}): TileHost {
 	const loadDomain = options.loadDomain || DEFAULT_TILE_LOAD_DOMAIN;
-	const { network, verifyIsolation, loadDomain: trustedDomain } = options;
+	const { network, atFetch, verifyIsolation, loadDomain: trustedDomain } = options;
 	const runs = new TileRuns<object>(options.maxRunning ?? 2);
 	const stops = new Map<object, (unwind: boolean) => Promise<void> | void>();
 	let booting: Promise<{ mothership: TileMothership; kit: TileToolkit }> | undefined;
@@ -123,8 +125,10 @@ export function createTileHost(options: TileHostOptions = {}): TileHost {
 				startDeadline: options.startDeadline ?? 20_000
 			});
 			mothership.init();
-			// The library's loader as it is: CID checks, size limits, timeouts, no redirects.
-			mothership.addLoader(new at.ATTileLoader());
+			// Only replace transport. The AT loader still checks destinations, CIDs and budgets.
+			mothership.addLoader(
+				new at.ATTileLoader(network === 'standard' && atFetch ? { fetch: atFetch } : undefined)
+			);
 			return {
 				mothership,
 				kit: {

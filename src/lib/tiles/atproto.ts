@@ -353,7 +353,8 @@ export function attachAtproto(
 	confirm: Confirm,
 	failure: () => void,
 	canPrompt?: (event: ProtocolEvent, kind: 'write' | 'signIn') => boolean,
-	signInGate = { retryAt: 0 }
+	signInGate = { retryAt: 0 },
+	onHandshake?: () => void
 ) {
 	if (signal.aborted || !validPolicy(initial, initial.network, author))
 		throw new Error('Invalid policy');
@@ -361,7 +362,17 @@ export function attachAtproto(
 		const loaded = parseTilePointer({ uri: tile.url, cid: tile.cid });
 		if (loaded?.did !== author || !recordCid(loaded.cid)) throw new Error('Invalid event tile');
 	}
-	return connect(tile, author, initial, signal, confirm, failure, canPrompt, signInGate);
+	return connect(
+		tile,
+		author,
+		initial,
+		signal,
+		confirm,
+		failure,
+		canPrompt,
+		signInGate,
+		onHandshake
+	);
 }
 
 /** An immutable, unsigned event presentation. Never expose the policy updater. */
@@ -417,7 +428,8 @@ function connect(
 	confirm: Confirm,
 	failure: () => void,
 	canPrompt?: (event: ProtocolEvent, kind: 'write' | 'signIn') => boolean,
-	signInGate = { retryAt: 0 }
+	signInGate = { retryAt: 0 },
+	onHandshake?: () => void
 ) {
 	const { trustedEventAuthor, trustedTilePublisher } = initial;
 	const declared = declarations(tile.manifest);
@@ -457,7 +469,10 @@ function connect(
 		async (event) => {
 			const { protocol, kind, payload } = event as ProtocolEvent;
 			if (signal.aborted || generation.signal.aborted || protocol !== 'atproto') return;
-			if (kind === 'ready') return context();
+			if (kind === 'ready') {
+				context();
+				return onHandshake?.();
+			}
 			if (!object(payload) || (kind !== 'request' && kind !== 'access-request')) return;
 			const { id, op, args } = payload;
 			if (typeof id !== 'string' || !id || id.length > 128 || seen.has(id)) return;
