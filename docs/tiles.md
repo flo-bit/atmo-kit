@@ -78,9 +78,10 @@ running frame.
 | `scrollGuard`      | `'undo'`         | What is done about a tile that scrolls the page: `'undo'`, `'gate'` or `false` |
 
 Only with `network: 'standard'`, `atFetch?: typeof fetch` supplies a trusted transport for
-AT resolution, records and blobs. It does not affect the dock or memory previews. Preserve the
-abort signal and `redirect: 'error'`, omit credentials and referrers, and validate any alternate
-asset destination independently. Never pass an authenticated fetch. The loader still checks
+AT resolution, records and blobs. It does not affect the dock or memory previews. Kit passes
+`credentials: 'omit'`, `referrerPolicy: 'no-referrer'`, `redirect: 'error'` and the loader's abort
+signal on every request. Honor these options and validate any alternate asset destination
+independently. Never pass an authenticated fetch. The loader still checks
 record pins, blob CIDs and size limits.
 
 `host.stopAll()` stops every running tile: call it when the app navigates, so that nothing

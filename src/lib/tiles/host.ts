@@ -126,9 +126,17 @@ export function createTileHost(options: TileHostOptions = {}): TileHost {
 			});
 			mothership.init();
 			// Only replace transport. The AT loader still checks destinations, CIDs and budgets.
-			mothership.addLoader(
-				new at.ATTileLoader(network === 'standard' && atFetch ? { fetch: atFetch } : undefined)
-			);
+			const transport: typeof fetch | undefined =
+				network === 'standard' && atFetch
+					? (input, init) =>
+							atFetch(input, {
+								...init,
+								credentials: 'omit',
+								referrerPolicy: 'no-referrer',
+								redirect: 'error'
+							})
+					: undefined;
+			mothership.addLoader(new at.ATTileLoader({ fetch: transport }));
 			return {
 				mothership,
 				kit: {

@@ -39,7 +39,12 @@ it('uses the supplied AT transport only on an explicit standard host', async () 
 		expect(fallback).toHaveBeenCalledTimes(2);
 		expect(atFetch).toHaveBeenCalledWith(
 			`https://plc.directory/${account}`,
-			expect.objectContaining({ redirect: 'error' })
+			expect.objectContaining({
+				credentials: 'omit',
+				referrerPolicy: 'no-referrer',
+				redirect: 'error',
+				signal: expect.any(AbortSignal)
+			})
 		);
 	} finally {
 		fallback.mockRestore();
