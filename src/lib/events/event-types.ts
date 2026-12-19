@@ -46,6 +46,11 @@ export type EventData = EventLexiconMain & {
 			$type: 'blob';
 			ref: { $link: string };
 		};
+		/**
+		 * `'default'` on the cover the editor drew for a new event without the host choosing one.
+		 * Absent on every image the host uploaded or picked. `'default'` is the only value written.
+		 */
+		atmoGenerated?: string;
 		[key: string]: unknown;
 	}>;
 	facets?: Array<{
