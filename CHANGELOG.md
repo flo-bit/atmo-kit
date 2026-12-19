@@ -1,5 +1,14 @@
 # @atmo-dev/kit
 
+## 0.56.0
+
+### Minor Changes
+
+- 448f893: Mark the default cover the event editor draws for a new event with `atmoGenerated: 'default'` on its `media` entry. Uploaded images and presets the host picks stay unmarked.
+- 448f893: Add an optional `dataRequest` to `TilePlayer` for sending one tp-data payload on readiness and receiving untrusted replies from that frame. Export `TILE_DATA_REQUEST_VERSION` from `@atmo-dev/kit/tiles`.
+- 448f893: Export `mountTilePreview` from `@atmo-dev/kit/tiles` for isolated, read-only previews of unpublished invitation folders.
+- 448f893: Add `atFetch` for standard tile hosts and `TilePlayer`'s `onready` callback for connected viewports. Export `TILE_VIEWPORT_READY_VERSION` from `@atmo-dev/kit/tiles`.
+
 ## 0.55.1
 
 ### Patch Changes
