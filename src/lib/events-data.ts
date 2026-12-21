@@ -23,6 +23,7 @@ export * from './events/conference.js';
 export * from './events/linked-records.js';
 export * from './events/date-format.js';
 export * from './events/theme.js';
+export { eventCoverDesigns, type EventCoverDesign } from './events/thumbnails/designs.js';
 export {
 	getEventThumbnail,
 	getEventExternalImage,

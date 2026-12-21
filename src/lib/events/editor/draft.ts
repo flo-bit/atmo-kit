@@ -8,7 +8,7 @@
 import { parseDateTime } from '@internationalized/date';
 import type { FlatEventRecord } from '../contrail.js';
 import type { EventTheme } from '../theme.js';
-import { designs } from '../thumbnails/designs.js';
+import { isCoverDesign } from '../thumbnails/designs.js';
 import type { EventLocation, EventMode, Visibility } from './types.js';
 import { changedFields, copyValues, endAfterStart, type EventFormValues } from './values.js';
 
@@ -154,7 +154,7 @@ export function applyDraftPatch(
 	let readd = false;
 	if (cover?.kind === 'file') readd = true;
 	else if (cover?.kind === 'preset') {
-		if (designs[cover.preset]) values.cover = { kind: 'preset', preset: cover.preset };
+		if (isCoverDesign(cover.preset)) values.cover = { kind: 'preset', preset: cover.preset };
 	} else if (cover?.kind === 'existing') {
 		// Only an event that has a cover can keep it.
 	} else if (cover) values.cover = { kind: cover.kind };

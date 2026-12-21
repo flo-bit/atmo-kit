@@ -13,6 +13,7 @@
 	import ThemeBackground from './ThemeBackground.svelte';
 	import type { EventTheme } from './theme.js';
 
+	import { hashSeed } from './thumbnails/designs.js';
 	import ThumbnailSection from './editor/ThumbnailSection.svelte';
 	import LocationSection from './editor/LocationSection.svelte';
 	import LinksSection from './editor/LinksSection.svelte';
@@ -834,7 +835,7 @@
 	{thumbnailDateStr}
 	thumbnailFile={form.values.cover.kind === 'file' ? form.values.cover.file : null}
 	thumbnailChanged={isNew || form.changed.includes('cover')}
-	selectedPreset={coverPreset(form.values.cover)}
+	selectedPreset={coverPreset(form.values.cover, hashSeed(rkey))}
 	{adapter}
 	{viewer}
 	accent={form.values.theme.accentColor}

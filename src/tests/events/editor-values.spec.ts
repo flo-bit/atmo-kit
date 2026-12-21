@@ -536,7 +536,8 @@ describe('which fields changed', () => {
 		const file = new File(['x'], 'a.png');
 		// The default preset picked by hand draws the same image, but it is the host's choice now:
 		// it fails the save when it does not upload, and a restored form has to know that.
-		expect(coverPreset(fresh.cover)).toBe('plain');
+		expect(coverPreset(fresh.cover, 0)).toBe('modular');
+		expect(coverPreset(fresh.cover, 3)).toBe('plain');
 		expect(cover({ kind: 'preset', preset: 'plain' })).toEqual(['cover']);
 		expect(cover({ kind: 'default' })).toEqual([]);
 		expect(cover({ kind: 'preset', preset: 'gradient' })).toEqual(['cover']);

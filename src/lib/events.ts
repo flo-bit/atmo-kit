@@ -1,6 +1,7 @@
 /** Shared event UI. Apps own sessions, transport, routes and persistence. */
 export * from './events-data.js';
 export { default as EventView } from './events/EventView.svelte';
+export { default as EventCoverArt } from './events/thumbnails/EventCoverArt.svelte';
 export { default as EventEditor } from './events/EventEditor.svelte';
 export { default as EventCard } from './events/EventCard.svelte';
 export { default as EventRsvp } from './events/EventRsvp.svelte';

@@ -1,9 +1,9 @@
 <script lang="ts">
 	import { Image, Upload, X } from '@sketchyicons/svelte';
 	import { Button, Icon, Modal, InsetImage } from '../../index.js';
-	import Avatar from 'svelte-boring-avatars';
 	import ThumbnailPresets from '../ThumbnailPresets.svelte';
-	import { designs, hashSeed, resolveAccentColor } from '../thumbnails/designs.js';
+	import EventCoverArt from '../thumbnails/EventCoverArt.svelte';
+	import { hashSeed } from '../thumbnails/designs.js';
 	import { coverPreset, type EventCover } from './values.js';
 
 	let {
@@ -27,12 +27,11 @@
 	} = $props();
 
 	let fileInput: HTMLInputElement | undefined = $state();
-	let presetPreviewCanvas: HTMLCanvasElement | undefined = $state();
 	let showModal = $state(false);
 	let isDragOver = $state(false);
 
 	const seed = $derived(hashSeed(rkey));
-	let selectedPreset = $derived(coverPreset(cover));
+	let selectedPreset = $derived(coverPreset(cover, seed));
 
 	// A picked image shows from an object URL, which is let go once another cover takes its place
 	// or the editor closes.
@@ -90,25 +89,6 @@
 		onchange({ kind: 'none' });
 		if (fileInput) fileInput.value = '';
 	}
-
-	// Render preset preview canvas whenever the selection, name, date, or accent changes.
-	$effect(() => {
-		if (selectedPreset && presetPreviewCanvas && designs[selectedPreset]) {
-			const ctx = presetPreviewCanvas.getContext('2d');
-			if (!ctx) return;
-			presetPreviewCanvas.width = 800;
-			presetPreviewCanvas.height = 800;
-			designs[selectedPreset](
-				ctx,
-				800,
-				800,
-				name || 'Event',
-				dateStr,
-				seed,
-				resolveAccentColor(accent)
-			);
-		}
-	});
 </script>
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
@@ -128,23 +108,23 @@
 	<div class="group relative">
 		{#if thumbnailPreview}
 			<InsetImage src={thumbnailPreview} alt="Thumbnail preview" class="w-full rounded-panel" />
-		{:else if selectedPreset && designs[selectedPreset]}
+		{:else if selectedPreset}
 			<div
 				class="aspect-square w-full overflow-hidden rounded-2xl border border-base-200 dark:border-base-800"
 			>
-				<canvas bind:this={presetPreviewCanvas} class="h-full w-full"></canvas>
+				<EventCoverArt
+					design={selectedPreset}
+					{seed}
+					name={name.trim() || 'Event'}
+					date={dateStr}
+					{accent}
+				/>
 			</div>
 		{:else}
 			<div
-				class="aspect-square w-full overflow-hidden rounded-2xl bg-base-100 dark:bg-base-900 [&>svg]:h-full [&>svg]:w-full"
+				class="grid aspect-square w-full place-items-center rounded-2xl bg-base-100 text-base-400 dark:bg-base-900"
 			>
-				<Avatar
-					size={400}
-					name={rkey}
-					variant="marble"
-					colors={['#92A1C6', '#146A7C', '#F0AB3D', '#C271B4', '#C20D90']}
-					square
-				/>
+				<Icon img={Image} size={32} />
 			</div>
 		{/if}
 		<button
@@ -182,13 +162,11 @@
 			{dateStr}
 			{accent}
 			{seed}
-			bind:selected={
-				() => selectedPreset,
-				(preset) => {
-					if (preset) onchange({ kind: 'preset', preset });
-				}
-			}
-			onselect={() => (showModal = false)}
+			selected={selectedPreset}
+			onselect={(preset) => {
+				onchange({ kind: 'preset', preset });
+				showModal = false;
+			}}
 		/>
 	</div>
 </Modal>

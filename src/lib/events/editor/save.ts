@@ -3,7 +3,7 @@ import type { Token } from '@atcute/bluesky-richtext-parser';
 import { detectTokens } from '../../richtext/detect.js';
 import type { Facet } from '../../index.js';
 import { datetimeLocalToISO } from '../date-format.js';
-import { designs, hashSeed, resolveAccentColor } from '../thumbnails/designs.js';
+import { hashSeed, isCoverDesign } from '../thumbnails/designs.js';
 import type { FlatEventRecord } from '../contrail.js';
 import type { EventTheme } from '../theme.js';
 import type { EventLocation, EventMode, Visibility } from './types.js';
@@ -72,22 +72,41 @@ export async function renderPresetThumbnail(args: {
 	dateStr: string;
 	accent?: string;
 }): Promise<File | null> {
-	const drawer = designs[args.design];
-	if (!drawer) return null;
+	if (!isCoverDesign(args.design)) return null;
+	// Keep the record builders importable in Node. Only a browser exporting
+	// a preset needs Svelte's client renderer and the actual preview component.
+	const { mount, unmount } = await import('svelte');
+	const { default: EventCoverArt } = await import('../thumbnails/EventCoverArt.svelte');
+	const target = document.createElement('div');
+	const instance = mount(EventCoverArt, {
+		target,
+		props: {
+			design: args.design,
+			seed: args.seed,
+			name: args.name.trim() || 'Event',
+			date: args.dateStr,
+			accent: args.accent
+		}
+	});
+	const svg = target.querySelector('svg')!;
+	svg.setAttribute('width', '800');
+	svg.setAttribute('height', '800');
+	const source = new XMLSerializer().serializeToString(svg);
+	await unmount(instance);
+	const image = new Image();
+	const url = URL.createObjectURL(new Blob([source], { type: 'image/svg+xml' }));
+	try {
+		image.src = url;
+		await image.decode();
+	} finally {
+		URL.revokeObjectURL(url);
+	}
 	const canvas = document.createElement('canvas');
 	canvas.width = 800;
 	canvas.height = 800;
 	const ctx = canvas.getContext('2d');
 	if (!ctx) return null;
-	drawer(
-		ctx,
-		800,
-		800,
-		args.name.trim() || 'Event',
-		args.dateStr,
-		args.seed,
-		resolveAccentColor(args.accent)
-	);
+	ctx.drawImage(image, 0, 0);
 	const blob = await new Promise<Blob | null>((r) => canvas.toBlob(r, 'image/png'));
 	if (!blob) return null;
 	return new File([blob], 'thumbnail.png', { type: 'image/png' });
@@ -279,18 +298,24 @@ export async function buildCoverMedia(
 ): Promise<Array<Record<string, unknown>> | undefined> {
 	const { cover } = values;
 	const isNew = context.eventData === null;
-	const preset = coverPreset(cover);
+	const seed = hashSeed(context.rkey);
+	const preset = coverPreset(cover, seed);
 	const file = preset
 		? await renderPresetThumbnail({
 				design: preset,
-				seed: hashSeed(context.rkey),
+				seed,
 				name: values.name,
 				dateStr: coverDate(values.startsAt),
 				accent: values.theme.accentColor
+			}).catch((error) => {
+				if (!isNew || cover.kind !== 'default') throw error;
+				console.warn('Generated cover not rendered; saving the event without it:', error);
+				return null;
 			})
 		: cover.kind === 'file'
 			? cover.file
 			: null;
+	if (cover.kind === 'preset' && !file) throw new Error('Could not render the selected cover.');
 	// The default cover a new event gets without asking isn't worth losing the event over, so
 	// if it doesn't upload the event is saved without it. A cover the host chose, a preset as
 	// much as an image, fails the save instead, so it is never left out without their knowing.
