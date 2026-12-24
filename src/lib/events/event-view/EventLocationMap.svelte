@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { Badge } from '../../index.js';
-	import Map from '../Map.svelte';
+	import { loadMap } from './load-map.js';
 	import type { GeoLocation } from './locations.js';
 	import { supportsWebGL2 } from './webgl.js';
 
@@ -17,6 +17,18 @@
 		mounted = true;
 	});
 	let canShowMap = $derived(mounted && !!geoLocation && supportsWebGL2());
+
+	// Fetched only once a map can be shown. Its place is held meanwhile, and given back if
+	// the map cannot be fetched.
+	let LocationMap: Awaited<ReturnType<typeof loadMap>>['default'] | undefined = $state.raw();
+	let mapUnavailable = $state(false);
+	$effect(() => {
+		if (!canShowMap || LocationMap || mapUnavailable) return;
+		loadMap().then(
+			(module) => (LocationMap = module.default),
+			() => (mapUnavailable = true)
+		);
+	});
 
 	async function copyCoords() {
 		if (!geoLocation) return;
@@ -51,10 +63,12 @@
 		</div>
 		<!-- The map needs WebGL2, which some browsers and devices lack. Without it the address and
 		     the map links below still stand. The boundary is for a map that fails all the same. -->
-		{#if canShowMap}
+		{#if canShowMap && !mapUnavailable}
 			<svelte:boundary onerror={() => {}}>
 				<div class="h-64 w-full overflow-hidden rounded-xl">
-					<Map lat={geoLocation.lat} lng={geoLocation.lng} />
+					{#if LocationMap}
+						<LocationMap lat={geoLocation.lat} lng={geoLocation.lng} />
+					{/if}
 				</div>
 				{#snippet failed()}{/snippet}
 			</svelte:boundary>

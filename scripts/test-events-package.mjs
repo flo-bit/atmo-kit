@@ -70,6 +70,36 @@ test('event cards and event link embeds load without the map or players', () => 
 	assert.ok([...visited].some((href) => href.endsWith('/event-view/EventLinkEmbed.svelte')));
 });
 
+test('the full event view fetches the map only on demand', () => {
+	// Static imports only: what an app's bundler puts on every page that shows an event.
+	const visited = new Set();
+	function visit(url) {
+		if (visited.has(url.href) || url.pathname.includes('/vendor/')) return;
+		visited.add(url.href);
+		const source = readFileSync(url, 'utf8');
+		for (const match of source.matchAll(/(?:from\s*|import\s*)['"]([^'"]+)['"]/g)) {
+			const specifier = match[1];
+			assert.doesNotMatch(
+				specifier,
+				/^(?:maplibre-gl|svelte-maplibre-gl)(?:\/|$)|\/Map\.svelte$/,
+				`${url.pathname} imports ${specifier}`
+			);
+			if (specifier.startsWith('.') && /\.(?:js|svelte)$/.test(specifier)) {
+				visit(new URL(specifier, url));
+			}
+		}
+	}
+	visit(new URL('../dist/events.js', import.meta.url));
+	assert.ok([...visited].some((href) => href.endsWith('/events/EventView.svelte')));
+	assert.ok([...visited].some((href) => href.endsWith('/event-view/EventLocationMap.svelte')));
+	assert.ok([...visited].some((href) => href.endsWith('/event-view/load-map.js')));
+
+	const dist = (path) => readFileSync(new URL(`../dist/events/${path}`, import.meta.url), 'utf8');
+	assert.match(dist('event-view/load-map.js'), /import\(\s*['"]\.\.\/Map\.svelte['"]\s*\)/);
+	// The map itself still brings MapLibre, so the check above would catch it.
+	assert.match(dist('Map.svelte'), /from\s*['"]maplibre-gl['"]/);
+});
+
 test('packaged event descriptions use escaped rich text, not the legacy HTML path', () => {
 	const view = readFileSync(new URL('../dist/events/EventView.svelte', import.meta.url), 'utf8');
 	assert.match(view, /<RichText\b/);

@@ -213,10 +213,15 @@ describe('the event page, for an event that is not public', () => {
 	it('names the record it shows in the calendar file', async () => {
 		watchRequests();
 		const files: Blob[] = [];
+		// Only the calendar file is kept from the browser: confetti from the test before may
+		// still be starting its worker from an object URL.
+		const createObjectURL = URL.createObjectURL.bind(URL);
 		const spies = [
 			vi.spyOn(URL, 'createObjectURL').mockImplementation((file) => {
 				files.push(file as Blob);
-				return '#calendar';
+				return (file as Blob).type.startsWith('text/calendar')
+					? '#calendar'
+					: createObjectURL(file);
 			}),
 			vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {}),
 			vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
