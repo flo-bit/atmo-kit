@@ -100,6 +100,49 @@ test('the full event view fetches the map only on demand', () => {
 	assert.match(dist('Map.svelte'), /from\s*['"]maplibre-gl['"]/);
 });
 
+test('the event view fetches the post editor only on demand', () => {
+	// Follows static imports as a bundler keeps them: from the main entry, only the names used.
+	const main = new URL('../dist/index.js', import.meta.url);
+	const mainExports = new Map(
+		[
+			...readFileSync(main, 'utf8').matchAll(/export \{ default as (\w+) \} from ['"]([^'"]+)['"]/g)
+		].map(([, name, path]) => [name, path])
+	);
+	const visited = new Set();
+	function visit(url) {
+		if (visited.has(url.href) || url.pathname.includes('/vendor/')) return;
+		visited.add(url.href);
+		const source = readFileSync(url, 'utf8');
+		for (const [statement, names, specifier] of source.matchAll(
+			/import\s+(?!type\b)([^;'"]*?)\s*from\s*['"]([^'"]+)['"]/g
+		)) {
+			assert.doesNotMatch(
+				specifier,
+				/^@tiptap\/|RichTextEditor|InlineEditor|\/PostToBlueskyModal\.svelte$/,
+				`${url.pathname}: ${statement}`
+			);
+			if (!specifier.startsWith('.')) continue;
+			const target = new URL(/\.\w+$/.test(specifier) ? specifier : `${specifier}.js`, url);
+			if (target.href !== main.href) visit(target);
+			else
+				for (const name of names.match(/\w+/g))
+					if (mainExports.has(name)) visit(new URL(mainExports.get(name), main));
+		}
+	}
+	visit(new URL('../dist/events/EventView.svelte', import.meta.url));
+	assert.ok([...visited].some((href) => href.endsWith('/events/load-post-modal.js')));
+	assert.ok([...visited].some((href) => href.endsWith('/components/Modal.svelte')));
+
+	const dist = (path) => readFileSync(new URL(`../dist/${path}`, import.meta.url), 'utf8');
+	assert.match(
+		dist('events/load-post-modal.js'),
+		/import\(\s*['"]\.\/PostToBlueskyModal\.svelte['"]\s*\)/
+	);
+	// The names above still lead to the editor, so the check would catch them.
+	assert.match(mainExports.get('InlineEditor') ?? '', /InlineEditor\.svelte$/);
+	assert.match(dist('components/RichTextEditor.svelte'), /from\s*['"]@tiptap\/core['"]/);
+});
+
 test('packaged event descriptions use escaped rich text, not the legacy HTML path', () => {
 	const view = readFileSync(new URL('../dist/events/EventView.svelte', import.meta.url), 'utf8');
 	assert.match(view, /<RichText\b/);

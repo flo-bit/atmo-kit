@@ -1,6 +1,7 @@
 <script lang="ts">
+	import { tick } from 'svelte';
 	import { Modal, Button, Avatar, LinkCard } from '../index.js';
-	import PostToBlueskyModal from './PostToBlueskyModal.svelte';
+	import { loadPostModal } from './load-post-modal.js';
 	import type { EditorAdapter, EditorViewer } from './editor/adapter.js';
 
 	let {
@@ -78,8 +79,44 @@
 		`https://bsky.app/intent/compose?text=${encodeURIComponent(shareText || url)}`
 	);
 
-	function handleBlueskyClick() {
-		if (canPostDirectly) showPostModal = true;
+	let PostModal: Awaited<ReturnType<typeof loadPostModal>>['default'] | undefined = $state.raw();
+	/** The button was pressed before the post editor arrived. */
+	let opening = $state(false);
+	let openFailed = $state(false);
+
+	async function fetchPostModal() {
+		PostModal ??= (await loadPostModal()).default;
+	}
+
+	// Asked for as sharing opens, so that the button usually finds it ready. A failure is only
+	// told, and the fetch tried again, once the button is pressed. Safari remembers a failed
+	// import until the page is reloaded, so the message offers Bluesky's own page instead.
+	$effect(() => {
+		if (open && canPostDirectly) {
+			fetchPostModal().catch(() => {});
+			return;
+		}
+		opening = false;
+		openFailed = false;
+	});
+
+	async function handleBlueskyClick() {
+		if (!canPostDirectly || opening) return;
+		if (!PostModal) {
+			opening = true;
+			openFailed = false;
+			try {
+				await fetchPostModal();
+			} catch {
+				openFailed = opening;
+			}
+			await tick();
+			// Sharing may have been closed, or the permission taken back, in the meantime.
+			if (!opening) return;
+			opening = false;
+			if (openFailed) return;
+		}
+		showPostModal = true;
 	}
 
 	function handlePostedFromInner(ref: { uri: string; cid: string; showComments: boolean }) {
@@ -138,8 +175,14 @@
 				</Button>
 			{/if}
 			{#if canPostDirectly}
-				<Button bind:ref={blueskyButton} class="flex-1" onclick={handleBlueskyClick}>
-					Share to Bluesky
+				<!-- Not disabled while it opens, which would drop the keyboard focus. -->
+				<Button
+					bind:ref={blueskyButton}
+					class="flex-1"
+					aria-busy={opening}
+					onclick={handleBlueskyClick}
+				>
+					{opening ? 'Opening…' : 'Share to Bluesky'}
 				</Button>
 			{:else}
 				<Button
@@ -153,11 +196,19 @@
 				</Button>
 			{/if}
 		</div>
+		{#if openFailed}
+			<p role="alert" class="mt-3 text-sm text-red-600 dark:text-red-400">
+				Could not load the post editor. You can
+				<a href={blueskyIntentUrl} target="_blank" rel="noopener" class="underline"
+					>post on Bluesky</a
+				> instead.
+			</p>
+		{/if}
 	</div>
 </Modal>
 
-{#if canPostDirectly && eventDid && eventRkey && eventName}
-	<PostToBlueskyModal
+{#if PostModal && canPostDirectly && eventDid && eventRkey && eventName}
+	<PostModal
 		bind:open={showPostModal}
 		{canSetEventComments}
 		{eventDid}

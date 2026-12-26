@@ -142,6 +142,8 @@ pnpm add maplibre-gl@^6.16.0 svelte-maplibre-gl@^2.2.1
 
 `EventView` fetches the map code only when it shows a map: for an event with coordinates, in a browser with WebGL2. The address and the map links never wait for it, and stay if it cannot be fetched.
 
+The editor for posting to Bluesky is fetched when the share dialog opens for a viewer with `canPostToBluesky`, so people who only read an event never download it. If it cannot be fetched, the dialog says so and offers Bluesky's own compose page.
+
 Import `theme.css` as shown in [Installation](../README.md#installation); it scans the packaged event components too, so no separate Tailwind source path is needed. Event exports are intentionally absent from the main Kit entry.
 
 Links inside the event components follow the host's routes. Set `urls` on the adapter for an app whose pages live elsewhere; anything left out keeps the RSVP app's default:
