@@ -142,6 +142,10 @@ pnpm add maplibre-gl@^6.16.0 svelte-maplibre-gl@^2.2.1
 
 `EventView` fetches the map code only when it shows a map: for an event with coordinates, in a browser with WebGL2. The address and the map links never wait for it, and stay if it cannot be fetched.
 
+The editor for posting to Bluesky is fetched when the share dialog opens for a viewer with `canPostToBluesky`, so people who only read an event never download it. If it cannot be fetched, the dialog says so and offers Bluesky's own compose page. A post written there has only the text and its link: the event card is not attached, and a host's post is not linked as the event's comments.
+
+The editor is not requested while the browser reports being offline, even if a copy is in the HTTP cache or was used earlier on another event. Once the open dialog has it, it opens offline too. Pressing the button again once online opens it. When a request fails while the browser reports being online (a 503, or a connection that drops unnoticed), WebKit (Safari) keeps failing for that tab: in tests a reload did not help, a new tab did.
+
 Import `theme.css` as shown in [Installation](../README.md#installation); it scans the packaged event components too, so no separate Tailwind source path is needed. Event exports are intentionally absent from the main Kit entry.
 
 Links inside the event components follow the host's routes. Set `urls` on the adapter for an app whose pages live elsewhere; anything left out keeps the RSVP app's default:
