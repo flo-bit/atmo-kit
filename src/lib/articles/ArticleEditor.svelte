@@ -174,8 +174,7 @@
 	});
 	const focusBody = () => {
 		// The text, not its front matter.
-		if (body) editor?.focusText();
-		else host?.querySelector<HTMLElement>('[role="textbox"], [role="combobox"]')?.focus();
+		editor?.focusText();
 	};
 	function focusEnd(field: HTMLTextAreaElement | undefined) {
 		field?.focus();
@@ -227,6 +226,7 @@
 	// A pasted file brings its title along; the editor gets the text.
 	let forwarding = false;
 	function pasted(event: ClipboardEvent) {
+		if (!body) return;
 		const data = event.clipboardData;
 		const target = event.target instanceof Element ? event.target : null;
 		const source = data?.getData('text/plain');
