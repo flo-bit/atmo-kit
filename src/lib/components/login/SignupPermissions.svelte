@@ -40,7 +40,14 @@
 	}
 </script>
 
-<Modal bind:open title="Requested permissions" dismissible={!busy}>
+<Modal
+	bind:open
+	title="Requested permissions"
+	description={permissions.some((permission) => !permission.required)
+		? 'You can uncheck optional permissions.'
+		: undefined}
+	dismissible={!busy}
+>
 	<div class="space-y-5">
 		<PermissionFields {permissions} bind:choices disabled={busy} />
 		{#if error}<p role="alert" class="text-sm">{error}</p>{/if}

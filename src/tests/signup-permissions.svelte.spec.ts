@@ -23,6 +23,39 @@ const permissions: readonly LoginPermission[] = [
 ];
 
 describe('app-owned signup permissions', () => {
+	it('identifies optional access even when it starts checked', async () => {
+		render(SignupPermissions, {
+			open: true,
+			permissions: [
+				...permissions,
+				{
+					id: 'photos',
+					label: 'Upload photos (optional)',
+					description: 'Attach photos to events.',
+					scopes: ['demo:photos'],
+					defaultSelected: false
+				}
+			],
+			signup: vi.fn()
+		});
+		await expect
+			.element(page.getByRole('dialog'))
+			.toHaveAccessibleDescription('You can uncheck optional permissions.');
+		const posting = page.getByRole('checkbox', { name: 'Post to Bluesky (optional)', exact: true });
+		await expect.element(posting).toBeChecked();
+		await expect.element(posting).toHaveAccessibleDescription('Share events.');
+		await expect
+			.element(page.getByRole('checkbox', { name: 'Upload photos (optional)', exact: true }))
+			.not.toBeChecked();
+		await page.getByText('Post to Bluesky (optional)', { exact: true }).click();
+		await expect.element(posting).not.toBeChecked();
+	});
+
+	it('omits opt-out instructions when every permission is required', async () => {
+		render(SignupPermissions, { open: true, permissions: [permissions[0]], signup: vi.fn() });
+		await expect.element(page.getByRole('dialog')).not.toHaveTextContent('optional');
+	});
+
 	it('forwards the default permission choices to the app callback', async () => {
 		const signup = vi.fn(() => false);
 		render(SignupPermissions, { open: true, permissions, signup });
