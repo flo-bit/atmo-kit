@@ -39,7 +39,8 @@
 				{ value: profile.postsCount, label: 'posts' }
 			].filter((metric) => metric.value !== undefined)
 	);
-	let name = $derived(profile.displayName || profile.handle || profile.did);
+	let handle = $derived(profile.handle?.trim());
+	let name = $derived(profile.displayName?.trim() || handle || profile.did);
 	let href = $derived(socialProfileUrl(profile.did, socialClient));
 	let clientLabel = $derived(socialClientInfo(socialClient).label);
 	let failedBanner = $state<string>();
@@ -94,11 +95,11 @@
 		<div
 			class="mt-1 flex flex-wrap items-baseline gap-x-3 gap-y-1 text-sm text-base-600 dark:text-base-400"
 		>
-			{#if profile.handle}<a
+			{#if handle}<a
 					{href}
 					target="_blank"
 					rel="noopener noreferrer"
-					class="min-w-0 wrap-anywhere hover:underline"><bdi>@{profile.handle}</bdi></a
+					class="min-w-0 wrap-anywhere hover:underline"><bdi>@{handle}</bdi></a
 				>{/if}
 			{#if pronouns}<span aria-label="Pronouns"><bdi>{pronouns}</bdi></span>{/if}
 		</div>
