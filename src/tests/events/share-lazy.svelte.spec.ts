@@ -149,3 +149,45 @@ it('tells about a failed fetch only when asked to post, and tries again', async 
 	await expect.element(text).toHaveTextContent('Join us!');
 	await expect.element(page.getByText('Could not load the post editor.')).not.toBeInTheDocument();
 });
+
+it.each([
+	['after', true],
+	['without', false]
+])(
+	'asks for nothing while offline and opens once online, %s a press offline',
+	async (_name, pressOffline) => {
+		const onLine = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+		vi.mocked(loadPostModal).mockResolvedValue(real);
+		render(ShareModal, { ...props, adapter: createAdapter() });
+		await expect.element(share).toHaveFocus();
+		await settled();
+		if (pressOffline) {
+			await share.click();
+			await expect
+				.element(page.getByRole('alert'))
+				.toHaveTextContent('Could not load the post editor.');
+			await expect.element(share).toHaveFocus();
+		}
+		// Safari would remember a failed import, so none may have been started.
+		expect(loadPostModal).not.toHaveBeenCalled();
+
+		onLine.mockReturnValue(true);
+		await share.click();
+		await expect.element(post).toBeVisible();
+		await expect.element(text).toHaveTextContent('Join us!');
+		await expect.element(page.getByText('Could not load the post editor.')).not.toBeInTheDocument();
+		expect(loadPostModal).toHaveBeenCalledTimes(1);
+	}
+);
+
+it('opens the editor offline when it is already here', async () => {
+	const onLine = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(true);
+	vi.mocked(loadPostModal).mockResolvedValue(real);
+	render(ShareModal, { ...props, adapter: createAdapter() });
+	await expect.poll(() => vi.mocked(loadPostModal).mock.calls.length).toBe(1);
+	await settled();
+	onLine.mockReturnValue(false);
+	await share.click();
+	await expect.element(post).toBeVisible();
+	expect(loadPostModal).toHaveBeenCalledTimes(1);
+});

@@ -85,12 +85,17 @@
 	let openFailed = $state(false);
 
 	async function fetchPostModal() {
-		PostModal ??= (await loadPostModal()).default;
+		if (PostModal) return;
+		// WebKit remembers a failed import, so none is started while known to be offline: the
+		// button then works once the connection is back.
+		if (!navigator.onLine) throw new Error('Offline');
+		PostModal = (await loadPostModal()).default;
 	}
 
 	// Asked for as sharing opens, so that the button usually finds it ready. A failure is only
-	// told, and the fetch tried again, once the button is pressed. Safari remembers a failed
-	// import until the page is reloaded, so the message offers Bluesky's own page instead.
+	// told, and the fetch tried again, once the button is pressed. An import that failed while
+	// the browser said it was online keeps failing in WebKit, so the message offers Bluesky's
+	// own page. That is only a way to post: it has no event card and links no comments.
 	$effect(() => {
 		if (open && canPostDirectly) {
 			fetchPostModal().catch(() => {});
