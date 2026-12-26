@@ -1,5 +1,12 @@
 # @atmo-dev/kit
 
+## 0.56.1
+
+### Patch Changes
+
+- 759d203: `EventView` fetches MapLibre only when it shows a map: for an event with coordinates, in a browser with WebGL2. Other event pages no longer download it.
+- ed24112: `EventView` fetches the Bluesky post editor only when the share dialog opens for someone who can post. Event pages no longer download it for readers.
+
 ## 0.56.0
 
 ### Minor Changes
