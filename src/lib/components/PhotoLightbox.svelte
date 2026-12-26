@@ -229,7 +229,9 @@
 			if (!image) return void (start = undefined);
 			// No click from the drag, which would close the viewer on its own.
 			if (event.cancelable) event.preventDefault();
-			const away = event.type === 'touchend' && (last.y - start.y > 100 || speed(moves, 'y') > 0.5);
+			// A stationary finger sends no moves. Don't reuse a flick's speed after a pause.
+			const flick = event.timeStamp - last.t < 100 && speed(moves, 'y') > 0.5;
+			const away = event.type === 'touchend' && (last.y - start.y > 100 || flick);
 			if (!away) return restore(true);
 			if (reducedMotion()) return void (open = false);
 			const across = last.x - start.x;

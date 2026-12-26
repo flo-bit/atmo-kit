@@ -135,6 +135,44 @@ for (const motion of ['reduce', 'no-preference'] as const)
 		await expect(thumbnail).toBeFocused();
 	});
 
+test('holding a short pull cancels the flick, but releasing immediately still dismisses', async ({
+	page
+}) => {
+	await page.emulateMedia({ reducedMotion: 'reduce' });
+	await openPage(page, '/examples');
+	await page.getByRole('button', { name: /View photo 1/ }).tap();
+	const dialog = page.getByRole('dialog');
+	const image = dialog.getByRole('img', { name: 'A quiet coastline', exact: true });
+	await expect(image).toBeVisible();
+	const rest = (await image.boundingBox())!;
+	const { cdp } = await touch(page);
+	// Use event timestamps so the flick speed is independent of runner load.
+	async function pull(hold: number) {
+		const start = Date.now() / 1000 - 1 - hold;
+		await cdp.send('Input.dispatchTouchEvent', {
+			type: 'touchStart',
+			touchPoints: [{ x: 195, y: 400 }],
+			timestamp: start
+		});
+		await cdp.send('Input.dispatchTouchEvent', {
+			type: 'touchMove',
+			touchPoints: [{ x: 195, y: 472 }],
+			timestamp: start + 0.04
+		});
+		await expect.poll(async () => (await image.boundingBox())!.y).toBeGreaterThan(rest.y + 50);
+		await cdp.send('Input.dispatchTouchEvent', {
+			type: 'touchEnd',
+			touchPoints: [],
+			timestamp: start + 0.05 + hold
+		});
+	}
+	await pull(0.5);
+	await expect(dialog).toBeVisible();
+	await expect.poll(async () => (await image.boundingBox())!.y).toBe(rest.y);
+	await pull(0);
+	await expect(dialog).not.toBeVisible();
+});
+
 test('pulling the page down from its top refreshes it once', async ({ page }) => {
 	await openPage(page, '/components/PullToRefresh');
 	const frame = page.frameLocator('iframe');
