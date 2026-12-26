@@ -2,6 +2,7 @@ import { page, userEvent } from 'vitest/browser';
 import { expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import PopoverFixture from './PopoverFixture.svelte';
+import ModalFocusFixture from './ModalFocusFixture.svelte';
 import Modal from '../lib/components/Modal.svelte';
 import { observeTheme, readTheme } from '../lib/theme.js';
 import '../routes/layout.css';
@@ -46,6 +47,24 @@ it('observes scoped palettes without snapshotting mode or watching browser prefe
 		origin.remove();
 		matchMedia.mockRestore();
 	}
+});
+
+it('falls back when modal autofocus fails and restores focus through nested dialogs', async () => {
+	render(ModalFocusFixture);
+	const trigger = page.getByRole('button', { name: 'Edit profile' });
+	(trigger.element() as HTMLButtonElement).focus();
+	await userEvent.keyboard('{Enter}');
+	const close = page.getByRole('button', { name: 'Close dialog' });
+	await expect.element(close).toHaveFocus();
+	await userEvent.keyboard('{Tab}');
+	const change = page.getByRole('button', { name: 'Change email' });
+	await expect.element(change).toHaveFocus();
+	await userEvent.keyboard('{Enter}');
+	await expect.element(page.getByRole('textbox', { name: 'New email' })).toHaveFocus();
+	await userEvent.keyboard('{Escape}');
+	await expect.element(change).toHaveFocus();
+	await close.click();
+	await expect.element(trigger).toHaveFocus();
 });
 
 it('does not permit dismissing a busy modal through its close button or Escape', async () => {
