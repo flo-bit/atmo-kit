@@ -8,6 +8,7 @@
 		EventAttendees,
 		EventCard,
 		EventComments,
+		EventCoverArt,
 		EventEditor,
 		EventRsvp,
 		EventView,
@@ -55,6 +56,10 @@
 <div class={['w-full', !['EventView', 'EventEditor'].includes(name) && 'space-y-5']}>
 	{#if name === 'EventCard'}
 		<EventCard {event} />
+	{:else if name === 'EventCoverArt'}
+		<div class="mx-auto aspect-square max-w-sm">
+			<EventCoverArt seed={event.uri} design="swiss" name={event.name} />
+		</div>
 	{:else if name === 'EventView'}
 		<EventView data={eventData} {adapter} viewer={currentViewer} pageUrl={new URL(page.url.href)} />
 	{:else if name === 'EventEditor'}

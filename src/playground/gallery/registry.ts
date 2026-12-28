@@ -101,6 +101,7 @@ export const demoGroups: DemoGroup[] = [
 	{
 		names: [
 			'EventCard',
+			'EventCoverArt',
 			'EventView',
 			'EventEditor',
 			'EventRsvp',

@@ -168,6 +168,7 @@ Types and non-UI helpers are available separately from `@atmo-dev/kit/events-dat
 | Component             | Purpose                                                 |
 | --------------------- | ------------------------------------------------------- |
 | `EventCard`           | Compact event previews                                  |
+| `EventCoverArt`       | Seeded SVG event covers                                 |
 | `EventView`           | Full event presentation                                 |
 | `EventEditor`         | Event creation and editing through an app-owned adapter |
 | `EventRsvp`           | RSVP controls and attendee status                       |
