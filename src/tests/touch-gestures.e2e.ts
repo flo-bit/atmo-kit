@@ -146,9 +146,11 @@ test('holding a short pull cancels the flick, but releasing immediately still di
 	await expect(image).toBeVisible();
 	const rest = (await image.boundingBox())!;
 	const { cdp } = await touch(page);
-	// Use event timestamps so the flick speed is independent of runner load.
-	async function pull(hold: number) {
-		const start = Date.now() / 1000 - 1 - hold;
+	// Chromium clamps pre-navigation timestamps to zero. Fit both gestures inside
+	// the document's first 800 ms so runner speed cannot change their velocity.
+	await page.waitForFunction(() => performance.now() >= 800, undefined, { timeout: 5000 });
+	const origin = await page.evaluate(() => performance.timeOrigin / 1000);
+	async function pull(start: number, hold: number) {
 		await cdp.send('Input.dispatchTouchEvent', {
 			type: 'touchStart',
 			touchPoints: [{ x: 195, y: 400 }],
@@ -166,10 +168,10 @@ test('holding a short pull cancels the flick, but releasing immediately still di
 			timestamp: start + 0.05 + hold
 		});
 	}
-	await pull(0.5);
+	await pull(origin + 0.1, 0.5);
 	await expect(dialog).toBeVisible();
 	await expect.poll(async () => (await image.boundingBox())!.y).toBe(rest.y);
-	await pull(0);
+	await pull(origin + 0.7, 0);
 	await expect(dialog).not.toBeVisible();
 });
 
