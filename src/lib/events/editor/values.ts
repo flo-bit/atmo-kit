@@ -9,7 +9,7 @@ import type { FlatEventRecord } from '../contrail.js';
 import { isoToDatetimeLocalInTz } from '../date-format.js';
 import { getEventThumbnail } from '../event-media.js';
 import { defaultTheme, type EventTheme } from '../theme.js';
-import { DEFAULT_PRESET } from '../thumbnails/designs.js';
+import { automaticCover, isCoverDesign, type EventCoverDesign } from '../thumbnails/designs.js';
 import { normalizeCountryCode } from './location.js';
 import {
 	stripModePrefix,
@@ -59,8 +59,9 @@ const ADDRESS = 'community.lexicon.location.address';
 const ADDRESS_FIELDS = ['street', 'locality', 'region', 'country'] as const;
 
 /** The preset that is drawn for this cover when the event is saved, if any. */
-export function coverPreset(cover: EventCover): string | null {
-	return cover.kind === 'default' ? DEFAULT_PRESET : cover.kind === 'preset' ? cover.preset : null;
+export function coverPreset(cover: EventCover, seed: number): EventCoverDesign | null {
+	if (cover.kind === 'default') return automaticCover(seed);
+	return cover.kind === 'preset' && isCoverDesign(cover.preset) ? cover.preset : null;
 }
 
 /** The date line drawn on a preset cover. */

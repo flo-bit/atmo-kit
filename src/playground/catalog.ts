@@ -282,6 +282,7 @@ export const catalog: CatalogGroup[] = [
 		guide: 'events.md',
 		components: [
 			event('EventCard', 'Compact event previews.'),
+			event('EventCoverArt', 'Seeded SVG event covers.', 'thumbnails/EventCoverArt.svelte'),
 			event('EventView', 'Full event presentation using app-provided data and adapters.'),
 			event('EventEditor', 'Event creation and editing through an app-owned adapter.'),
 			event('EventRsvp', 'RSVP controls and attendee status.'),

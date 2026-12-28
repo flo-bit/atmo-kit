@@ -124,10 +124,9 @@
 					dateStr: thumbnailDateStr,
 					accent
 				});
-				if (rendered) {
-					fileForUpload = rendered;
-					hasNewThumbnail = true;
-				}
+				if (!rendered) throw new Error('Could not render the selected cover.');
+				fileForUpload = rendered;
+				hasNewThumbnail = true;
 			}
 
 			const existingMedia = (eventData?.media ?? []) as Array<Record<string, unknown>>;
