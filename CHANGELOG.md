@@ -1,5 +1,11 @@
 # @atmo-dev/kit
 
+## 0.57.0
+
+### Minor Changes
+
+- e78d75b: Share event cover designs between `EventCoverArt`, editor previews and image exports. Add Swiss, Modular, Ticket, Editorial and Gig, refresh the existing presets and choose a stable textless default for new events.
+
 ## 0.56.1
 
 ### Patch Changes
