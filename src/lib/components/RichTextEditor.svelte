@@ -191,6 +191,8 @@
 
 	let host = $state<HTMLDivElement>();
 	let element: HTMLDivElement;
+	let loading = $state<HTMLDivElement>();
+	let loadFailed = $state(false);
 	/** The text the editor's content stands for; `value` differing from it is an outside change. */
 	let current = untrack(() => value);
 	/** The facets the content was loaded with, to notice when they arrive or change later. */
@@ -306,7 +308,11 @@
 	 * `editor.commands.focus('start')` would put it in.
 	 */
 	export function focusText(): void {
-		if (!editor || editor.isDestroyed) return;
+		if (!editor) {
+			if (!disabled) loading?.focus();
+			return;
+		}
+		if (editor.isDestroyed) return;
 		editor.commands.focus(firstTextPosition(editor.state.doc) ?? 'start');
 	}
 
@@ -692,16 +698,23 @@
 			instance = created;
 			editor = created;
 			atText(created);
+			// Only carry focus across the swap if the author is still waiting here.
+			if (loading === document.activeElement && created.isEditable) created.view.focus();
 		};
 		if (markdown)
 			void Promise.all([
 				import('../editor/markdown.js'),
 				withMenus ? import('../editor/article-menus.js') : undefined
-			]).then(([module, menuModule]) => {
-				markdownTools = module;
-				menuTools = menuModule;
-				create();
-			});
+			]).then(
+				([module, menuModule]) => {
+					markdownTools = module;
+					menuTools = menuModule;
+					create();
+				},
+				() => {
+					if (!destroyed) loadFailed = true;
+				}
+			);
 		else create();
 		// Leaving or hiding the page and save shortcuts are heard where they run first.
 		const stopLeave = defer ? flushOnLeave(flush) : undefined;
@@ -760,6 +773,16 @@
 	}}
 >
 	<div bind:this={element}></div>
+	{#if markdown && !editor}
+		<div
+			bind:this={loading}
+			role={loadFailed ? 'alert' : 'status'}
+			tabindex="-1"
+			class="min-h-[1.5em] rounded-sm text-base-600 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent-700 dark:text-base-400 dark:focus-visible:outline-accent-300"
+		>
+			{loadFailed ? 'Could not load the editor.' : 'Loading editor…'}
+		</div>
+	{/if}
 	{#if ImageDialog && image}
 		<ImageDialog
 			bind:open={imageOpen}
