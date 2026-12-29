@@ -62,8 +62,9 @@
 					if (!event.defaultPrevented) {
 						const target = ref?.querySelector<HTMLElement>('[data-autofocus]');
 						if (target) {
-							event.preventDefault();
 							target.focus();
+							// Keep the dialog's default focus fallback for disabled or hidden targets.
+							if (target.matches(':focus')) event.preventDefault();
 						}
 					}
 				}}
