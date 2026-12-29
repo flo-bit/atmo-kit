@@ -17,6 +17,12 @@
 		disabled?: boolean;
 	} = $props();
 	const uid = $props.id();
+
+	function permissionLabel({ label, required }: LoginPermission) {
+		if (required) return `${label} (required)`;
+		// Some apps already label their optional permissions.
+		return /\(optional\)\s*$/i.test(label) ? label : `${label} (optional)`;
+	}
 </script>
 
 <fieldset class="grid min-w-0 gap-5 border-0 py-1" {disabled}>
@@ -34,7 +40,7 @@
 					for={permission.required ? undefined : `${uid}-${index}`}
 					class={cn('leading-snug', permission.required && 'cursor-default')}
 				>
-					{permission.label}{permission.required ? ' (required)' : ''}
+					{permissionLabel(permission)}
 				</Label>
 				<p
 					id={`${uid}-${index}-description`}

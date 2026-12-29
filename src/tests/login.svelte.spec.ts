@@ -64,6 +64,12 @@ describe('app-owned login callbacks', () => {
 					description: 'Manage events.',
 					required: true,
 					scopes: ['atproto']
+				},
+				{
+					id: 'posting',
+					label: 'Post to Bluesky',
+					description: 'Share events.',
+					scopes: ['repo:app.bsky.feed.post?action=create']
 				}
 			]
 		};
@@ -77,6 +83,13 @@ describe('app-owned login callbacks', () => {
 			.element(page.getByText('Required permissions stay on.', { exact: false }))
 			.not.toBeInTheDocument();
 		await expect.element(page.getByRole('checkbox', { name: 'Events and RSVPs' })).toBeChecked();
+		const optional = page.getByRole('checkbox', {
+			name: 'Post to Bluesky (optional)',
+			exact: true
+		});
+		await expect.element(optional).toBeChecked();
+		await optional.click();
+		await expect.element(optional).not.toBeChecked();
 		const required = page.getByRole('checkbox', { name: 'Events and RSVPs' });
 		await expect.element(required).toHaveAttribute('aria-disabled', 'true');
 		const label = required
