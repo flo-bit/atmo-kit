@@ -1,5 +1,15 @@
 # @atmo-dev/kit
 
+## 0.57.1
+
+### Patch Changes
+
+- 8a5441f: Move focus out of the article description when Enter or Arrow Down reaches a loading body. Markdown editors show a loading status until ready and an alert if loading fails. Input during loading is not buffered.
+- eb0438e: Keep the default dialog focus behavior when a `Modal` autofocus target cannot receive focus.
+- 6fd1db0: Label optional permissions in login and signup, and explain how to opt out when signing up. Defaults and requested scopes are unchanged.
+- 4eb9bfa: Keep `PhotoLightbox` open after a short downward pull followed by a pause. A quick flick or a pull over 100 pixels still dismisses it.
+- f383644: Use the handle or DID for the `UserProfile` heading and avatar when the display name is blank, and omit blank handle links.
+
 ## 0.57.0
 
 ### Minor Changes
