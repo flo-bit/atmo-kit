@@ -51,6 +51,21 @@ describe('UserProfile', () => {
 		}
 	});
 
+	it('names the heading and avatar from the next usable identifier when fields are blank', async () => {
+		const { did, handle } = profile;
+		const { rerender } = await render(UserProfile, {
+			profile: { did, handle, displayName: ' \t\u00a0' }
+		});
+		await expect.element(page.getByRole('heading', { name: handle, exact: true })).toBeVisible();
+		await expect.element(page.getByRole('img', { name: handle, exact: true })).toBeVisible();
+		await expect.element(page.getByRole('link', { name: `@${handle}` })).toBeVisible();
+
+		await rerender({ profile: { did, handle: '   ' } });
+		await expect.element(page.getByRole('heading', { name: did, exact: true })).toBeVisible();
+		await expect.element(page.getByRole('img', { name: did, exact: true })).toBeVisible();
+		expect(page.getByRole('link', { name: '@', exact: true }).query()).toBeNull();
+	});
+
 	it('shows supplied link icons decoratively and falls back to text when they fail', async () => {
 		const icon = new URL('/favicon.svg', location.href).href;
 		const links = [
